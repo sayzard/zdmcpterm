@@ -1,0 +1,16 @@
+# Changelog
+
+All notable changes to `zdmcpterm` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-11-27
+
+### Added
+- **Native Ghostty Metal Terminal**: macOS SwiftUI + AppKit workspace powered by `libghostty` (`GhosttyTerminal` + 480+ `GhosttyTheme` color schemes), custom POSIX `forkpty` helper (`CPTYHelper`), and native `/usr/bin/ssh` execution.
+- **Per-Group Isolated Workspaces**: Sidebar groups with custom icons, accent colors, drag-and-drop reordering, `~/.ssh/config` (`Include`) importer, binary split-pane trees (`⌘D` / `⌘⇧D`), and Group Broadcast Bar (`⌘⇧B`) with live keystroke sync.
+- **Built-in MCP `2025-03-26` Server & Stdio Bridge**: Loopback Streamable HTTP server (`127.0.0.1:24580/mcp`) with Bearer token authentication plus bundled `zdmcpterm-mcp` stdio helper, exposing 16 tools and 3 resources with strict `1:N` `session_id` split-pane isolation.
+- **Three-Layer Security Governance & Advance Pre-Approval**: Global modes (`Strict`, `Smart`, `Auto-Approve`), group defaults, per-terminal overrides (`Inherit`, `Always Allow`, `Always Ask`, `Read-Only`), square permission badges with 200ms hover tooltips, live MCP Activity Log (`⌘⇧M`), and upfront `request_terminal_approval` / `request_special_key_approval` tools.
+- **Ephemeral In-Memory Special Keys (`1`–`3`)**: Toolbar secret slots (`⌘⌥1`–`3`) stored strictly in RAM, isolated `SpecialKeyApprovalManager` (`Once`, `Timed`, `Until Quit`), and `list_special_keys` / `send_special_key` MCP tools for zero-knowledge `sudo`/token automation.
+- **Reboot-Resilient In-Place Reconnect**: `reconnect_terminal` with backoff polling across remote reboots, `SSHConnectionStateDetector` interactive prompt & fatal error detection, and UI Auto-Reconnect banner (`⌘R`).
+- **Internationalization (`i18n`)**: English (`en`) default and Korean (`ko`) localization with live in-app language switching (`⌘⌥T`).

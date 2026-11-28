@@ -1,0 +1,395 @@
+import AppKit
+import Foundation
+import GhosttyTerminal
+import ZDMCPTermCore
+import Observation
+
+/// Subclass of Ghostty's `AppTerminalView` that ensures macOS clipboard shortcuts (`⌘C`, `⌘V`, `⌘A`)
+/// work reliably under both English and Korean (2-Set) input sources and inside SwiftUI menus.
+@MainActor
+final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterfaceValidations {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, window?.firstResponder === self else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if mods == .command {
+            // Physical ANSI keyCodes work regardless of active IME (e.g. CJK / 2-Set Korean):
+            // 0x08 = C, 0x09 = V, 0x00 = A
+            switch event.keyCode {
+            case 8: // Cmd+C -> Copy selected text
+                _ = copySelectedTextToPasteboard()
+                return true
+            case 9: // Cmd+V -> Paste from clipboard
+                paste(nil)
+                return true
+            case 0: // Cmd+A -> Select all
+                selectAll(nil)
+                return true
+            default:
+                break
+            }
+        }
+
+        return super.performKeyEquivalent(with: event)
+    }
+
+    func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(copy(_:)):
+            return true
+        case #selector(paste(_:)):
+            return NSPasteboard.general.string(forType: .string) != nil
+        case #selector(selectAll(_:)):
+            return true
+        default:
+            return true
+        }
+    }
+
+    override func selectionContextMenu() -> NSMenu {
+        let menu = super.selectionContextMenu()
+        let pasteItem = NSMenuItem(
+            title: L10n.tr("menu.paste"),
+            action: #selector(paste(_:)),
+            keyEquivalent: ""
+        )
+        pasteItem.target = self
+        menu.addItem(pasteItem)
+        return menu
+    }
+}
+
+/// Owns one live terminal session: `POSIXPTYProcess` <-> `InMemoryTerminalSession` <-> `ZDMCPTermTerminalView`.
+/// Owned by `SessionManager` (never recreated by SwiftUI view diffs), preserving live SSH/shell sessions
+/// across tab switches, split-pane re-layouts, and sidebar moves.
+@MainActor
+@Observable
+final class GhosttySessionController {
+    let sessionId: UUID
+    let profileId: UUID
+    let sessionIndex: Int
+    private(set) var profileName: String
+    private(set) var status: TerminalSessionStatus = .idle
+    private(set) var dynamicTitle: String?
+    private(set) var cols: Int = 100
+    private(set) var rows: Int = 32
+    private(set) var lastExitCode: Int32?
+    private(set) var hasUnreadActivity: Bool = false
+
+    // Live UI reconnect state (driven either by UI Auto-Reconnect or MCP `reconnect_terminal`)
+    private(set) var isAutoReconnecting: Bool = false
+    private(set) var reconnectAttempt: Int = 0
+    private(set) var reconnectStatusMessage: String?
+
+    var shortSessionId: String {
+        String(sessionId.uuidString.prefix(8)).lowercased()
+    }
+
+    let outputBuffer = OutputRingBuffer()
+    let terminalView: ZDMCPTermTerminalView
+    private(set) var inMemorySession: InMemoryTerminalSession!
+
+    private var ptyProcess: POSIXPTYProcess?
+    private var lifecycleToken: ProcessLifecycleToken?
+    private var delegateProxy: DelegateProxy?
+    private var onUserKeystroke: ((Data) -> Void)?
+    private var onFocusRequested: (() -> Void)?
+
+    init(
+        sessionId: UUID = UUID(),
+        sessionIndex: Int = 1,
+        profile: TerminalProfile,
+        sharedController: TerminalController,
+        onUserKeystroke: @escaping (Data) -> Void,
+        onFocusRequested: @escaping () -> Void
+    ) {
+        self.sessionId = sessionId
+        self.profileId = profile.id
+        self.sessionIndex = sessionIndex
+        self.profileName = profile.uniqueName
+        self.onUserKeystroke = onUserKeystroke
+        self.onFocusRequested = onFocusRequested
+        self.terminalView = ZDMCPTermTerminalView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+
+        self.inMemorySession = InMemoryTerminalSession(
+            write: { [weak self] data in
+                Task { @MainActor [weak self] in
+                    self?.handleTerminalUserInput(data)
+                }
+            },
+            resize: { [weak self] viewport in
+                Task { @MainActor [weak self] in
+                    self?.handleTerminalResize(viewport)
+                }
+            },
+            suppressesPixelOnlyResizes: true
+        )
+
+        let proxy = DelegateProxy(owner: self)
+        self.delegateProxy = proxy
+
+        terminalView.delegate = proxy
+        terminalView.controller = sharedController
+        terminalView.configuration = TerminalSurfaceOptions(
+            backend: .inMemory(inMemorySession),
+            resizeThrottleMilliseconds: 16
+        )
+        terminalView.setAccessibilityElement(true)
+        terminalView.setAccessibilityIdentifier("zdmcpterm.terminal.\(profile.uniqueName).\(shortSessionId)")
+    }
+
+    func updateProfileName(_ newName: String) {
+        profileName = newName
+        terminalView.setAccessibilityIdentifier("zdmcpterm.terminal.\(newName).\(shortSessionId)")
+    }
+
+    func setReconnectProgress(active: Bool, attempt: Int = 0, message: String? = nil) {
+        isAutoReconnecting = active
+        reconnectAttempt = attempt
+        reconnectStatusMessage = message
+    }
+
+    func appendSystemNotice(_ message: String, ansiColor: String = "90") {
+        let notice = "\r\n\u{1B}[\(ansiColor)m[zdmcpterm: \(message)]\u{1B}[0m\r\n"
+        let noticeData = Data(notice.utf8)
+        outputBuffer.append(noticeData)
+        inMemorySession.receive(noticeData)
+    }
+
+    func summary() -> LiveSessionSummary {
+        LiveSessionSummary(
+            id: sessionId,
+            profileId: profileId,
+            sessionIndex: sessionIndex,
+            status: status,
+            cols: cols,
+            rows: rows,
+            isOpenInTab: status.isActive || status.isDisconnected || terminalView.window != nil
+        )
+    }
+
+    func start(profile: TerminalProfile, isReconnect: Bool = false) throws {
+        if status.isActive {
+            return
+        }
+
+        let wasDisconnected = status.isDisconnected || isReconnect
+        lifecycleToken?.cancel()
+        let token = ProcessLifecycleToken()
+        lifecycleToken = token
+
+        status = profile.kind == .ssh ? .connecting : .running
+        lastExitCode = nil
+        profileName = profile.uniqueName
+
+        if wasDisconnected {
+            appendSystemNotice(L10n.tr("pty.notice.reconnecting"), ansiColor: "36")
+        }
+
+        let buffer = self.outputBuffer
+        let ghosttySession = self.inMemorySession!
+        let isSSH = profile.kind == .ssh
+        let ptyLabel = sessionIndex > 1 ? "\(profile.uniqueName)-\(sessionIndex)" : profile.uniqueName
+        let pty = POSIXPTYProcess(
+            label: ptyLabel,
+            onData: { [weak self] data in
+                guard !token.isCancelled else { return }
+                buffer.append(data)
+                ghosttySession.receive(data)
+                let established = !isSSH || SSHConnectionStateDetector.hasEstablishedSession(in: data)
+                Task { @MainActor [weak self] in
+                    guard !token.isCancelled, let self else { return }
+                    if self.status == .connecting && established {
+                        self.status = .running
+                    }
+                    self.hasUnreadActivity = true
+                }
+            },
+            onExit: { [weak self] exitCode, _ in
+                guard !token.isCancelled else { return }
+                // IMPORTANT: Do NOT call `ghosttySession.finish(...)` here!
+                // Calling `ghostty_surface_process_exit` puts Ghostty into a permanent `child_exited`
+                // state ("Process exited. Press any key to close the terminal.") which blocks Cmd+C
+                // selection copying and prevents cleanly reusing the surface on reconnect.
+                let notice = "\r\n\u{1B}[90m[zdmcpterm: \(L10n.tr("pty.notice.disconnected", exitCode))]\u{1B}[0m\r\n"
+                let noticeData = Data(notice.utf8)
+                buffer.append(noticeData)
+                ghosttySession.receive(noticeData)
+                Task { @MainActor [weak self] in
+                    guard !token.isCancelled, let self else { return }
+                    self.lastExitCode = exitCode
+                    self.status = .disconnected(exitCode: exitCode)
+                }
+            }
+        )
+
+        let spec = SSHCommandBuilder.buildLaunchSpec(for: profile)
+        try pty.start(
+            spec: spec,
+            cols: UInt16(max(20, cols)),
+            rows: UInt16(max(6, rows))
+        )
+        self.ptyProcess = pty
+        // Local shell is immediately connected; SSH stays `.connecting` (blinking green)
+        // until OpenSSH completes handshake/authentication and remote shell output arrives.
+
+        if let startup = profile.startupCommand?.trimmingCharacters(in: .whitespacesAndNewlines), !startup.isEmpty {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !token.isCancelled else { return }
+                self?.sendRawToPTY(Data((startup + "\r").utf8))
+            }
+        }
+    }
+
+    func restart(profile: TerminalProfile) throws {
+        stop()
+        try start(profile: profile, isReconnect: true)
+    }
+
+    func stop() {
+        lifecycleToken?.cancel()
+        lifecycleToken = nil
+        ptyProcess?.terminate()
+        ptyProcess = nil
+        if status.isActive {
+            status = .idle
+        }
+    }
+
+    @discardableResult
+    func copySelectionToPasteboard() -> Bool {
+        terminalView.copySelectedTextToPasteboard()
+    }
+
+    func markRead() {
+        hasUnreadActivity = false
+    }
+
+    func focusInWindow() {
+        hasUnreadActivity = false
+        terminalView.window?.makeFirstResponder(terminalView)
+    }
+
+    func setApprovalWaiting(_ waiting: Bool) {
+        if waiting && status == .running {
+            status = .awaitingApproval
+        } else if !waiting && status == .awaitingApproval {
+            if ptyProcess?.isRunning == true {
+                status = .running
+            } else if let code = lastExitCode {
+                status = .disconnected(exitCode: code)
+            } else {
+                status = .idle
+            }
+        }
+    }
+
+    /// Writes bytes directly to the underlying PTY (used by MCP, Broadcast, and startup commands).
+    func sendRawToPTY(_ data: Data) {
+        ptyProcess?.write(data)
+    }
+
+    func clearScreen() {
+        // Send Form Feed (Ctrl+L) to redraw prompt cleanly and clear local ring buffer
+        sendRawToPTY(Data([0x0C]))
+        outputBuffer.clear()
+    }
+
+    func readScreenSnapshot(maxLines: Int, includeANSI: Bool) -> TerminalScreenSnapshot {
+        // Flush pending Ghostty bytes so the viewport reflects the very latest PTY output
+        _ = inMemorySession.waitForPendingOutput()
+
+        let text: String
+        if !includeANSI, let viewportText = inMemorySession.readViewportText(), !viewportText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let trimmedViewport = viewportText
+                .components(separatedBy: "\n")
+                .map { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) }
+            // Drop trailing empty viewport rows
+            var lastNonEmpty = trimmedViewport.count - 1
+            while lastNonEmpty >= 0 && trimmedViewport[lastNonEmpty].isEmpty {
+                lastNonEmpty -= 1
+            }
+            let cleanViewport = lastNonEmpty >= 0
+                ? trimmedViewport[0...lastNonEmpty].joined(separator: "\n")
+                : ""
+
+            if maxLines > rows {
+                let history = outputBuffer.tailLines(maxLines, stripANSI: true)
+                text = history.count > cleanViewport.count ? history : cleanViewport
+            } else {
+                text = cleanViewport
+            }
+        } else {
+            text = outputBuffer.tailLines(maxLines, stripANSI: !includeANSI)
+        }
+
+        return TerminalScreenSnapshot(
+            text: text,
+            cols: cols,
+            rows: rows,
+            status: status,
+            nextSeq: outputBuffer.latestSeq
+        )
+    }
+
+    private func handleTerminalUserInput(_ data: Data) {
+        ptyProcess?.write(data)
+        onUserKeystroke?(data)
+    }
+
+    private func handleTerminalResize(_ viewport: InMemoryTerminalViewport) {
+        cols = Int(max(1, viewport.columns))
+        rows = Int(max(1, viewport.rows))
+        let wPx = UInt16(min(viewport.widthPixels, UInt32(UInt16.max)))
+        let hPx = UInt16(min(viewport.heightPixels, UInt32(UInt16.max)))
+        ptyProcess?.resize(cols: viewport.columns, rows: viewport.rows, widthPixels: wPx, heightPixels: hPx)
+    }
+
+    // MARK: - Ghostty Delegate Proxy
+
+    @MainActor
+    private final class DelegateProxy:
+        TerminalSurfaceTitleDelegate,
+        TerminalSurfaceFocusDelegate,
+        TerminalSurfaceGridResizeDelegate,
+        TerminalSurfaceOpenURLDelegate,
+        TerminalSurfaceClipboardConfirmationDelegate
+    {
+        weak var owner: GhosttySessionController?
+
+        init(owner: GhosttySessionController) {
+            self.owner = owner
+        }
+
+        func terminalDidChangeTitle(_ title: String) {
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            owner?.dynamicTitle = trimmed.isEmpty ? nil : trimmed
+        }
+
+        func terminalDidChangeFocus(_ focused: Bool) {
+            if focused {
+                owner?.hasUnreadActivity = false
+                owner?.onFocusRequested?()
+            }
+        }
+
+        func terminalDidResize(_ size: TerminalGridMetrics) {
+            owner?.cols = Int(max(1, size.columns))
+            owner?.rows = Int(max(1, size.rows))
+        }
+
+        func terminalDidRequestOpenURL(_ url: String, kind: TerminalOpenURLKind) {
+            if let parsed = URL(string: url) {
+                NSWorkspace.shared.open(parsed)
+            }
+        }
+
+        func terminalDidRequestClipboardConfirmation(_ request: TerminalClipboardConfirmationRequest) {
+            // Allow standard user paste seamlessly
+            request.respond(allow: true)
+        }
+    }
+}

@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propose an enhancement to zdmcpterm or its MCP toolset
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Workflow Motivation
+      description: What operational or AI-agent workflow problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the desired UI behavior, MCP tool/schema change, or security policy behavior.
+    validations:
+      required: true

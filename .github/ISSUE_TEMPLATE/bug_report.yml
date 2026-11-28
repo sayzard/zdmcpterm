@@ -1,0 +1,34 @@
+name: Bug Report
+description: Report a bug in zdmcpterm or its MCP server
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! For security vulnerabilities, please follow `SECURITY.md` instead of opening a public issue.
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: macOS version, CPU architecture (Apple Silicon / Intel), zdmcpterm version or commit, and MCP client (if applicable)
+      placeholder: "macOS 15.4 (arm64), zdmcpterm v1.0.0, Claude Code"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps to reproduce the issue
+      placeholder: |
+        1. Open SSH profile ...
+        2. Call MCP tool ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What did you expect to happen, and what happened instead? (Sanitize any hostnames, IPs, or tokens!)
+    validations:
+      required: true
