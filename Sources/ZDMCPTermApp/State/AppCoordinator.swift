@@ -110,27 +110,53 @@ final class AppCoordinator {
         }
 
         approvalManager.onApprovalRequested = { [weak self] request in
-            self?.sessionManager.setApprovalWaiting(true, forProfileId: request.targetTerminalId)
+            guard let self else { return }
+            self.sessionManager.setApprovalWaiting(true, forProfileId: request.targetTerminalId)
             if !NSApp.isActive {
                 NSApp.requestUserAttention(.criticalRequest)
+            }
+            if self.store.securityPolicy.notifyOnApproval {
+                ApprovalNotificationService.shared.notifyMCPApproval(
+                    request,
+                    pendingCount: self.totalPendingApprovalCount
+                )
+            } else {
+                ApprovalNotificationService.shared.updateDockBadge(pendingCount: self.totalPendingApprovalCount)
             }
         }
 
         approvalManager.onApprovalResolved = { [weak self] request, _ in
             guard let self else { return }
             self.syncApprovalWaitingState(forProfileId: request.targetTerminalId)
+            ApprovalNotificationService.shared.dismissNotification(
+                forRequestId: request.id,
+                pendingCount: self.totalPendingApprovalCount
+            )
         }
 
         specialKeyApprovalManager.onApprovalRequested = { [weak self] request in
-            self?.sessionManager.setApprovalWaiting(true, forProfileId: request.targetTerminalId)
+            guard let self else { return }
+            self.sessionManager.setApprovalWaiting(true, forProfileId: request.targetTerminalId)
             if !NSApp.isActive {
                 NSApp.requestUserAttention(.criticalRequest)
+            }
+            if self.store.securityPolicy.notifyOnApproval {
+                ApprovalNotificationService.shared.notifySpecialKeyApproval(
+                    request,
+                    pendingCount: self.totalPendingApprovalCount
+                )
+            } else {
+                ApprovalNotificationService.shared.updateDockBadge(pendingCount: self.totalPendingApprovalCount)
             }
         }
 
         specialKeyApprovalManager.onApprovalResolved = { [weak self] request, _ in
             guard let self else { return }
             self.syncApprovalWaitingState(forProfileId: request.targetTerminalId)
+            ApprovalNotificationService.shared.dismissNotification(
+                forRequestId: request.id,
+                pendingCount: self.totalPendingApprovalCount
+            )
         }
 
         mcpServer.onStateChange = { [weak self] state in
@@ -144,6 +170,10 @@ final class AppCoordinator {
         guard !hasBootstrapped else { return }
         hasBootstrapped = true
 
+        ApprovalNotificationService.shared.configure { [weak self] profileId in
+            self?.focusTerminalForApproval(profileId: profileId)
+        }
+
         if store.securityPolicy.autoStartServer {
             startMCPServer()
         }
@@ -153,6 +183,18 @@ final class AppCoordinator {
            let initial = store.profiles.first(where: { $0.kind == .local }) ?? store.profiles.first
         {
             openProfileInTab(initial)
+        }
+    }
+
+    var totalPendingApprovalCount: Int {
+        approvalManager.pendingRequests.count + specialKeyApprovalManager.pendingRequests.count
+    }
+
+    func focusTerminalForApproval(profileId: UUID?) {
+        guard let profileId, let profile = store.profile(byId: profileId) else { return }
+        selectedGroupId = profile.groupId
+        if let activeSession = sessionManager.controllers(forProfileId: profileId).first {
+            ensureTabShowing(sessionId: activeSession.sessionId, profile: profile, focus: true)
         }
     }
 

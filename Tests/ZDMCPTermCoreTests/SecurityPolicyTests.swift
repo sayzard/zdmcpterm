@@ -201,4 +201,91 @@ struct SecurityPolicyTests {
         #expect(resolvedEvents[0].0 == req.id)
         #expect(resolvedEvents[0].1 == .timedOut)
     }
+
+    @Test func securityPolicyDecodesLegacyJSONWithNotifyOnApprovalDefaultTrue() throws {
+        let legacyJSON = Data("""
+        {
+          "approvalTimeoutSeconds": 60,
+          "autoStartServer": true,
+          "blockedPatterns": [],
+          "customConfirmPatterns": [],
+          "mode": "smart",
+          "requireAuthToken": true,
+          "serverPort": 24580,
+          "temporaryApprovalMinutes": 10
+        }
+        """.utf8)
+
+        let decoded = try JSONDecoder().decode(MCPSecurityPolicy.self, from: legacyJSON)
+        #expect(decoded.notifyOnApproval == true)
+        #expect(decoded.temporaryApprovalMinutes == 10)
+
+        var updated = decoded
+        updated.notifyOnApproval = false
+        updated.temporaryApprovalMinutes = 120
+        let data = try JSONEncoder().encode(updated)
+        let roundTripped = try JSONDecoder().decode(MCPSecurityPolicy.self, from: data)
+        #expect(roundTripped.notifyOnApproval == false)
+        #expect(roundTripped.temporaryApprovalMinutes == 120)
+    }
+
+    @MainActor
+    @Test func preApprovalSupportsSingleUseAndSelectableDurations() async {
+        let manager = MCPApprovalManager()
+        let terminalId = UUID()
+
+        let preReq = MCPApprovalRequest(
+            toolName: "request_terminal_approval",
+            targetTerminalId: terminalId,
+            targetName: "ssh-prod",
+            targetKind: .ssh,
+            commandPreview: "Pre-approve once",
+            reasons: ["Advance approval"],
+            timeoutSeconds: 10,
+            isPreApproval: true,
+            requestedDurationMinutes: 240
+        )
+
+        let task1 = Task { @MainActor in
+            await manager.requestApproval(preReq)
+        }
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        manager.approveOnce(requestId: preReq.id)
+        let dec1 = await task1.value
+        #expect(dec1 == .approvedOnce)
+        #expect(manager.hasSingleUseGrant(for: terminalId))
+        #expect(manager.hasActiveTemporaryGrant(for: terminalId))
+
+        // Consuming single-use grant clears it immediately
+        #expect(manager.consumeSingleUseGrantIfNeeded(for: terminalId) == true)
+        #expect(!manager.hasSingleUseGrant(for: terminalId))
+        #expect(!manager.hasActiveTemporaryGrant(for: terminalId))
+
+        // User overrides 240m suggestion with 30m custom selection
+        let preReq2 = MCPApprovalRequest(
+            toolName: "request_terminal_approval",
+            targetTerminalId: terminalId,
+            targetName: "ssh-prod",
+            targetKind: .ssh,
+            commandPreview: "Pre-approve 30m",
+            reasons: ["Advance approval"],
+            timeoutSeconds: 10,
+            isPreApproval: true,
+            requestedDurationMinutes: 240
+        )
+        let task2 = Task { @MainActor in
+            await manager.requestApproval(preReq2)
+        }
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        manager.approveTemporarily(requestId: preReq2.id, minutes: 30)
+        let dec2 = await task2.value
+        #expect(dec2 == .approvedForSession(minutes: 30))
+        #expect(manager.hasActiveTemporaryGrant(for: terminalId))
+        if let exp = manager.temporaryGrantExpiration(for: terminalId) {
+            let remaining = exp.timeIntervalSinceNow
+            #expect(remaining > 29 * 60 && remaining <= 30 * 60 + 5)
+        } else {
+            Issue.record("Expected 30-minute temporary grant expiration")
+        }
+    }
 }

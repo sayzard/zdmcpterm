@@ -10,7 +10,7 @@ struct MCPApprovalOverlayView: View {
                 MCPApprovalCardView(coordinator: coordinator, req: req)
             }
         }
-        .frame(maxWidth: 450)
+        .frame(maxWidth: 465)
     }
 }
 
@@ -20,8 +20,6 @@ private struct MCPApprovalCardView: View {
 
     @State private var selectedMinutes: Int
 
-    private let basePresets: [Int] = [10, 30, 60, 120]
-
     init(coordinator: AppCoordinator, req: MCPApprovalRequest) {
         self.coordinator = coordinator
         self.req = req
@@ -29,13 +27,15 @@ private struct MCPApprovalCardView: View {
         self._selectedMinutes = State(initialValue: max(1, initial))
     }
 
+    private var supportsTimedGrant: Bool {
+        req.isPreApproval || req.targetTerminalId != nil
+    }
+
     private var durationPresets: [Int] {
-        var set = Set(basePresets)
-        if let requested = req.requestedDurationMinutes {
-            set.insert(max(1, requested))
-        }
-        set.insert(max(1, coordinator.store.securityPolicy.temporaryApprovalMinutes))
-        return set.sorted()
+        ApprovalDurationFormatter.buildPresets(
+            requestedMinutes: req.requestedDurationMinutes,
+            defaultMinutes: coordinator.store.securityPolicy.temporaryApprovalMinutes
+        )
     }
 
     var body: some View {
@@ -112,27 +112,12 @@ private struct MCPApprovalCardView: View {
                 }
             }
 
-            if req.isPreApproval {
-                HStack(spacing: 5) {
-                    Text(L10n.tr("approval.duration_label"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    ForEach(durationPresets, id: \.self) { mins in
-                        Button(shortDurationLabel(mins)) {
-                            selectedMinutes = mins
-                        }
-                        .buttonStyle(.plain)
-                        .font(.caption2.weight(selectedMinutes == mins ? .semibold : .regular))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(selectedMinutes == mins ? Color.orange.opacity(0.22) : Color.secondary.opacity(0.1))
-                        )
-                        .foregroundStyle(selectedMinutes == mins ? Color.orange : .secondary)
-                    }
-                    Spacer()
-                }
+            if supportsTimedGrant {
+                ApprovalDurationSelector(
+                    label: L10n.tr("approval.duration_label"),
+                    presets: durationPresets,
+                    selectedMinutes: $selectedMinutes
+                )
             }
 
             HStack(spacing: 6) {
@@ -153,7 +138,13 @@ private struct MCPApprovalCardView: View {
                     .controlSize(.small)
                     .help(L10n.tr("approval.always_allow.help"))
 
-                    Button(L10n.tr("approval.allow_for_duration", shortDurationLabel(selectedMinutes))) {
+                    Button(L10n.tr("approval.allow_once")) {
+                        coordinator.resolveApprovalOnce(req)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button(L10n.tr("approval.allow_for_duration", ApprovalDurationFormatter.shortLabel(selectedMinutes))) {
                         coordinator.resolveApprovalTemporarily(req, minutes: selectedMinutes)
                     }
                     .buttonStyle(.borderedProminent)
@@ -170,11 +161,12 @@ private struct MCPApprovalCardView: View {
                         .controlSize(.small)
                         .help(L10n.tr("approval.always_allow.help"))
 
-                        Button(L10n.tr("approval.allow_for_duration", shortDurationLabel(coordinator.store.securityPolicy.temporaryApprovalMinutes))) {
-                            coordinator.resolveApprovalTemporarily(req)
+                        Button(L10n.tr("approval.allow_for_duration", ApprovalDurationFormatter.shortLabel(selectedMinutes))) {
+                            coordinator.resolveApprovalTemporarily(req, minutes: selectedMinutes)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
+                        .help(L10n.tr("approval.allow_for_duration.help"))
                     }
 
                     Button(L10n.tr("approval.allow_once")) {
@@ -187,6 +179,7 @@ private struct MCPApprovalCardView: View {
             }
         }
         .padding(14)
+        .background(ApprovalCardMouseShield())
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
@@ -194,12 +187,5 @@ private struct MCPApprovalCardView: View {
                 .stroke(Color.orange.opacity(0.75), lineWidth: 1.5)
         )
         .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
-    }
-
-    private func shortDurationLabel(_ minutes: Int) -> String {
-        if minutes >= 60 && minutes % 60 == 0 {
-            return L10n.tr("common.hours_short", minutes / 60)
-        }
-        return L10n.tr("common.minutes_short", minutes)
     }
 }

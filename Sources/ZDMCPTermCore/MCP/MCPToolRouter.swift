@@ -1636,6 +1636,27 @@ public final class MCPToolRouter {
         }
 
         if effectiveAccess != .alwaysAsk,
+           approvalManager.hasSingleUseGrant(for: profile.id)
+        {
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "request_terminal_approval",
+                targetDescription: profile.uniqueName,
+                outcome: .succeeded,
+                detail: L10n.tr("router.pre_term.already_once")
+            ))
+            return toolSuccess(id: id, jsonString: encodeJSON(.object([
+                "approved": .bool(true),
+                "already_approved": .bool(true),
+                "grant_type": .string("once"),
+                "profile_id": .string(profile.id.uuidString),
+                "unique_name": .string(profile.uniqueName),
+                "group": groupName.map { .string($0) } ?? .null,
+                "expires_at": .null,
+                "remaining_seconds": .null,
+            ])))
+        }
+
+        if effectiveAccess != .alwaysAsk,
            let expiresAt = approvalManager.temporaryGrantExpiration(for: profile.id)
         {
             let remaining = max(0, Int(ceil(expiresAt.timeIntervalSinceNow)))
@@ -1986,6 +2007,9 @@ public final class MCPToolRouter {
 
         switch evaluation {
         case .safe:
+            if approvalManager.temporaryGrantExpiration(for: profile?.id) == nil {
+                approvalManager.consumeSingleUseGrantIfNeeded(for: profile?.id)
+            }
             return nil
 
         case .blocked(let reason):

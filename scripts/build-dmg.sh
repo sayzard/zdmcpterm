@@ -10,16 +10,34 @@ ARCH="${ARCH:-universal}"
 SKIP_APP_BUILD="${SKIP_APP_BUILD:-0}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 
-# Auto-detect Developer ID Application identity if SIGN_IDENTITY is not explicitly set
+# Auto-detect Developer ID Application identity if SIGN_IDENTITY is not explicitly set.
+# Prefer login.keychain-db so codesign never hits a locked System.keychain or duplicate-identity ambiguity.
+SIGN_KEYCHAIN_FLAGS=()
+LOGIN_KC="$HOME/Library/Keychains/login.keychain-db"
 if [ -z "${SIGN_IDENTITY:-}" ]; then
-  DETECTED_ID="$(security find-identity -v -p codesigning 2>/dev/null \
-    | awk -F'"' '/Developer ID Application:/ { print $2; exit }')"
-  if [ -n "$DETECTED_ID" ]; then
-    SIGN_IDENTITY="$DETECTED_ID"
-    echo "==> Auto-detected signing identity: $SIGN_IDENTITY"
+  LOGIN_ID=""
+  if [ -f "$LOGIN_KC" ]; then
+    LOGIN_ID="$(security find-identity -v -p codesigning "$LOGIN_KC" 2>/dev/null \
+      | awk -F'"' '/Developer ID Application:/ { print $2; exit }')"
+  fi
+  if [ -n "$LOGIN_ID" ]; then
+    SIGN_IDENTITY="$LOGIN_ID"
+    SIGN_KEYCHAIN_FLAGS=(--keychain "$LOGIN_KC")
+    echo "==> Auto-detected signing identity in login keychain: $SIGN_IDENTITY"
   else
-    SIGN_IDENTITY="-"
-    echo "==> No Developer ID Application identity found; falling back to ad-hoc signing (-)."
+    DETECTED_ID="$(security find-identity -v -p codesigning 2>/dev/null \
+      | awk -F'"' '/Developer ID Application:/ { print $2; exit }')"
+    if [ -n "$DETECTED_ID" ]; then
+      SIGN_IDENTITY="$DETECTED_ID"
+      echo "==> Auto-detected signing identity: $SIGN_IDENTITY"
+    else
+      SIGN_IDENTITY="-"
+      echo "==> No Developer ID Application identity found; falling back to ad-hoc signing (-)."
+    fi
+  fi
+elif [ "$SIGN_IDENTITY" != "-" ] && [ -f "$LOGIN_KC" ]; then
+  if security find-identity -v -p codesigning "$LOGIN_KC" 2>/dev/null | grep -Fq "$SIGN_IDENTITY"; then
+    SIGN_KEYCHAIN_FLAGS=(--keychain "$LOGIN_KC")
   fi
 fi
 
@@ -278,7 +296,11 @@ rm -rf "$RW_DMG_PATH" "$STAGING_DIR"
 
 if [ "$SIGN_IDENTITY" != "-" ]; then
   echo "==> Signing DMG with Developer ID..."
-  codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"
+  DMG_SIGN_FLAGS=(--force --timestamp)
+  if [ "${#SIGN_KEYCHAIN_FLAGS[@]}" -gt 0 ]; then
+    DMG_SIGN_FLAGS+=("${SIGN_KEYCHAIN_FLAGS[@]}")
+  fi
+  codesign "${DMG_SIGN_FLAGS[@]}" --sign "$SIGN_IDENTITY" "$DMG_PATH"
   codesign --verify --verbose=2 "$DMG_PATH"
 fi
 

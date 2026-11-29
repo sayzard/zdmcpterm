@@ -12,7 +12,36 @@ RESOURCES_DIR="$CONTENTS/Resources"
 APP_VERSION="${APP_VERSION:-1.0.0}"
 APP_BUILD="${APP_BUILD:-1}"
 ARCH="${ARCH:-host}"
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+
+# Auto-detect Developer ID Application identity if SIGN_IDENTITY is not explicitly set.
+# Prefer login.keychain-db so codesign never hits a locked System.keychain or duplicate-identity ambiguity.
+SIGN_KEYCHAIN_FLAGS=()
+LOGIN_KC="$HOME/Library/Keychains/login.keychain-db"
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+  LOGIN_ID=""
+  if [ -f "$LOGIN_KC" ]; then
+    LOGIN_ID="$(security find-identity -v -p codesigning "$LOGIN_KC" 2>/dev/null \
+      | awk -F'"' '/Developer ID Application:/ { print $2; exit }')"
+  fi
+  if [ -n "$LOGIN_ID" ]; then
+    SIGN_IDENTITY="$LOGIN_ID"
+    SIGN_KEYCHAIN_FLAGS=(--keychain "$LOGIN_KC")
+    echo "==> Auto-detected signing identity in login keychain: $SIGN_IDENTITY"
+  else
+    DETECTED_ID="$(security find-identity -v -p codesigning 2>/dev/null \
+      | awk -F'"' '/Developer ID Application:/ { print $2; exit }')"
+    if [ -n "$DETECTED_ID" ]; then
+      SIGN_IDENTITY="$DETECTED_ID"
+      echo "==> Auto-detected signing identity: $SIGN_IDENTITY"
+    else
+      SIGN_IDENTITY="-"
+    fi
+  fi
+elif [ "$SIGN_IDENTITY" != "-" ] && [ -f "$LOGIN_KC" ]; then
+  if security find-identity -v -p codesigning "$LOGIN_KC" 2>/dev/null | grep -Fq "$SIGN_IDENTITY"; then
+    SIGN_KEYCHAIN_FLAGS=(--keychain "$LOGIN_KC")
+  fi
+fi
 
 BUILD_ARCH_FLAGS=()
 case "$ARCH" in
@@ -193,6 +222,13 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Terminal sessions and SSH connections in zdmcpterm access devices and services on your local network.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
@@ -201,10 +237,27 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# Localized InfoPlist.strings for macOS LaunchServices / Local Network permission prompts
+mkdir -p "$RESOURCES_DIR/en.lproj" "$RESOURCES_DIR/ko.lproj"
+cat > "$RESOURCES_DIR/en.lproj/InfoPlist.strings" <<'STRINGS_EN'
+"CFBundleDisplayName" = "zdmcpterm";
+"CFBundleName" = "zdmcpterm";
+"NSLocalNetworkUsageDescription" = "Terminal sessions and SSH connections in zdmcpterm access devices and services on your local network.";
+STRINGS_EN
+
+cat > "$RESOURCES_DIR/ko.lproj/InfoPlist.strings" <<'STRINGS_KO'
+"CFBundleDisplayName" = "zdmcpterm";
+"CFBundleName" = "zdmcpterm";
+"NSLocalNetworkUsageDescription" = "zdmcpterm의 로컬 셸 및 SSH 세션에서 로컬 네트워크의 서버와 기기에 연결하기 위해 권한이 필요합니다.";
+STRINGS_KO
+
 # Strip Finder/quarantine metadata before signing
 xattr -cr "$APP_BUNDLE"
 
 CODESIGN_FLAGS=(--force --options runtime)
+if [ "${#SIGN_KEYCHAIN_FLAGS[@]}" -gt 0 ]; then
+  CODESIGN_FLAGS+=("${SIGN_KEYCHAIN_FLAGS[@]}")
+fi
 if [ "$SIGN_IDENTITY" = "-" ]; then
   echo "==> Ad-hoc code signing zdmcpterm.app (Hardened Runtime)..."
 else
@@ -213,8 +266,8 @@ else
 fi
 
 # Inside-out signing: helper executable first, then main app bundle
+# (signing $APP_BUNDLE automatically signs Contents/MacOS/zdmcpterm)
 codesign "${CODESIGN_FLAGS[@]}" --sign "$SIGN_IDENTITY" "$HELPERS_DIR/zdmcpterm-mcp"
-codesign "${CODESIGN_FLAGS[@]}" --sign "$SIGN_IDENTITY" "$MACOS_DIR/zdmcpterm"
 codesign "${CODESIGN_FLAGS[@]}" --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 
 echo "==> Verifying bundle signature..."

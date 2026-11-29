@@ -12,6 +12,8 @@ struct MCPSettingsSheet: View {
     @State private var mode: MCPSecurityMode = .smart
     @State private var timeoutSeconds: Int = 60
     @State private var tempApprovalMinutes: Int = 10
+    @State private var notifyOnApproval: Bool = true
+    @State private var isNotificationPermissionDenied: Bool = false
     @State private var customConfirmText: String = ""
     @State private var blockedPatternsText: String = ""
     @State private var copiedBadge: String?
@@ -123,9 +125,41 @@ struct MCPSettingsSheet: View {
                         HStack {
                             Stepper(L10n.tr("mcp_settings.approval_timeout", timeoutSeconds), value: $timeoutSeconds, in: 10...300, step: 10)
                             Spacer()
-                            Stepper(L10n.tr("mcp_settings.temp_approval", tempApprovalMinutes), value: $tempApprovalMinutes, in: 1...60, step: 5)
+                            Stepper(L10n.tr("mcp_settings.temp_approval", tempApprovalMinutes), value: $tempApprovalMinutes, in: 1...480, step: 5)
                         }
                         .font(.callout)
+
+                        HStack(spacing: 10) {
+                            Toggle(L10n.tr("mcp_settings.notify_on_approval"), isOn: $notifyOnApproval)
+                                .toggleStyle(.switch)
+                                .onChange(of: notifyOnApproval) { _, _ in applyPolicy() }
+
+                            Spacer()
+
+                            if isNotificationPermissionDenied {
+                                Button(L10n.tr("mcp_settings.open_notification_prefs")) {
+                                    ApprovalNotificationService.shared.openSystemNotificationSettings()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+
+                            Button(L10n.tr("mcp_settings.test_notification")) {
+                                Task { @MainActor in
+                                    let result = await ApprovalNotificationService.shared.sendTestNotification()
+                                    switch result {
+                                    case .sent, .unavailableInCLI:
+                                        isNotificationPermissionDenied = false
+                                        copiedBadge = L10n.tr("mcp_settings.notification_sent_badge")
+                                    case .sentViaFallbackBanner:
+                                        isNotificationPermissionDenied = true
+                                        copiedBadge = L10n.tr("mcp_settings.notification_sent_badge")
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
 
                         VStack(alignment: .leading, spacing: 5) {
                             Text(L10n.tr("mcp_settings.custom_confirm_patterns"))
@@ -234,6 +268,7 @@ struct MCPSettingsSheet: View {
             mode = p.mode
             timeoutSeconds = p.approvalTimeoutSeconds
             tempApprovalMinutes = p.temporaryApprovalMinutes
+            notifyOnApproval = p.notifyOnApproval
             customConfirmText = p.customConfirmPatterns.joined(separator: "\n")
             blockedPatternsText = p.blockedPatterns.joined(separator: "\n")
         }
@@ -277,6 +312,7 @@ struct MCPSettingsSheet: View {
         next.mode = mode
         next.approvalTimeoutSeconds = timeoutSeconds
         next.temporaryApprovalMinutes = tempApprovalMinutes
+        next.notifyOnApproval = notifyOnApproval
         next.customConfirmPatterns = customConfirmText
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }

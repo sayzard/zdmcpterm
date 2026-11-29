@@ -299,6 +299,15 @@
 "mcp_settings.security_mode" = "Security Mode";
 "mcp_settings.approval_timeout" = "Approval Timeout: %ds";
 "mcp_settings.temp_approval" = "Temporary Grant: %dm";
+"mcp_settings.notify_on_approval" = "Show macOS System Notification on Approval Request";
+"mcp_settings.test_notification" = "Test Notification";
+"mcp_settings.open_notification_prefs" = "Notification Settings...";
+"mcp_settings.notification_sent_badge" = "Test notification sent";
+"mcp_settings.notification_denied_alert" = "Notifications for zdmcpterm are disabled in macOS System Settings → Notifications. Click 'Notification Settings...' to enable banners and sounds.";
+"notification.action.review" = "Review in zdmcpterm";
+"notification.click_hint" = "Click to review the pending approval request in zdmcpterm.";
+"notification.test.title" = "zdmcpterm Approval Notification Test";
+"notification.test.body" = "MCP and Special Key approval requests will appear as macOS system banners like this while you are in another window.";
 "mcp_settings.custom_confirm_patterns" = "Custom Confirmation Regex Patterns (one per line)";
 "mcp_settings.custom_confirm_placeholder" = "e.g., \\bdeploy\\b\ne.g., \\bterraform\\s+apply\\b";
 "mcp_settings.blocked_patterns" = "Blocked Regex Patterns (one per line — denied in all modes)";
@@ -434,6 +443,7 @@
 "router.key.timeout_err" = "APPROVAL_TIMEOUT: Special Key #%d was not approved within %ds.";
 "router.key.sent_detail" = "Special Key #%d injected (%d bytes)";
 "router.pre_term.already_always" = "Already set to Always Allow";
+"router.pre_term.already_once" = "Single-use pre-approval active";
 "router.pre_term.already_temp" = "Active temporary grant (%ds left)";
 "router.pre_term.default_preview" = "Pre-approval request for terminal control (no immediate command)";
 "router.pre_term.reason" = "Agent requested advance terminal control approval before starting work (no command executed yet).";

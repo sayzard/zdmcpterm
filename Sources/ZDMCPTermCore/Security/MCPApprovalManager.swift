@@ -67,17 +67,33 @@ public final class MCPApprovalManager {
     private var continuations: [UUID: CheckedContinuation<MCPApprovalDecision, Never>] = [:]
     private var timeoutTasks: [UUID: Task<Void, Never>] = [:]
     private var temporaryGrants: [UUID: Date] = [:]
+    private var singleUseGrants: Set<UUID> = []
     private let maxActivityEntries = 300
 
     public init() {}
 
     public func hasActiveTemporaryGrant(for terminalId: UUID?) -> Bool {
-        guard let terminalId, let expiresAt = temporaryGrants[terminalId] else { return false }
+        guard let terminalId else { return false }
+        if singleUseGrants.contains(terminalId) {
+            return true
+        }
+        guard let expiresAt = temporaryGrants[terminalId] else { return false }
         if expiresAt > Date() {
             return true
         }
         temporaryGrants.removeValue(forKey: terminalId)
         return false
+    }
+
+    public func hasSingleUseGrant(for terminalId: UUID?) -> Bool {
+        guard let terminalId else { return false }
+        return singleUseGrants.contains(terminalId)
+    }
+
+    @discardableResult
+    public func consumeSingleUseGrantIfNeeded(for terminalId: UUID?) -> Bool {
+        guard let terminalId else { return false }
+        return singleUseGrants.remove(terminalId) != nil
     }
 
     /// Pure read-only lookup safe to call from SwiftUI view bodies.
@@ -90,6 +106,7 @@ public final class MCPApprovalManager {
 
     public func revokeTemporaryGrants() {
         temporaryGrants.removeAll()
+        singleUseGrants.removeAll()
     }
 
     public func requestApproval(_ request: MCPApprovalRequest) async -> MCPApprovalDecision {
@@ -107,12 +124,19 @@ public final class MCPApprovalManager {
     }
 
     public func approveOnce(requestId: UUID) {
+        if let req = pendingRequests.first(where: { $0.id == requestId }),
+           req.isPreApproval,
+           let terminalId = req.targetTerminalId
+        {
+            singleUseGrants.insert(terminalId)
+        }
         resolve(requestId: requestId, decision: .approvedOnce)
     }
 
     public func approveTemporarily(requestId: UUID, minutes: Int = 10) {
         let clampedMinutes = max(1, minutes)
         if let req = pendingRequests.first(where: { $0.id == requestId }), let terminalId = req.targetTerminalId {
+            singleUseGrants.remove(terminalId)
             temporaryGrants[terminalId] = Date().addingTimeInterval(Double(clampedMinutes) * 60.0)
         }
         resolve(requestId: requestId, decision: .approvedForSession(minutes: clampedMinutes))

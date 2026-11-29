@@ -299,6 +299,15 @@
 "mcp_settings.security_mode" = "보안 모드";
 "mcp_settings.approval_timeout" = "승인 제한 시간: %d초";
 "mcp_settings.temp_approval" = "임시 허용 시간: %d분";
+"mcp_settings.notify_on_approval" = "승인 요청 시 macOS 시스템 알림 표시";
+"mcp_settings.test_notification" = "알림 테스트";
+"mcp_settings.open_notification_prefs" = "시스템 알림 설정...";
+"mcp_settings.notification_sent_badge" = "테스트 알림 전송됨";
+"mcp_settings.notification_denied_alert" = "macOS 시스템 설정 → 알림에서 zdmcpterm 알림이 꺼져 있습니다. '시스템 알림 설정...' 버튼을 눌러 배너 및 사운드를 허용해 주세요.";
+"notification.action.review" = "열기 및 확인";
+"notification.click_hint" = "클릭하여 zdmcpterm에서 승인 요청을 확인하세요.";
+"notification.test.title" = "zdmcpterm 승인 알림 테스트";
+"notification.test.body" = "다른 창을 보고 있을 때도 MCP 및 특수키 승인 요청이 이처럼 시스템 알림으로 표시됩니다.";
 "mcp_settings.custom_confirm_patterns" = "추가 확인 정규식 패턴 (줄 단위)";
 "mcp_settings.custom_confirm_placeholder" = "예: \\bdeploy\\b\n예: \\bterraform\\s+apply\\b";
 "mcp_settings.blocked_patterns" = "차단 정규식 패턴 (줄 단위 — 모든 모드에서 차단)";
@@ -434,6 +443,7 @@
 "router.key.timeout_err" = "APPROVAL_TIMEOUT: %2$d초 내에 특수키 #%1$d 승인이 완료되지 않았습니다.";
 "router.key.sent_detail" = "특수키 #%d 입력됨 (%d 바이트)";
 "router.pre_term.already_always" = "이미 항상 허용 상태";
+"router.pre_term.already_once" = "1회 사전 허용 대기 중";
 "router.pre_term.already_temp" = "임시 허용 유효 (%d초 남음)";
 "router.pre_term.default_preview" = "터미널 제어 사전 승인 요청 (즉시 실행 없음)";
 "router.pre_term.reason" = "작업 시작 전 터미널 사전 제어 승인을 요청했습니다 (즉시 실행 없음).";

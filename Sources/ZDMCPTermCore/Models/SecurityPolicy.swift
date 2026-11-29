@@ -28,6 +28,7 @@ public struct MCPSecurityPolicy: Codable, Sendable, Equatable {
     public var mode: MCPSecurityMode
     public var approvalTimeoutSeconds: Int
     public var temporaryApprovalMinutes: Int
+    public var notifyOnApproval: Bool
     public var customConfirmPatterns: [String]
     public var blockedPatterns: [String]
     public var requireAuthToken: Bool
@@ -38,6 +39,7 @@ public struct MCPSecurityPolicy: Codable, Sendable, Equatable {
         mode: MCPSecurityMode = .smart,
         approvalTimeoutSeconds: Int = 60,
         temporaryApprovalMinutes: Int = 10,
+        notifyOnApproval: Bool = true,
         customConfirmPatterns: [String] = [],
         blockedPatterns: [String] = [],
         requireAuthToken: Bool = true,
@@ -47,11 +49,37 @@ public struct MCPSecurityPolicy: Codable, Sendable, Equatable {
         self.mode = mode
         self.approvalTimeoutSeconds = approvalTimeoutSeconds
         self.temporaryApprovalMinutes = temporaryApprovalMinutes
+        self.notifyOnApproval = notifyOnApproval
         self.customConfirmPatterns = customConfirmPatterns
         self.blockedPatterns = blockedPatterns
         self.requireAuthToken = requireAuthToken
         self.serverPort = serverPort
         self.autoStartServer = autoStartServer
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case mode
+        case approvalTimeoutSeconds
+        case temporaryApprovalMinutes
+        case notifyOnApproval
+        case customConfirmPatterns
+        case blockedPatterns
+        case requireAuthToken
+        case serverPort
+        case autoStartServer
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.mode = try container.decodeIfPresent(MCPSecurityMode.self, forKey: .mode) ?? .smart
+        self.approvalTimeoutSeconds = try container.decodeIfPresent(Int.self, forKey: .approvalTimeoutSeconds) ?? 60
+        self.temporaryApprovalMinutes = try container.decodeIfPresent(Int.self, forKey: .temporaryApprovalMinutes) ?? 10
+        self.notifyOnApproval = try container.decodeIfPresent(Bool.self, forKey: .notifyOnApproval) ?? true
+        self.customConfirmPatterns = try container.decodeIfPresent([String].self, forKey: .customConfirmPatterns) ?? []
+        self.blockedPatterns = try container.decodeIfPresent([String].self, forKey: .blockedPatterns) ?? []
+        self.requireAuthToken = try container.decodeIfPresent(Bool.self, forKey: .requireAuthToken) ?? true
+        self.serverPort = try container.decodeIfPresent(UInt16.self, forKey: .serverPort) ?? 24580
+        self.autoStartServer = try container.decodeIfPresent(Bool.self, forKey: .autoStartServer) ?? true
     }
 
     public static let defaultDangerousPatterns: [(name: String, pattern: String)] = [

@@ -11,7 +11,7 @@ struct SpecialKeysSheet: View {
     @State private var revealedSlots: Set<Int> = []
     @State private var statusBanner: String?
 
-    private let quickGrantMinutes: [Int] = [10, 30, 60, 120]
+    private let quickGrantMinutes: [Int] = [10, 30, 60, 120, 240, 480]
 
     var body: some View {
         VStack(spacing: 0) {
