@@ -41,6 +41,8 @@ final class AppCoordinator {
     var lastTriggeredSpecialKeySlot: Int?
     var editingProfileSheet: ProfileSheetRequest?
     var editingGroupSheet: GroupSheetRequest?
+    var backupSheetRequest: BackupSheetRequest?
+    var isShowingResetInventoryConfirm: Bool = false
     var alertMessage: String?
 
     private var hasBootstrapped = false
@@ -55,6 +57,12 @@ final class AppCoordinator {
     struct GroupSheetRequest: Identifiable {
         let id = UUID()
         let existingGroup: TerminalGroup?
+    }
+
+    struct BackupSheetRequest: Identifiable {
+        let id = UUID()
+        let initialTab: WorkspaceBackupSheet.Tab
+        let preselectedGroupNames: Set<String>?
     }
 
     init() {
@@ -107,6 +115,33 @@ final class AppCoordinator {
 
         sessionManager.onUserKeystroke = { [weak self] sourceSessionId, data in
             self?.mirrorLiveBroadcastKeystroke(from: sourceSessionId, data: data)
+        }
+
+        store.onInventoryImported = { [weak self] result in
+            guard let self else { return }
+            for removedId in result.removedProfileIds {
+                self.sessionManager.closeSessions(for: removedId)
+            }
+            for moved in result.movedProfiles {
+                self.reconcileProfileGroupChange(
+                    profileId: moved.profileId,
+                    oldGroupId: moved.oldGroupId,
+                    newGroupId: moved.newGroupId
+                )
+            }
+            for profile in self.store.profiles {
+                self.sessionManager.updateProfileName(profile.uniqueName, forProfileId: profile.id)
+            }
+            if let currentSelected = self.selectedGroupId, self.store.group(byId: currentSelected) == nil {
+                self.selectedGroupId = self.store.groups.first?.id
+            } else if self.selectedGroupId == nil {
+                self.selectedGroupId = self.store.groups.first?.id
+            }
+            if self.tabsByGroup.values.allSatisfy(\.isEmpty),
+               let initial = self.store.profile(named: "local-main") ?? self.store.profiles.first(where: { $0.kind == .local })
+            {
+                self.openProfileInTab(initial)
+            }
         }
 
         approvalManager.onApprovalRequested = { [weak self] request in
@@ -900,6 +935,33 @@ final class AppCoordinator {
 
     func presentEditGroupSheet(_ group: TerminalGroup) {
         editingGroupSheet = GroupSheetRequest(existingGroup: group)
+    }
+
+    func presentExportTerminalsSheet(onlyGroupName: String? = nil) {
+        let filter = onlyGroupName.map { Set([$0]) }
+        backupSheetRequest = BackupSheetRequest(initialTab: .exportList, preselectedGroupNames: filter)
+    }
+
+    func presentImportTerminalsSheet() {
+        backupSheetRequest = BackupSheetRequest(initialTab: .importList, preselectedGroupNames: nil)
+    }
+
+    @discardableResult
+    func resetTerminalsToDefaults() throws -> String? {
+        let (_, backupName) = try store.resetInventoryToDefaults(
+            saveBackupSnapshot: true,
+            enforceReadOnlyProtection: false
+        )
+        approvalManager.revokeTemporaryGrants()
+        if let localGroup = store.group(named: "Local") {
+            selectedGroupId = localGroup.id
+        }
+        if let localMain = store.profile(named: "local-main"),
+           tabsByGroup.values.allSatisfy(\.isEmpty)
+        {
+            openProfileInTab(localMain)
+        }
+        return backupName
     }
 
     // MARK: - Private Tab Helpers

@@ -164,6 +164,9 @@ struct GroupSectionView: View {
                 Button(L10n.tr("ctx.broadcast_ellipsis")) {
                     coordinator.toggleBroadcastBar(forGroupId: group.id)
                 }
+                Button(L10n.tr("ctx.export_group")) {
+                    coordinator.presentExportTerminalsSheet(onlyGroupName: group.name)
+                }
                 Divider()
                 Button(L10n.tr("ctx.move_up")) {
                     withAnimation(.easeInOut(duration: 0.15)) {

@@ -28,7 +28,10 @@
 "menu.new_group" = "새 그룹...";
 "menu.move_group_up" = "그룹 위로 이동";
 "menu.move_group_down" = "그룹 아래로 이동";
+"menu.export_terminals" = "그룹·터미널 목록 내보내기...";
+"menu.import_terminals" = "그룹·터미널 목록 가져오기...";
 "menu.import_ssh_config" = "SSH 설정 가져오기...";
+"menu.reset_terminals" = "그룹·터미널 목록 초기화...";
 "menu.close" = "닫기";
 "menu.cut" = "잘라내기";
 "menu.copy" = "복사";
@@ -71,6 +74,7 @@
 "ctx.open_all" = "모두 열기";
 "ctx.close_all" = "모두 닫기";
 "ctx.broadcast_ellipsis" = "브로드캐스트...";
+"ctx.export_group" = "이 그룹 내보내기...";
 "ctx.move_up" = "위로 이동";
 "ctx.move_down" = "아래로 이동";
 "ctx.send_to_terminal" = "터미널에 입력";
@@ -133,12 +137,14 @@
 "main.empty.open_all" = "'%@' 모두 열기 (%d)";
 "main.empty.new_terminal" = "새 터미널 (⌘T)";
 "main.empty.import_ssh" = "~/.ssh/config 가져오기";
+"main.empty.import_terminals" = "목록 가져오기";
 
 /* Sidebar */
 "sidebar.search_placeholder" = "터미널 또는 호스트 검색...";
 "sidebar.add_terminal" = "터미널";
 "sidebar.add_group" = "그룹";
 "sidebar.import_ssh.help" = "~/.ssh/config에서 호스트 가져오기";
+"sidebar.inventory_menu.help" = "그룹·터미널 목록 내보내기/가져오기 및 SSH 가져오기";
 "sidebar.mcp_running" = "MCP 127.0.0.1:%d";
 "sidebar.mcp_stopped" = "MCP 서버 중지됨";
 "sidebar.mcp_failed" = "MCP 서버 오류";
@@ -271,6 +277,50 @@
 "ssh_import.selected_count" = "%d개 선택됨";
 "ssh_import.import" = "가져오기";
 
+/* Group & Terminal Backup / Export / Import Sheet */
+"backup.title" = "그룹·터미널 목록 내보내기 및 가져오기";
+"backup.subtitle" = "등록된 그룹과 터미널 설정을 스냅샷 또는 JSON 파일로 내보내거나 가져옵니다 (MCP 연동 지원).";
+"backup.tab.export" = "내보내기";
+"backup.tab.import" = "가져오기";
+"backup.mode.label" = "가져오기 방식";
+"backup.mode.merge_update" = "병합 — 같은 이름 업데이트 및 새 항목 추가 (권장)";
+"backup.mode.merge_skip" = "병합 — 새 항목만 추가 (기존 항목 유지)";
+"backup.mode.replace" = "전체 교체 — 기존 그룹·터미널 목록 덮어쓰기";
+"backup.mode.replace_warn" = "파일에 없는 기존 그룹과 터미널 프로필이 삭제되며 열려 있던 해당 세션도 닫힙니다.";
+"backup.export.groups_section" = "내보낼 그룹 선택";
+"backup.export.selected_summary" = "%d개 그룹 · %d개 터미널 선택됨";
+"backup.export.group_terminals_count" = "%d개 터미널";
+"backup.export.snapshot_section" = "앱 내부 스냅샷으로 빠른 저장";
+"backup.export.snapshot_placeholder" = "스냅샷 이름 (예: prod-servers, backup-2026)";
+"backup.export.save_snapshot" = "스냅샷 저장";
+"backup.export.file_section" = "외부 JSON 파일로 내보내기";
+"backup.export.save_file" = "JSON 파일로 저장...";
+"backup.export.copy_json" = "JSON 복사";
+"backup.export.saved_snapshot_banner" = "스냅샷 '%@' 저장 완료";
+"backup.export.saved_file_banner" = "파일 '%@' 내보내기 완료";
+"backup.export.copied_json_banner" = "클립보드에 복사됨 (%d개 그룹 · %d개 터미널)";
+"backup.import.snapshots_section" = "저장된 스냅샷";
+"backup.import.snapshots_empty" = "저장된 스냅샷이 없습니다. '내보내기' 탭이나 MCP export_terminals 도구로 저장하세요.";
+"backup.import.reveal_folder" = "스냅샷 폴더 열기";
+"backup.import.snapshot_meta" = "%d개 그룹 · %d개 터미널 · %@";
+"backup.import.load_button" = "가져오기";
+"backup.import.file_section" = "외부 JSON 파일에서 가져오기";
+"backup.import.choose_file" = "JSON 파일 선택...";
+"backup.import.preview_summary" = "%@ — %d개 그룹 · %d개 터미널 확인됨";
+"backup.import.apply_file" = "선택한 파일 가져오기";
+"backup.import.confirm_title" = "그룹·터미널 목록을 가져올까요?";
+"backup.import.confirm_action" = "가져오기";
+"backup.import.confirm_message_merge" = "'%1$@' (%2$d개 그룹 · %3$d개 터미널) 목록을 [%4$@] 방식으로 가져옵니다.";
+"backup.import.confirm_message_replace" = "'%1$@' (%2$d개 그룹 · %3$d개 터미널) 목록으로 전체 교체합니다. 파일에 없는 기존 그룹과 터미널은 삭제됩니다.";
+"backup.import.result_banner" = "가져오기 완료 (그룹 %d · 신규 터미널 %d · 업데이트 %d)";
+"backup.import.deleted_snapshot_banner" = "스냅샷 '%@' 삭제됨";
+"backup.reset_button" = "초기 상태로 리셋...";
+"backup.reset.confirm_title" = "그룹·터미널 목록을 초기화할까요?";
+"backup.reset.confirm_message" = "현재 %d개 그룹 · %d개 터미널을 스냅샷으로 자동 백업한 뒤, 초기 상태(Local 그룹의 local-main 및 빈 SSH 그룹)로 되돌립니다.";
+"backup.reset.confirm_action" = "초기화";
+"backup.reset.done_with_backup" = "초기화 완료 (자동 백업: '%@')";
+"backup.reset.done_no_backup" = "초기 상태(Local · SSH)로 초기화 완료";
+
 /* Appearance & Language Sheet */
 "theme.title" = "모양 및 언어";
 "theme.subtitle" = "Ghostty Metal GPU 화면에 즉시 반영됩니다 (%d개 내장 테마).";
@@ -400,6 +450,21 @@
 "risk.custom_shell" = "비표준 셸 또는 사용자 지정 실행 파일: %@";
 "risk.privilege_change" = "'항상 허용' 그룹으로 터미널 이동";
 "risk.strict_mode" = "엄격 보안 모드 (%@)";
+"risk.file_export" = "외부 파일로 터미널 목록 내보내기: %@";
+"risk.import_summary" = "%d개 그룹, %d개 터미널 가져오기 (방식: %@)";
+"risk.import_replace" = "전체 교체 모드 — 기존 그룹·터미널 목록을 덮어씁니다";
+"risk.import_startup_or_shell" = "시작 명령어(startupCommand) 또는 사용자 지정 셸 포함";
+"risk.reset_terminals" = "현재 %d개 그룹, %d개 터미널을 삭제하고 초기 상태(Local · SSH)로 되돌립니다";
+"err.backup.invalid_json" = "올바르지 않은 터미널 목록 JSON 형식입니다: %@";
+"err.backup.empty_groups" = "가져올 그룹이 비어 있습니다.";
+"err.backup.invalid_group" = "유효하지 않은 그룹 이름입니다: '%@'";
+"err.backup.duplicate_terminal" = "파일 내에 중복된 터미널 이름이 있습니다: '%@'";
+"err.backup.missing_ssh" = "SSH 터미널 '%@'에 SSH 연결 정보가 없습니다.";
+"err.backup.invalid_shell" = "터미널 '%@'의 셸 경로에 허용되지 않는 문자가 포함되어 있습니다.";
+"err.backup.invalid_snapshot_name" = "유효하지 않은 스냅샷 이름입니다: '%@'";
+"err.backup.snapshot_not_found" = "저장된 스냅샷을 찾을 수 없습니다: '%@'";
+"err.backup.protected_path" = "내부 설정 파일을 직접 덮어쓸 수 없습니다: %@";
+"err.backup.file_not_found" = "파일을 찾을 수 없습니다: %@";
 "approval.default_reject_mcp" = "사용자가 MCP 실행 요청을 거절했습니다.";
 "approval.default_reject_key" = "사용자가 특수키 사용 요청을 거절했습니다.";
 
@@ -470,3 +535,8 @@
 "router.gate.approved_always" = "항상 허용됨";
 "router.gate.timeout_detail" = "승인 시간 초과";
 "router.gate.timeout_err" = "APPROVAL_TIMEOUT: %d초 내에 승인이 완료되지 않았습니다.";
+"router.snapshots.listed" = "%d개 스냅샷 조회";
+"router.export.detail" = "%d개 그룹 · %d개 터미널 내보냄";
+"router.import.detail" = "그룹 %d · 생성 %d · 업데이트 %d";
+"router.reset.detail" = "초기 상태(Local · SSH)로 리셋됨";
+"router.reset.detail_with_backup" = "초기 상태로 리셋됨 (백업: %@)";

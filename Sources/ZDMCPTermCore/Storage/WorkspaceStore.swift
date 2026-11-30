@@ -55,6 +55,9 @@ public final class WorkspaceStore {
         didSet { saveQuietly() }
     }
 
+    /// Optional hook notified after `importInventory` mutates groups/profiles (used by UI coordinator to sync tabs/sessions).
+    public var onInventoryImported: ((WorkspaceImportResult) -> Void)?
+
     private let storageURL: URL
     private var isLoading = false
 
@@ -470,5 +473,483 @@ public final class WorkspaceStore {
             created.append(profile)
         }
         return created
+    }
+
+    // MARK: - Group & Terminal Inventory Export / Import / Snapshots
+
+    public var snapshotsDirectoryURL: URL {
+        storageURL.deletingLastPathComponent().appendingPathComponent("snapshots", isDirectory: true)
+    }
+
+    public func isProtectedInternalURL(_ candidateURL: URL) -> Bool {
+        let std = candidateURL.standardizedFileURL.path
+        let wsPath = storageURL.standardizedFileURL.path
+        let authPath = storageURL.deletingLastPathComponent()
+            .appendingPathComponent("mcp-auth.json").standardizedFileURL.path
+        return std == wsPath || std == authPath
+    }
+
+    public func exportInventory(groupFilter: Set<String>? = nil) -> WorkspaceInventoryBundle {
+        let normalizedFilter = groupFilter.map { Set($0.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }) }
+        let selectedGroups = groups.filter { grp in
+            guard let normalizedFilter, !normalizedFilter.isEmpty else { return true }
+            return normalizedFilter.contains(grp.name.lowercased())
+        }
+
+        let exportedGroups: [ExportedGroupEntry] = selectedGroups.map { grp in
+            let members = profiles(in: grp.id).map(ExportedTerminalEntry.init(from:))
+            return ExportedGroupEntry(
+                name: grp.name,
+                iconName: grp.iconName,
+                accentColor: grp.accentColor,
+                isExpanded: grp.isExpanded,
+                defaultMCPAccess: grp.defaultMCPAccess,
+                terminals: members
+            )
+        }
+        return WorkspaceInventoryBundle(groups: exportedGroups)
+    }
+
+    public func exportInventoryToFile(url: URL, groupFilter: Set<String>? = nil) throws -> WorkspaceInventoryBundle {
+        if isProtectedInternalURL(url) {
+            throw WorkspaceImportError.protectedFilePath(url.path)
+        }
+        let bundle = exportInventory(groupFilter: groupFilter)
+        let data = try bundle.encodedJSONData()
+        try SecureFileWriter.writeAtomic(data, to: url)
+        return bundle
+    }
+
+    @discardableResult
+    public func saveSnapshot(named rawName: String, groupFilter: Set<String>? = nil) throws -> WorkspaceSnapshotSummary {
+        let cleanName = try Self.validateSnapshotName(rawName)
+        let fileURL = snapshotsDirectoryURL.appendingPathComponent("\(cleanName).json")
+        let bundle = try exportInventoryToFile(url: fileURL, groupFilter: groupFilter)
+        return WorkspaceSnapshotSummary(
+            name: cleanName,
+            fileURL: fileURL,
+            updatedAt: Date(),
+            groupCount: bundle.groups.count,
+            terminalCount: bundle.totalTerminalCount
+        )
+    }
+
+    public func listSnapshots() -> [WorkspaceSnapshotSummary] {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(
+            at: snapshotsDirectoryURL,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+
+        var items: [WorkspaceSnapshotSummary] = []
+        for url in urls where url.pathExtension.lowercased() == "json" {
+            let name = url.deletingPathExtension().lastPathComponent
+            let attrs = try? fm.attributesOfItem(atPath: url.path)
+            let modDate = (attrs?[.modificationDate] as? Date) ?? Date.distantPast
+            if let data = try? Data(contentsOf: url),
+               let bundle = try? WorkspaceInventoryBundle.decodeFlexible(from: data)
+            {
+                items.append(WorkspaceSnapshotSummary(
+                    name: name,
+                    fileURL: url,
+                    updatedAt: modDate,
+                    groupCount: bundle.groups.count,
+                    terminalCount: bundle.totalTerminalCount
+                ))
+            }
+        }
+        return items.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    public func loadSnapshotBundle(named rawName: String) throws -> (bundle: WorkspaceInventoryBundle, url: URL) {
+        let cleanName = try Self.validateSnapshotName(rawName)
+        let fileURL = snapshotsDirectoryURL.appendingPathComponent("\(cleanName).json")
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            throw WorkspaceImportError.snapshotNotFound(cleanName)
+        }
+        let data = try Data(contentsOf: fileURL)
+        let bundle = try WorkspaceInventoryBundle.decodeFlexible(from: data)
+        return (bundle, fileURL)
+    }
+
+    public func deleteSnapshot(named rawName: String) throws {
+        let cleanName = try Self.validateSnapshotName(rawName)
+        let fileURL = snapshotsDirectoryURL.appendingPathComponent("\(cleanName).json")
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            try FileManager.default.removeItem(at: fileURL)
+        }
+    }
+
+    public static func validateSnapshotName(_ rawName: String) throws -> String {
+        var trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasSuffix(".json") {
+            trimmed = String(trimmed.dropLast(5)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !trimmed.isEmpty,
+              trimmed.count <= 64,
+              !trimmed.hasPrefix("."),
+              !trimmed.contains("/"),
+              !trimmed.contains("\\"),
+              !trimmed.contains(".."),
+              trimmed.rangeOfCharacter(from: .controlCharacters) == nil
+        else {
+            throw WorkspaceImportError.invalidSnapshotName(rawName)
+        }
+        return trimmed
+    }
+
+    /// Validates all groups, names, shells, and SSH options in `bundle` without mutating state, returning normalized groups.
+    public static func validateInventoryBundle(_ bundle: WorkspaceInventoryBundle) throws -> [ExportedGroupEntry] {
+        guard !bundle.groups.isEmpty else {
+            throw WorkspaceImportError.emptyGroups
+        }
+
+        // Coalesce duplicate group entries (case-insensitive) while preserving order
+        var normalizedGroups: [ExportedGroupEntry] = []
+        var groupIndexByLowerName: [String: Int] = [:]
+        var seenTerminalNames: Set<String> = []
+
+        for rawGroup in bundle.groups {
+            let groupName = rawGroup.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !groupName.isEmpty, groupName.count <= 64, groupName.rangeOfCharacter(from: .controlCharacters) == nil else {
+                throw WorkspaceImportError.invalidGroupName(rawGroup.name)
+            }
+
+            var validatedTerminals: [ExportedTerminalEntry] = []
+            for var term in rawGroup.terminals {
+                switch NameValidator.validate(term.uniqueName, existingProfiles: []) {
+                case .success(let cleanName):
+                    term.uniqueName = cleanName
+                case .failure(let err):
+                    throw WorkspaceImportError.invalidTerminalName(err.errorDescription ?? term.uniqueName)
+                }
+
+                let lowerTerm = term.uniqueName.lowercased()
+                if seenTerminalNames.contains(lowerTerm) {
+                    throw WorkspaceImportError.duplicateTerminalNameInBundle(term.uniqueName)
+                }
+                seenTerminalNames.insert(lowerTerm)
+
+                if let shell = term.localShell, shell.rangeOfCharacter(from: .controlCharacters) != nil {
+                    throw WorkspaceImportError.invalidShellPath(term.uniqueName)
+                }
+                if let cwd = term.workingDirectory, cwd.rangeOfCharacter(from: .controlCharacters) != nil {
+                    throw WorkspaceImportError.invalidTerminalName("\(term.uniqueName): invalid workingDirectory")
+                }
+
+                if term.kind == .ssh {
+                    guard let ssh = term.ssh else {
+                        throw WorkspaceImportError.missingSSHConfig(term.uniqueName)
+                    }
+                    if let sshErr = SSHCommandBuilder.validateSSHConfig(ssh) {
+                        throw WorkspaceImportError.invalidSSHConfig(term.uniqueName, sshErr)
+                    }
+                }
+
+                validatedTerminals.append(term)
+            }
+
+            let lowerGroup = groupName.lowercased()
+            if let existingIdx = groupIndexByLowerName[lowerGroup] {
+                normalizedGroups[existingIdx].terminals.append(contentsOf: validatedTerminals)
+            } else {
+                groupIndexByLowerName[lowerGroup] = normalizedGroups.count
+                normalizedGroups.append(ExportedGroupEntry(
+                    name: groupName,
+                    iconName: rawGroup.iconName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "folder.fill" : rawGroup.iconName,
+                    accentColor: rawGroup.accentColor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "#5E9EFF" : rawGroup.accentColor,
+                    isExpanded: rawGroup.isExpanded,
+                    defaultMCPAccess: rawGroup.defaultMCPAccess,
+                    terminals: validatedTerminals
+                ))
+            }
+        }
+
+        return normalizedGroups
+    }
+
+    @discardableResult
+    public func importInventory(
+        _ bundle: WorkspaceInventoryBundle,
+        mode: WorkspaceImportMode = .mergeUpdate,
+        enforceReadOnlyProtection: Bool = false
+    ) throws -> WorkspaceImportResult {
+        let normalizedGroups = try Self.validateInventoryBundle(bundle)
+
+        if enforceReadOnlyProtection {
+            try verifyNoReadOnlyViolation(normalizedGroups: normalizedGroups, mode: mode)
+        }
+
+        var groupsCreated = 0
+        var groupsUpdated = 0
+        var groupsRemoved = 0
+        var terminalsCreated = 0
+        var terminalsUpdated = 0
+        var terminalsSkipped = 0
+        var terminalsRemoved = 0
+        var movedProfiles: [(profileId: UUID, oldGroupId: UUID, newGroupId: UUID)] = []
+        var removedProfileIds: [UUID] = []
+
+        switch mode {
+        case .replace:
+            var newGroups: [TerminalGroup] = []
+            var newProfiles: [TerminalProfile] = []
+
+            let existingGroupsByLower = Dictionary(
+                uniqueKeysWithValues: groups.map { ($0.name.lowercased(), $0) }
+            )
+            let existingProfilesByLower = Dictionary(
+                uniqueKeysWithValues: profiles.map { ($0.uniqueName.lowercased(), $0) }
+            )
+
+            for (gOrder, entry) in normalizedGroups.enumerated() {
+                let lowerName = entry.name.lowercased()
+                let groupId: UUID
+                if let existingGroup = existingGroupsByLower[lowerName] {
+                    groupId = existingGroup.id
+                    groupsUpdated += 1
+                } else {
+                    groupId = UUID()
+                    groupsCreated += 1
+                }
+
+                let group = TerminalGroup(
+                    id: groupId,
+                    name: entry.name,
+                    iconName: entry.iconName,
+                    accentColor: entry.accentColor,
+                    sortOrder: gOrder,
+                    isExpanded: entry.isExpanded,
+                    defaultMCPAccess: entry.defaultMCPAccess
+                )
+                newGroups.append(group)
+
+                for (pOrder, term) in entry.terminals.enumerated() {
+                    let lowerTerm = term.uniqueName.lowercased()
+                    let profileId: UUID
+                    if let existingProf = existingProfilesByLower[lowerTerm] {
+                        profileId = existingProf.id
+                        terminalsUpdated += 1
+                        if existingProf.groupId != groupId {
+                            movedProfiles.append((profileId, existingProf.groupId, groupId))
+                        }
+                    } else {
+                        profileId = UUID()
+                        terminalsCreated += 1
+                    }
+
+                    newProfiles.append(TerminalProfile(
+                        id: profileId,
+                        uniqueName: term.uniqueName,
+                        groupId: groupId,
+                        sortOrder: pOrder,
+                        kind: term.kind,
+                        localShell: term.localShell,
+                        workingDirectory: term.workingDirectory,
+                        startupCommand: term.startupCommand,
+                        ssh: term.ssh,
+                        mcpAccess: term.mcpAccess,
+                        colorTag: term.colorTag
+                    ))
+                }
+            }
+
+            let keptGroupIds = Set(newGroups.map(\.id))
+            let keptProfileIds = Set(newProfiles.map(\.id))
+            groupsRemoved = groups.filter { !keptGroupIds.contains($0.id) }.count
+            removedProfileIds = profiles.filter { !keptProfileIds.contains($0.id) }.map(\.id)
+            terminalsRemoved = removedProfileIds.count
+
+            self.groups = newGroups
+            self.profiles = newProfiles
+            saveQuietly()
+
+        case .mergeUpdate, .mergeSkip:
+            for entry in normalizedGroups {
+                let targetGroupId: UUID
+                if let gIdx = groups.firstIndex(where: { $0.name.lowercased() == entry.name.lowercased() }) {
+                    targetGroupId = groups[gIdx].id
+                    if mode == .mergeUpdate {
+                        groups[gIdx].iconName = entry.iconName
+                        groups[gIdx].accentColor = entry.accentColor
+                        groups[gIdx].isExpanded = entry.isExpanded
+                        groups[gIdx].defaultMCPAccess = entry.defaultMCPAccess
+                        groupsUpdated += 1
+                    }
+                } else {
+                    let nextOrder = (groups.map(\.sortOrder).max() ?? -1) + 1
+                    let createdGroup = TerminalGroup(
+                        name: entry.name,
+                        iconName: entry.iconName,
+                        accentColor: entry.accentColor,
+                        sortOrder: nextOrder,
+                        isExpanded: entry.isExpanded,
+                        defaultMCPAccess: entry.defaultMCPAccess
+                    )
+                    groups.append(createdGroup)
+                    targetGroupId = createdGroup.id
+                    groupsCreated += 1
+                }
+
+                for term in entry.terminals {
+                    if let pIdx = profiles.firstIndex(where: { $0.uniqueName.lowercased() == term.uniqueName.lowercased() }) {
+                        if mode == .mergeSkip {
+                            terminalsSkipped += 1
+                            continue
+                        }
+                        let oldGroupId = profiles[pIdx].groupId
+                        profiles[pIdx].uniqueName = term.uniqueName
+                        profiles[pIdx].kind = term.kind
+                        profiles[pIdx].localShell = term.localShell
+                        profiles[pIdx].workingDirectory = term.workingDirectory
+                        profiles[pIdx].startupCommand = term.startupCommand
+                        profiles[pIdx].ssh = term.ssh
+                        profiles[pIdx].mcpAccess = term.mcpAccess
+                        profiles[pIdx].colorTag = term.colorTag
+                        if oldGroupId != targetGroupId {
+                            profiles[pIdx].groupId = targetGroupId
+                            profiles[pIdx].sortOrder = (profiles(in: targetGroupId).map(\.sortOrder).max() ?? -1) + 1
+                            movedProfiles.append((profiles[pIdx].id, oldGroupId, targetGroupId))
+                        }
+                        terminalsUpdated += 1
+                    } else {
+                        let nextOrder = (profiles(in: targetGroupId).map(\.sortOrder).max() ?? -1) + 1
+                        profiles.append(TerminalProfile(
+                            uniqueName: term.uniqueName,
+                            groupId: targetGroupId,
+                            sortOrder: nextOrder,
+                            kind: term.kind,
+                            localShell: term.localShell,
+                            workingDirectory: term.workingDirectory,
+                            startupCommand: term.startupCommand,
+                            ssh: term.ssh,
+                            mcpAccess: term.mcpAccess,
+                            colorTag: term.colorTag
+                        ))
+                        terminalsCreated += 1
+                    }
+                }
+            }
+            reindexGroups()
+            saveQuietly()
+        }
+
+        let result = WorkspaceImportResult(
+            mode: mode,
+            groupsCreated: groupsCreated,
+            groupsUpdated: groupsUpdated,
+            groupsRemoved: groupsRemoved,
+            terminalsCreated: terminalsCreated,
+            terminalsUpdated: terminalsUpdated,
+            terminalsSkipped: terminalsSkipped,
+            terminalsRemoved: terminalsRemoved,
+            movedProfiles: movedProfiles,
+            removedProfileIds: removedProfileIds
+        )
+        onInventoryImported?(result)
+        return result
+    }
+
+    /// Resets groups and profiles back to factory defaults (`Local` with `local-main`, and empty `SSH` group).
+    /// Optionally saves an automatic recovery snapshot beforehand when non-default items exist.
+    @discardableResult
+    public func resetInventoryToDefaults(
+        saveBackupSnapshot: Bool = true,
+        enforceReadOnlyProtection: Bool = false
+    ) throws -> (result: WorkspaceImportResult, backupSnapshotName: String?) {
+        if enforceReadOnlyProtection {
+            for prof in profiles where effectiveMCPAccess(for: prof) == .readOnly {
+                throw WorkspaceImportError.readOnlyConflict(L10n.tr("risk.read_only"))
+            }
+            for grp in groups where grp.defaultMCPAccess == .readOnly {
+                throw WorkspaceImportError.readOnlyConflict(L10n.tr("risk.read_only"))
+            }
+        }
+
+        var backupName: String?
+        let isAlreadyDefault = groups.count == 2
+            && groups.map(\.name) == ["Local", "SSH"]
+            && profiles.count == 1
+            && profiles.first?.uniqueName == "local-main"
+            && profiles.first?.kind == .local
+
+        if saveBackupSnapshot && !isAlreadyDefault && (!groups.isEmpty || !profiles.isEmpty) {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyyMMdd-HHmmss"
+            let candidateName = "before-reset-\(formatter.string(from: Date()))"
+            if let summary = try? saveSnapshot(named: candidateName) {
+                backupName = summary.name
+            }
+        }
+
+        let defaultBundle = WorkspaceInventoryBundle(groups: [
+            ExportedGroupEntry(
+                name: "Local",
+                iconName: "laptopcomputer",
+                accentColor: "#34D399",
+                isExpanded: true,
+                defaultMCPAccess: .inheritPolicy,
+                terminals: [
+                    ExportedTerminalEntry(
+                        uniqueName: "local-main",
+                        kind: .local,
+                        mcpAccess: .inheritPolicy
+                    ),
+                ]
+            ),
+            ExportedGroupEntry(
+                name: "SSH",
+                iconName: "server.rack",
+                accentColor: "#5E9EFF",
+                isExpanded: true,
+                defaultMCPAccess: .inheritPolicy,
+                terminals: []
+            ),
+        ])
+
+        let result = try importInventory(
+            defaultBundle,
+            mode: .replace,
+            enforceReadOnlyProtection: false
+        )
+        return (result, backupName)
+    }
+
+    private func verifyNoReadOnlyViolation(
+        normalizedGroups: [ExportedGroupEntry],
+        mode: WorkspaceImportMode
+    ) throws {
+        if mode == .replace {
+            for prof in profiles where effectiveMCPAccess(for: prof) == .readOnly {
+                throw WorkspaceImportError.readOnlyConflict(L10n.tr("risk.read_only"))
+            }
+            for grp in groups where grp.defaultMCPAccess == .readOnly {
+                throw WorkspaceImportError.readOnlyConflict(L10n.tr("risk.read_only"))
+            }
+        }
+
+        for entry in normalizedGroups {
+            if let existingGrp = group(named: entry.name), existingGrp.defaultMCPAccess == .readOnly {
+                if mode == .mergeUpdate && entry.defaultMCPAccess != .readOnly {
+                    throw WorkspaceImportError.readOnlyConflict(L10n.tr("risk.read_only"))
+                }
+                if !entry.terminals.isEmpty {
+                    throw WorkspaceImportError.readOnlyConflict(L10n.tr("risk.read_only"))
+                }
+            }
+            if mode == .mergeUpdate {
+                for term in entry.terminals {
+                    if let existingProf = profile(named: term.uniqueName),
+                       effectiveMCPAccess(for: existingProf) == .readOnly
+                    {
+                        throw WorkspaceImportError.readOnlyConflict(L10n.tr("risk.read_only"))
+                    }
+                }
+            }
+        }
     }
 }

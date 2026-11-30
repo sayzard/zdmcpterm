@@ -115,15 +115,51 @@ struct SidebarFooterView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
 
-                Button {
-                    coordinator.isShowingSSHImport = true
+                Menu {
+                    Button {
+                        coordinator.presentExportTerminalsSheet()
+                    } label: {
+                        Label(L10n.tr("menu.export_terminals"), systemImage: "square.and.arrow.up")
+                    }
+
+                    Button {
+                        coordinator.presentImportTerminalsSheet()
+                    } label: {
+                        Label(L10n.tr("menu.import_terminals"), systemImage: "square.and.arrow.down")
+                    }
+
+                    Divider()
+
+                    Button {
+                        coordinator.isShowingSSHImport = true
+                    } label: {
+                        Label(L10n.tr("menu.import_ssh_config"), systemImage: "terminal")
+                    }
+
+                    Divider()
+
+                    Button(role: .destructive) {
+                        coordinator.isShowingResetInventoryConfirm = true
+                    } label: {
+                        Label(L10n.tr("menu.reset_terminals"), systemImage: "arrow.counterclockwise")
+                    }
                 } label: {
-                    Image(systemName: "square.and.arrow.down")
+                    Image(systemName: "arrow.up.arrow.down.square")
                         .font(.caption.weight(.medium))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .help(L10n.tr("sidebar.import_ssh.help"))
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(Color(nsColor: .controlBackgroundColor))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(Color.primary.opacity(0.16), lineWidth: 1)
+                )
+                .help(L10n.tr("sidebar.inventory_menu.help"))
             }
 
             Button {

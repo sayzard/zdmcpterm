@@ -4,6 +4,19 @@ All notable changes to `zdmcpterm` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-30
+
+### Added
+
+- Export terminal groups and profiles to JSON or named snapshots. Import them by merging or replacing the existing inventory, and optionally save a recovery snapshot when resetting to defaults.
+- Manage inventory from MCP with `list_terminal_snapshots`, `export_terminals`, `import_terminals`, and `reset_terminals`.
+- Review MCP and Special Key approval requests through macOS notifications and Dock badges, with an in-app banner when notifications are unavailable.
+
+### Changed
+
+- Choose the duration of timed grants from the approval cards.
+- Add localized macOS Local Network permission descriptions for terminal and SSH connections.
+
 ## [1.0.0] - 2026-11-27
 
 ### Added

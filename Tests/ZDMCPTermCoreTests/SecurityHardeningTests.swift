@@ -239,9 +239,10 @@ struct SecurityHardeningTests {
         #expect(approvalPrompts == 3)
 
         // Discard the partial "rm " left in the shell input line before testing output scrubbing
+        // (use ctrl+u line-kill rather than ctrl+c so SIGINT cannot race /bin/sh startup before interactive trap setup)
         _ = try await callTool("send_input", arguments: [
             "session_id": .string(sessionId.uuidString),
-            "key": .string("ctrl+c"),
+            "key": .string("ctrl+u"),
         ])
 
         // 6. Special Key values are scrubbed across read_terminal_output, run_command, and resources/read

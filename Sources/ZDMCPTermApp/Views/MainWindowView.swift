@@ -154,6 +154,13 @@ struct MainWindowView: View {
         .sheet(isPresented: $coordinator.isShowingSpecialKeysSheet) {
             SpecialKeysSheet(coordinator: coordinator)
         }
+        .sheet(item: $coordinator.backupSheetRequest) { req in
+            WorkspaceBackupSheet(
+                coordinator: coordinator,
+                initialTab: req.initialTab,
+                preselectedGroupNames: req.preselectedGroupNames
+            )
+        }
         .alert(L10n.tr("common.notice"), isPresented: Binding(
             get: { coordinator.alertMessage != nil },
             set: { if !$0 { coordinator.alertMessage = nil } }
@@ -161,6 +168,18 @@ struct MainWindowView: View {
             Button(L10n.tr("common.ok"), role: .cancel) { coordinator.alertMessage = nil }
         } message: {
             Text(coordinator.alertMessage ?? "")
+        }
+        .alert(L10n.tr("backup.reset.confirm_title"), isPresented: $coordinator.isShowingResetInventoryConfirm) {
+            Button(L10n.tr("common.cancel"), role: .cancel) {}
+            Button(L10n.tr("backup.reset.confirm_action"), role: .destructive) {
+                do {
+                    _ = try coordinator.resetTerminalsToDefaults()
+                } catch {
+                    coordinator.alertMessage = error.localizedDescription
+                }
+            }
+        } message: {
+            Text(L10n.tr("backup.reset.confirm_message", coordinator.store.groups.count, coordinator.store.profiles.count))
         }
     }
 
@@ -252,6 +271,11 @@ struct MainWindowView: View {
 
                 Button(L10n.tr("main.empty.import_ssh")) {
                     coordinator.isShowingSSHImport = true
+                }
+                .buttonStyle(.bordered)
+
+                Button(L10n.tr("main.empty.import_terminals")) {
+                    coordinator.presentImportTerminalsSheet()
                 }
                 .buttonStyle(.bordered)
             }

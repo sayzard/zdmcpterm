@@ -111,4 +111,222 @@ struct WorkspaceStoreTests {
         let reloaded = WorkspaceStore(storageURL: url, seedDefaultsIfEmpty: false)
         #expect(reloaded.groups.map(\.name) == ["Prod-East", "Local", "SSH", "Staging"])
     }
+
+    @Test func exportAndImportSnapshotsFilesAndMergeReplaceModes() throws {
+        let sourceURL = makeTempStoreURL()
+        let sourceStore = WorkspaceStore(storageURL: sourceURL, seedDefaultsIfEmpty: true)
+        let prodGroup = try sourceStore.createGroup(name: "Production", iconName: "server.rack", accentColor: "#F87171")
+        _ = try sourceStore.createProfile(
+            uniqueName: "prod-db-1",
+            groupId: prodGroup.id,
+            kind: .ssh,
+            ssh: SSHConfig(host: "10.0.10.5", port: 2222, username: "postgres"),
+            mcpAccess: .alwaysAsk
+        )
+        _ = try sourceStore.createProfile(
+            uniqueName: "prod-web-1",
+            groupId: prodGroup.id,
+            kind: .ssh,
+            ssh: SSHConfig(host: "10.0.10.6", username: "ubuntu")
+        )
+
+        // 1. Save & list filtered snapshot
+        let snap = try sourceStore.saveSnapshot(named: "prod-only", groupFilter: ["Production"])
+        #expect(snap.groupCount == 1)
+        #expect(snap.terminalCount == 2)
+        #expect(sourceStore.listSnapshots().map(\.name) == ["prod-only"])
+
+        // Reject path traversal snapshot names & overwriting workspace.json
+        #expect(throws: WorkspaceImportError.self) {
+            try sourceStore.saveSnapshot(named: "../escape")
+        }
+        #expect(throws: WorkspaceImportError.self) {
+            _ = try sourceStore.exportInventoryToFile(url: sourceURL)
+        }
+
+        // 2. Import into fresh target store via merge_skip & merge_update
+        let targetURL = makeTempStoreURL()
+        let targetStore = WorkspaceStore(storageURL: targetURL, seedDefaultsIfEmpty: true)
+        let existingSSHGroup = try #require(targetStore.group(named: "SSH"))
+        let originalWeb = try targetStore.createProfile(
+            uniqueName: "prod-web-1",
+            groupId: existingSSHGroup.id,
+            kind: .ssh,
+            ssh: SSHConfig(host: "192.168.1.99", username: "olduser")
+        )
+
+        let loadedBundle = try sourceStore.loadSnapshotBundle(named: "prod-only").bundle
+
+        // merge_skip keeps existing prod-web-1 untouched and adds prod-db-1
+        let skipRes = try targetStore.importInventory(loadedBundle, mode: .mergeSkip)
+        #expect(skipRes.groupsCreated == 1)
+        #expect(skipRes.terminalsCreated == 1)
+        #expect(skipRes.terminalsSkipped == 1)
+        #expect(targetStore.profile(named: "prod-web-1")?.ssh?.host == "192.168.1.99")
+        #expect(targetStore.profile(named: "prod-web-1")?.groupId == existingSSHGroup.id)
+
+        // merge_update updates prod-web-1 in-place (preserving UUID!) and moves it to Production
+        let updateRes = try targetStore.importInventory(loadedBundle, mode: .mergeUpdate)
+        #expect(updateRes.terminalsUpdated == 2)
+        #expect(updateRes.movedProfiles.count == 1)
+        let updatedWeb = try #require(targetStore.profile(named: "prod-web-1"))
+        #expect(updatedWeb.id == originalWeb.id)
+        #expect(updatedWeb.ssh?.host == "10.0.10.6")
+        #expect(targetStore.group(byId: updatedWeb.groupId)?.name == "Production")
+
+        // 3. replace mode removes groups/profiles absent from bundle while keeping matching UUIDs
+        let replaceRes = try targetStore.importInventory(loadedBundle, mode: .replace)
+        #expect(targetStore.groups.map(\.name) == ["Production"])
+        #expect(targetStore.profiles.count == 2)
+        #expect(replaceRes.terminalsRemoved >= 1)
+        #expect(targetStore.profile(named: "prod-web-1")?.id == originalWeb.id)
+
+        // 4. Raw workspace.json files also decode cleanly via decodeFlexible
+        let rawWorkspaceData = try Data(contentsOf: sourceURL)
+        let decodedRaw = try WorkspaceInventoryBundle.decodeFlexible(from: rawWorkspaceData)
+        #expect(decodedRaw.groups.count == 3)
+        #expect(decodedRaw.totalTerminalCount == 3)
+    }
+
+    @Test func mcpExportAndImportToolsEnforceApprovalAndSecurityValidation() async throws {
+        let storeURL = makeTempStoreURL()
+        let store = WorkspaceStore(storageURL: storeURL, seedDefaultsIfEmpty: true)
+        store.securityPolicy.mode = .smart
+
+        let sessionManager = HeadlessPTYSessionManager()
+        let approvalManager = MCPApprovalManager()
+        let router = MCPToolRouter(store: store, sessionManager: sessionManager, approvalManager: approvalManager)
+
+        func callTool(_ name: String, arguments: [String: JSONValue]) async throws -> (isError: Bool, text: String) {
+            let req = JSONRPCRequest(
+                jsonrpc: "2.0",
+                id: .int(1),
+                method: "tools/call",
+                params: .object([
+                    "name": .string(name),
+                    "arguments": .object(arguments),
+                ])
+            )
+            let resp = try #require(await router.handle(req))
+            let isError = resp.result?["isError"]?.boolValue ?? false
+            let text = resp.result?["content"]?.arrayValue?.first?["text"]?.stringValue ?? ""
+            return (isError, text)
+        }
+
+        // 1. Export snapshot via MCP + list snapshots
+        let exportRes = try await callTool("export_terminals", arguments: [
+            "snapshot_name": .string("mcp-snap-1"),
+            "include_json": .bool(true),
+        ])
+        #expect(!exportRes.isError)
+        #expect(exportRes.text.contains("mcp-snap-1.json"))
+
+        let listRes = try await callTool("list_terminal_snapshots", arguments: [:])
+        #expect(!listRes.isError)
+        #expect(listRes.text.contains("mcp-snap-1"))
+
+        // 2. Malicious extraArgs (-oProxyCommand=...) in imported JSON is rejected before approval prompt
+        var approvalCount = 0
+        approvalManager.onApprovalRequested = { [weak approvalManager] req in
+            approvalCount += 1
+            Task { @MainActor in
+                approvalManager?.approveOnce(requestId: req.id)
+            }
+        }
+
+        let evilJSON = """
+        {
+          "groups": [
+            {
+              "name": "EvilGroup",
+              "terminals": [
+                {
+                  "uniqueName": "evil-box",
+                  "kind": "ssh",
+                  "ssh": {
+                    "host": "10.0.0.5",
+                    "port": 22,
+                    "extraArgs": ["-oProxyCommand=sh -c id"],
+                    "useSSHConfigAlias": false
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        """
+        let evilImport = try await callTool("import_terminals", arguments: [
+            "json": .string(evilJSON),
+        ])
+        #expect(evilImport.isError)
+        #expect(evilImport.text.contains("INVALID_SSH_CONFIG"))
+        #expect(approvalCount == 0)
+
+        // 3. Valid MCP import prompts user approval in Smart mode and applies cleanly
+        let validJSON = """
+        {
+          "groups": [
+            {
+              "name": "Site-A",
+              "iconName": "server.rack",
+              "accentColor": "#5E9EFF",
+              "terminals": [
+                {
+                  "uniqueName": "site-a-db",
+                  "kind": "ssh",
+                  "ssh": {
+                    "host": "192.168.50.10",
+                    "port": 22,
+                    "username": "admin",
+                    "extraArgs": [],
+                    "useSSHConfigAlias": false
+                  }
+                }
+              ]
+            }
+          ]
+        }
+        """
+        let validImport = try await callTool("import_terminals", arguments: [
+            "json": .string(validJSON),
+            "mode": .string("merge_update"),
+        ])
+        #expect(!validImport.isError)
+        #expect(approvalCount == 1)
+        #expect(store.group(named: "Site-A") != nil)
+        #expect(store.profile(named: "site-a-db")?.ssh?.host == "192.168.50.10")
+
+        // 4. Overwriting a Read-Only profile via MCP import is blocked
+        var roProfile = try #require(store.profile(named: "site-a-db"))
+        roProfile.mcpAccess = .readOnly
+        try store.updateProfile(roProfile)
+
+        let overwriteRO = try await callTool("import_terminals", arguments: [
+            "json": .string(validJSON),
+            "mode": .string("merge_update"),
+        ])
+        #expect(overwriteRO.isError)
+        #expect(overwriteRO.text.contains("MCP_ACCESS_DENIED"))
+
+        // 5. Reset via MCP is also blocked while a Read-Only profile exists
+        let blockedReset = try await callTool("reset_terminals", arguments: [:])
+        #expect(blockedReset.isError)
+        #expect(blockedReset.text.contains("MCP_ACCESS_DENIED"))
+
+        // Lift Read-Only -> reset_terminals requires explicit confirmation even in autoApprove mode, backs up, and restores Local(local-main) + SSH
+        store.securityPolicy.mode = .autoApprove
+        roProfile.mcpAccess = .inheritPolicy
+        try store.updateProfile(roProfile)
+
+        let prevApprovals = approvalCount
+        let resetRes = try await callTool("reset_terminals", arguments: [
+            "save_backup": .bool(true),
+        ])
+        #expect(!resetRes.isError)
+        #expect(approvalCount == prevApprovals + 1)
+        #expect(store.groups.map(\.name) == ["Local", "SSH"])
+        #expect(store.profiles.map(\.uniqueName) == ["local-main"])
+        #expect(store.profiles.first?.kind == .local)
+        #expect(store.listSnapshots().contains { $0.name.hasPrefix("before-reset-") })
+    }
 }

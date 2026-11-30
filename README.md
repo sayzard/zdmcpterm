@@ -147,7 +147,7 @@ swift build --product zdmcpterm-mcp && swift test
 ./scripts/build-app.sh
 
 # Optional: build a Universal (arm64 + x86_64) signed & notarized macOS .dmg installer
-APP_VERSION=1.0.0 NOTARY_PROFILE=<keychain-profile> ./scripts/build-dmg.sh
+NOTARY_PROFILE=<keychain-profile> ./scripts/build-dmg.sh
 
 # Launch or move to /Applications
 cp -R build/zdmcpterm.app /Applications/
@@ -198,7 +198,7 @@ claude mcp add --transport http zdmcpterm http://127.0.0.1:24580/mcp \
 
 ---
 
-## MCP Reference (16 Tools & 3 Resources)
+## MCP Reference (20 Tools & 3 Resources)
 
 | Category | Tool / Resource | Description |
 | :--- | :--- | :--- |
@@ -209,6 +209,10 @@ claude mcp add --transport http zdmcpterm http://127.0.0.1:24580/mcp \
 | | `reconnect_terminal` | Reconnect a disconnected session **in-place** (preserving `session_id` and pane) with automatic retry polling across reboots. |
 | | `close_terminal` | Close a specific live session (`session_id`) or all sessions of a profile, optionally deleting the profile. |
 | | `rename_terminal` | Rename a terminal's `unique_name` and/or move it to another group. |
+| **Backup & Portability** | `list_terminal_snapshots` | List saved group & terminal inventory snapshots stored in `zdmcpterm`. |
+| | `export_terminals` | Export registered groups and terminal profiles to a named snapshot, an external JSON file, and/or inline JSON. |
+| | `import_terminals` | Import groups and terminal profiles from a snapshot, JSON file, or inline JSON (`merge_update`, `merge_skip`, or `replace`). |
+| | `reset_terminals` | Reset groups and terminals back to the initial default state (`Local`/`local-main` + `SSH`), with automatic snapshot backup. |
 | **Inspection** | `read_terminal_screen` | Read the rendered 2D Ghostty viewport and scrollback of a session (ANSI stripped by default). |
 | | `read_terminal_output` | Read incremental PTY output since a monotonic sequence cursor (`since_seq`). |
 | **Execution & Broadcast** | `send_input` | Write raw UTF-8 text and/or control keys (`enter`, `ctrl+c`, `ctrl+d`, arrows, `esc`, `tab`) to a specific session. |
@@ -232,8 +236,9 @@ claude mcp add --transport http zdmcpterm http://127.0.0.1:24580/mcp \
 | **Quick New Local Tab** | `⌘⇧T` | **Send Special Key 1 / 2 / 3** | `⌘⌥1` / `⌘⌥2` / `⌘⌥3` |
 | **New Group** | `⌘⇧G` | **Configure Special Keys** | `⌘⌥K` |
 | **Move Group Up / Down** | `⌘⌥↑` / `⌘⌥↓` | **Toggle Group Broadcast Bar** | `⌘⇧B` |
-| **Import `~/.ssh/config`** | `⌘⇧I` | **Appearance, Theme & Language** | `⌘⌥T` |
-| **Split Right / Split Down** | `⌘D` / `⌘⇧D` | **MCP Server & Security Settings** | `⌘,` |
+| **Export / Import Terminals** | `⌘⇧E` / `⌘⇧O` | **Appearance, Theme & Language** | `⌘⌥T` |
+| **Import `~/.ssh/config`** | `⌘⇧I` | **MCP Server & Security Settings** | `⌘⌥,` |
+| **Split Right / Split Down** | `⌘D` / `⌘⇧D` | | |
 | **Next / Previous Pane** | `⌘]` / `⌘[` | **Toggle MCP Activity Log** | `⌘⇧M` |
 | **Switch Tab 1–9** | `⌘1`–`⌘9` | **Zoom In / Out / Reset Font** | `⌘+` / `⌘-` / `⌘0` |
 

@@ -121,7 +121,7 @@ swift build --product zdmcpterm-mcp && swift test
 ./scripts/build-app.sh
 
 # 선택: Universal (arm64 + x86_64) 서명·공증 macOS .dmg 인스톨러 패키징
-APP_VERSION=1.0.0 NOTARY_PROFILE=<keychain-profile> ./scripts/build-dmg.sh
+NOTARY_PROFILE=<keychain-profile> ./scripts/build-dmg.sh
 
 # 응용 프로그램 폴더로 복사 및 실행
 cp -R build/zdmcpterm.app /Applications/
@@ -163,9 +163,10 @@ open /Applications/zdmcpterm.app
 
 ---
 
-## 제공 MCP 도구 요약 (16 Tools · 3 Resources)
+## 제공 MCP 도구 요약 (20 Tools · 3 Resources)
 
 - **그룹 · 세션 관리**: `list_groups`, `list_terminals`, `create_terminal`, `open_terminal`, `reconnect_terminal`, `close_terminal`, `rename_terminal`
+- **목록 내보내기 · 가져오기 · 초기화**: `list_terminal_snapshots`, `export_terminals`, `import_terminals`, `reset_terminals`
 - **화면 · 출력 읽기**: `read_terminal_screen`, `read_terminal_output`
 - **명령 실행 · 브로드캐스트**: `send_input`, `run_command`, `broadcast_to_group`
 - **인메모리 특수키 (1~3)**: `list_special_keys`, `send_special_key`

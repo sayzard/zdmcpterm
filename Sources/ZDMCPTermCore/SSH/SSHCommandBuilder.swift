@@ -142,6 +142,18 @@ public enum SSHCommandBuilder {
                 return "INVALID_SSH_CONFIG: 'ssh_identity_file' must not start with '-' or contain control characters."
             }
         }
+        for arg in ssh.extraArgs {
+            if arg.rangeOfCharacter(from: .controlCharacters) != nil {
+                return "INVALID_SSH_CONFIG: 'extraArgs' must not contain control characters."
+            }
+            let lowered = arg.lowercased().replacingOccurrences(of: " ", with: "")
+            if lowered.contains("proxycommand=")
+                || lowered.contains("localcommand=")
+                || lowered.contains("permitlocalcommand=")
+            {
+                return "INVALID_SSH_CONFIG: Disallowed command-execution SSH option in 'extraArgs': \(arg)"
+            }
+        }
         return nil
     }
 

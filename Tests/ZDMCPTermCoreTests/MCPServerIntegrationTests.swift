@@ -62,19 +62,23 @@ struct MCPServerIntegrationTests {
         #expect(initHTTP.value(forHTTPHeaderField: "Mcp-Session-Id") != nil)
         #expect(initResp.result?["serverInfo"]?["name"]?.stringValue == "zdmcpterm")
 
-        // 3. tools/list -> all 16 tools present (including reconnect_terminal, special keys, and pre-approval tools)
+        // 3. tools/list -> all 20 tools present (including reconnect_terminal, special keys, pre-approval, and inventory backup/reset tools)
         let (_, listResp) = try await callRPC([
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/list",
         ])
         let tools = listResp.result?["tools"]?.arrayValue ?? []
-        #expect(tools.count == 16)
+        #expect(tools.count == 20)
         #expect(tools.contains { $0["name"]?.stringValue == "reconnect_terminal" })
         #expect(tools.contains { $0["name"]?.stringValue == "list_special_keys" })
         #expect(tools.contains { $0["name"]?.stringValue == "send_special_key" })
         #expect(tools.contains { $0["name"]?.stringValue == "request_terminal_approval" })
         #expect(tools.contains { $0["name"]?.stringValue == "request_special_key_approval" })
+        #expect(tools.contains { $0["name"]?.stringValue == "list_terminal_snapshots" })
+        #expect(tools.contains { $0["name"]?.stringValue == "export_terminals" })
+        #expect(tools.contains { $0["name"]?.stringValue == "import_terminals" })
+        #expect(tools.contains { $0["name"]?.stringValue == "reset_terminals" })
 
         // 4. create_terminal -> launches real /bin/sh PTY
         let (_, createResp) = try await callRPC([

@@ -63,10 +63,24 @@ struct ZDMCPTermApp: App {
 
                 Divider()
 
+                Button(L10n.tr("menu.export_terminals")) {
+                    coordinator.presentExportTerminalsSheet()
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+
+                Button(L10n.tr("menu.import_terminals")) {
+                    coordinator.presentImportTerminalsSheet()
+                }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+
                 Button(L10n.tr("menu.import_ssh_config")) {
                     coordinator.isShowingSSHImport = true
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                Button(L10n.tr("menu.reset_terminals"), role: .destructive) {
+                    coordinator.isShowingResetInventoryConfirm = true
+                }
 
                 Divider()
 

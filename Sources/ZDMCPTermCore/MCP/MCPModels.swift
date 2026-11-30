@@ -165,5 +165,5 @@ public struct JSONRPCResponse: Codable, Sendable {
 public enum MCPConstants {
     public static let protocolVersion = "2025-03-26"
     public static let serverName = "zdmcpterm"
-    public static let serverVersion = "1.0.0"
+    public static let serverVersion = "1.1.0"
 }

@@ -215,6 +215,14 @@ public final class MCPToolRouter {
             return await handleRequestTerminalApproval(id: request.id, args: args)
         case "request_special_key_approval":
             return await handleRequestSpecialKeyApproval(id: request.id, args: args)
+        case "list_terminal_snapshots":
+            return handleListTerminalSnapshots(id: request.id)
+        case "export_terminals":
+            return await handleExportTerminals(id: request.id, args: args)
+        case "import_terminals":
+            return await handleImportTerminals(id: request.id, args: args)
+        case "reset_terminals":
+            return await handleResetTerminals(id: request.id, args: args)
         default:
             return toolError(id: request.id, message: "Unknown tool: \(toolName)")
         }
@@ -1976,6 +1984,343 @@ public final class MCPToolRouter {
                 id: id,
                 message: L10n.tr("router.pre_key.timeout_err", slotNumber, store.securityPolicy.approvalTimeoutSeconds)
             )
+        }
+    }
+
+    // MARK: - Group & Terminal Inventory Snapshots / Export / Import
+
+    private func handleListTerminalSnapshots(id: JSONRPCId?) -> JSONRPCResponse {
+        let isoFormatter = ISO8601DateFormatter()
+        let snapshots = store.listSnapshots()
+        let items: [JSONValue] = snapshots.map { snap in
+            .object([
+                "name": .string(snap.name),
+                "file_path": .string(snap.fileURL.path),
+                "updated_at": .string(isoFormatter.string(from: snap.updatedAt)),
+                "group_count": .int(Int64(snap.groupCount)),
+                "terminal_count": .int(Int64(snap.terminalCount)),
+            ])
+        }
+        approvalManager.recordActivity(MCPActivityEntry(
+            toolName: "list_terminal_snapshots",
+            targetDescription: "snapshots",
+            outcome: .succeeded,
+            detail: L10n.tr("router.snapshots.listed", snapshots.count)
+        ))
+        return toolSuccess(id: id, jsonString: encodeJSON(.object([
+            "snapshots_dir": .string(store.snapshotsDirectoryURL.path),
+            "snapshots": .array(items),
+        ])))
+    }
+
+    private func handleExportTerminals(id: JSONRPCId?, args: [String: JSONValue]) async -> JSONRPCResponse {
+        let snapshotName = args["snapshot_name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawFilePath = args["file_path"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let groupArray = (args["groups"]?.arrayValue ?? []).compactMap { $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let groupFilter: Set<String>? = groupArray.isEmpty ? nil : Set(groupArray)
+
+        let hasSnapshot = (snapshotName?.isEmpty == false)
+        let hasFilePath = (rawFilePath?.isEmpty == false)
+        let includeJSON = args["include_json"]?.boolValue ?? (!hasSnapshot && !hasFilePath)
+
+        var resolvedFileURL: URL?
+        if let rawFilePath, !rawFilePath.isEmpty {
+            if rawFilePath.rangeOfCharacter(from: .controlCharacters) != nil {
+                return toolError(id: id, message: "INVALID_PATH: 'file_path' must not contain control characters.")
+            }
+            let expanded = SSHCommandBuilder.expandTilde(rawFilePath)
+            let url = URL(fileURLWithPath: expanded).standardizedFileURL
+            if store.isProtectedInternalURL(url) {
+                return toolError(id: id, message: WorkspaceImportError.protectedFilePath(url.path).localizedDescription)
+            }
+            // Writing outside the internal snapshots dir via arbitrary file_path requires approval in strict/smart modes
+            if store.securityPolicy.mode != .autoApprove {
+                let gate = await checkSecurityGate(
+                    toolName: "export_terminals",
+                    command: "export terminals -> \(url.path)",
+                    profile: nil,
+                    extraRiskReasons: [L10n.tr("risk.file_export", url.path)],
+                    targetName: url.lastPathComponent,
+                    targetGroup: nil,
+                    targetKind: .local,
+                    isBroadcast: false
+                )
+                if let denial = gate {
+                    return toolError(id: id, message: denial)
+                }
+            }
+            resolvedFileURL = url
+        }
+
+        do {
+            let bundle = store.exportInventory(groupFilter: groupFilter)
+            var savedSnapshotPath: String?
+            var savedFilePath: String?
+
+            if let snapshotName, !snapshotName.isEmpty {
+                let summary = try store.saveSnapshot(named: snapshotName, groupFilter: groupFilter)
+                savedSnapshotPath = summary.fileURL.path
+            }
+            if let resolvedFileURL {
+                _ = try store.exportInventoryToFile(url: resolvedFileURL, groupFilter: groupFilter)
+                savedFilePath = resolvedFileURL.path
+            }
+
+            let targetDesc = savedSnapshotPath ?? savedFilePath ?? "inline JSON"
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "export_terminals",
+                targetDescription: targetDesc,
+                outcome: .succeeded,
+                detail: L10n.tr("router.export.detail", bundle.groups.count, bundle.totalTerminalCount)
+            ))
+
+            var response: [String: JSONValue] = [
+                "exported": .bool(true),
+                "group_count": .int(Int64(bundle.groups.count)),
+                "terminal_count": .int(Int64(bundle.totalTerminalCount)),
+                "snapshot_path": savedSnapshotPath.map { .string($0) } ?? .null,
+                "file_path": savedFilePath.map { .string($0) } ?? .null,
+            ]
+            if includeJSON,
+               let data = try? bundle.encodedJSONData(),
+               let inventoryVal = try? JSONDecoder().decode(JSONValue.self, from: data)
+            {
+                response["inventory"] = inventoryVal
+            }
+            return toolSuccess(id: id, jsonString: encodeJSON(.object(response)))
+        } catch {
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "export_terminals",
+                targetDescription: snapshotName ?? rawFilePath ?? "export",
+                outcome: .failed,
+                detail: error.localizedDescription
+            ))
+            return toolError(id: id, message: error.localizedDescription)
+        }
+    }
+
+    private func handleImportTerminals(id: JSONRPCId?, args: [String: JSONValue]) async -> JSONRPCResponse {
+        let snapshotName = args["snapshot_name"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawFilePath = args["file_path"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let inlineJSON = args["json"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let modeRaw = args["mode"]?.stringValue ?? WorkspaceImportMode.mergeUpdate.rawValue
+        guard let mode = WorkspaceImportMode(rawValue: modeRaw) else {
+            return toolError(id: id, message: "Invalid 'mode': expected 'merge_update', 'merge_skip', or 'replace'.")
+        }
+
+        let sourceLabel: String
+        let bundle: WorkspaceInventoryBundle
+        do {
+            if let snapshotName, !snapshotName.isEmpty {
+                let loaded = try store.loadSnapshotBundle(named: snapshotName)
+                bundle = loaded.bundle
+                sourceLabel = "snapshot:\(snapshotName)"
+            } else if let rawFilePath, !rawFilePath.isEmpty {
+                if rawFilePath.rangeOfCharacter(from: .controlCharacters) != nil {
+                    return toolError(id: id, message: "INVALID_PATH: 'file_path' must not contain control characters.")
+                }
+                let expanded = SSHCommandBuilder.expandTilde(rawFilePath)
+                let url = URL(fileURLWithPath: expanded).standardizedFileURL
+                guard FileManager.default.fileExists(atPath: url.path) else {
+                    return toolError(id: id, message: L10n.tr("err.backup.file_not_found", url.path))
+                }
+                let data = try Data(contentsOf: url)
+                bundle = try WorkspaceInventoryBundle.decodeFlexible(from: data)
+                sourceLabel = url.lastPathComponent
+            } else if let inlineJSON, !inlineJSON.isEmpty {
+                bundle = try WorkspaceInventoryBundle.decodeFlexible(from: Data(inlineJSON.utf8))
+                sourceLabel = "inline JSON"
+            } else {
+                return toolError(id: id, message: "import_terminals requires one of 'snapshot_name', 'file_path', or 'json'.")
+            }
+
+            // Validate bundle upfront before prompting user approval
+            _ = try WorkspaceStore.validateInventoryBundle(bundle)
+        } catch {
+            return toolError(id: id, message: error.localizedDescription)
+        }
+
+        // Security assessment: build transparent preview and risk reasons for user confirmation
+        let normalizedGroups: [ExportedGroupEntry]
+        do {
+            normalizedGroups = try WorkspaceStore.validateInventoryBundle(bundle)
+        } catch {
+            return toolError(id: id, message: error.localizedDescription)
+        }
+
+        let allTerms = normalizedGroups.flatMap(\.terminals)
+        let hasSSH = allTerms.contains { $0.kind == .ssh }
+        let hasAutoApprove = normalizedGroups.contains { $0.defaultMCPAccess == .autoApprove }
+            || allTerms.contains { $0.mcpAccess == .autoApprove }
+        let hasStartupOrCustomShell = allTerms.contains {
+            ($0.startupCommand?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                || ($0.kind == .local && !SSHCommandBuilder.isStandardTrustedShell($0.localShell))
+        }
+
+        var extraReasons: [String] = [
+            L10n.tr("risk.import_summary", normalizedGroups.count, allTerms.count, mode.rawValue),
+        ]
+        if mode == .replace {
+            extraReasons.append(L10n.tr("risk.import_replace"))
+        }
+        if hasAutoApprove {
+            extraReasons.append(L10n.tr("risk.privilege_change"))
+        }
+        if hasStartupOrCustomShell {
+            extraReasons.append(L10n.tr("risk.import_startup_or_shell"))
+        }
+
+        let groupNamesPreview = normalizedGroups.map { "\($0.name) (\($0.terminals.count))" }.joined(separator: ", ")
+        let preview = "import_terminals [\(mode.rawValue)] from \(sourceLabel): \(groupNamesPreview)"
+
+        if store.securityPolicy.mode != .autoApprove || mode == .replace || hasAutoApprove {
+            let effectiveOverride: MCPAccessLevel = (mode == .replace || hasAutoApprove) ? .alwaysAsk : .inheritPolicy
+            let gate = await checkSecurityGate(
+                toolName: "import_terminals",
+                command: preview,
+                profile: nil,
+                effectiveAccessOverride: effectiveOverride,
+                extraRiskReasons: extraReasons,
+                targetName: sourceLabel,
+                targetGroup: nil,
+                targetKind: hasSSH ? .ssh : .local,
+                isBroadcast: false
+            )
+            if let denial = gate {
+                return toolError(id: id, message: denial)
+            }
+        }
+
+        do {
+            let result = try store.importInventory(
+                bundle,
+                mode: mode,
+                enforceReadOnlyProtection: true
+            )
+            for removedId in result.removedProfileIds {
+                sessionManager.closeSessions(for: removedId)
+            }
+
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "import_terminals",
+                targetDescription: sourceLabel,
+                commandPreview: preview,
+                outcome: .succeeded,
+                detail: L10n.tr(
+                    "router.import.detail",
+                    result.groupsCreated + result.groupsUpdated,
+                    result.terminalsCreated,
+                    result.terminalsUpdated
+                )
+            ))
+
+            return toolSuccess(id: id, jsonString: encodeJSON(.object([
+                "imported": .bool(true),
+                "source": .string(sourceLabel),
+                "mode": .string(result.mode.rawValue),
+                "groups_created": .int(Int64(result.groupsCreated)),
+                "groups_updated": .int(Int64(result.groupsUpdated)),
+                "groups_removed": .int(Int64(result.groupsRemoved)),
+                "terminals_created": .int(Int64(result.terminalsCreated)),
+                "terminals_updated": .int(Int64(result.terminalsUpdated)),
+                "terminals_skipped": .int(Int64(result.terminalsSkipped)),
+                "terminals_removed": .int(Int64(result.terminalsRemoved)),
+            ])))
+        } catch {
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "import_terminals",
+                targetDescription: sourceLabel,
+                outcome: .failed,
+                detail: error.localizedDescription
+            ))
+            return toolError(id: id, message: error.localizedDescription)
+        }
+    }
+
+    private func handleResetTerminals(id: JSONRPCId?, args: [String: JSONValue]) async -> JSONRPCResponse {
+        let saveBackup = args["save_backup"]?.boolValue ?? true
+
+        // Check Read-Only protection upfront before prompting user
+        for prof in store.profiles where store.effectiveMCPAccess(for: prof) == .readOnly {
+            let reason = L10n.tr("risk.read_only")
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "reset_terminals",
+                targetDescription: prof.uniqueName,
+                outcome: .blocked,
+                detail: reason
+            ))
+            return toolError(id: id, message: "MCP_ACCESS_DENIED: \(reason)")
+        }
+        for grp in store.groups where grp.defaultMCPAccess == .readOnly {
+            let reason = L10n.tr("risk.read_only")
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "reset_terminals",
+                targetDescription: grp.name,
+                outcome: .blocked,
+                detail: reason
+            ))
+            return toolError(id: id, message: "MCP_ACCESS_DENIED: \(reason)")
+        }
+
+        let currentGroupCount = store.groups.count
+        let currentProfileCount = store.profiles.count
+        let hasSSH = store.profiles.contains { $0.kind == .ssh }
+        let preview = "reset_terminals -> Local (local-main), SSH [save_backup=\(saveBackup)]"
+
+        // Always require explicit user confirmation on destructive inventory reset
+        let gate = await checkSecurityGate(
+            toolName: "reset_terminals",
+            command: preview,
+            profile: nil,
+            effectiveAccessOverride: .alwaysAsk,
+            extraRiskReasons: [
+                L10n.tr("risk.reset_terminals", currentGroupCount, currentProfileCount),
+            ],
+            targetName: "All Groups & Terminals",
+            targetGroup: nil,
+            targetKind: hasSSH ? .ssh : .local,
+            isBroadcast: false
+        )
+        if let denial = gate {
+            return toolError(id: id, message: denial)
+        }
+
+        do {
+            let (result, backupName) = try store.resetInventoryToDefaults(
+                saveBackupSnapshot: saveBackup,
+                enforceReadOnlyProtection: true
+            )
+            for removedId in result.removedProfileIds {
+                sessionManager.closeSessions(for: removedId)
+            }
+            approvalManager.revokeTemporaryGrants()
+
+            let detail = backupName.map { L10n.tr("router.reset.detail_with_backup", $0) }
+                ?? L10n.tr("router.reset.detail")
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "reset_terminals",
+                targetDescription: "Local (local-main), SSH",
+                commandPreview: preview,
+                outcome: .succeeded,
+                detail: detail
+            ))
+
+            return toolSuccess(id: id, jsonString: encodeJSON(.object([
+                "reset": .bool(true),
+                "backup_snapshot": backupName.map { .string($0) } ?? .null,
+                "groups": .array([.string("Local"), .string("SSH")]),
+                "default_terminal": .string("local-main"),
+                "terminals_removed": .int(Int64(result.terminalsRemoved)),
+                "groups_removed": .int(Int64(result.groupsRemoved)),
+            ])))
+        } catch {
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "reset_terminals",
+                targetDescription: "workspace",
+                outcome: .failed,
+                detail: error.localizedDescription
+            ))
+            return toolError(id: id, message: error.localizedDescription)
         }
     }
 

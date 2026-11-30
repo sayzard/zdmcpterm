@@ -194,6 +194,46 @@ public enum MCPToolRegistry {
                 ],
                 required: ["slot"]
             ),
+            tool(
+                name: "list_terminal_snapshots",
+                description: "List saved group & terminal inventory snapshots stored in zdmcpterm (name, path, updated_at, group_count, terminal_count).",
+                properties: [:],
+                required: []
+            ),
+            tool(
+                name: "export_terminals",
+                description: "Save/export registered terminal groups and terminal profiles to a named snapshot, an external JSON file, and/or return the portable JSON payload.",
+                properties: [
+                    "snapshot_name": strProp("Optional snapshot name to save inside zdmcpterm's snapshots folder (e.g., 'prod-servers', 'backup-2026')."),
+                    "file_path": strProp("Optional file path to save the exported JSON file (supports '~/' expansion)."),
+                    "groups": .object([
+                        "type": .string("array"),
+                        "items": .object(["type": .string("string")]),
+                        "description": .string("Optional list of group names to export. Exports all groups when omitted."),
+                    ]),
+                    "include_json": boolProp("Whether to include the full exported JSON object in the tool response (defaults to true when neither snapshot_name nor file_path is set)."),
+                ],
+                required: []
+            ),
+            tool(
+                name: "import_terminals",
+                description: "Load/import terminal groups and terminal profiles from a saved snapshot_name, a JSON file_path, or an inline JSON string. Supports 'merge_update' (default), 'merge_skip', or 'replace'.",
+                properties: [
+                    "snapshot_name": strProp("Optional saved snapshot name to load (see list_terminal_snapshots)."),
+                    "file_path": strProp("Optional path to an exported JSON file (or workspace.json backup) to load."),
+                    "json": strProp("Optional inline JSON string in zdmcpterm-inventory format."),
+                    "mode": enumProp("Import strategy: 'merge_update' (update matching names & add new), 'merge_skip' (only add new), or 'replace' (replace entire list).", ["merge_update", "merge_skip", "replace"]),
+                ],
+                required: []
+            ),
+            tool(
+                name: "reset_terminals",
+                description: "Reset registered terminal groups and terminal profiles back to the initial default state ('Local' group with 'local-main', and an empty 'SSH' group). Automatically saves a recovery snapshot before resetting unless save_backup is false.",
+                properties: [
+                    "save_backup": boolProp("Whether to save an automatic recovery snapshot before resetting (default: true)."),
+                ],
+                required: []
+            ),
         ]
     }
 

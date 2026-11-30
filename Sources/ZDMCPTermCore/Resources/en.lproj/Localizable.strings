@@ -28,7 +28,10 @@
 "menu.new_group" = "New Group...";
 "menu.move_group_up" = "Move Group Up";
 "menu.move_group_down" = "Move Group Down";
+"menu.export_terminals" = "Export Groups & Terminals...";
+"menu.import_terminals" = "Import Groups & Terminals...";
 "menu.import_ssh_config" = "Import SSH Config...";
+"menu.reset_terminals" = "Reset Groups & Terminals...";
 "menu.close" = "Close";
 "menu.cut" = "Cut";
 "menu.copy" = "Copy";
@@ -71,6 +74,7 @@
 "ctx.open_all" = "Open All";
 "ctx.close_all" = "Close All";
 "ctx.broadcast_ellipsis" = "Broadcast...";
+"ctx.export_group" = "Export This Group...";
 "ctx.move_up" = "Move Up";
 "ctx.move_down" = "Move Down";
 "ctx.send_to_terminal" = "Send to Terminal";
@@ -133,12 +137,14 @@
 "main.empty.open_all" = "Open All in '%@' (%d)";
 "main.empty.new_terminal" = "New Terminal (⌘T)";
 "main.empty.import_ssh" = "Import ~/.ssh/config";
+"main.empty.import_terminals" = "Import Saved List";
 
 /* Sidebar */
 "sidebar.search_placeholder" = "Filter terminals or hosts...";
 "sidebar.add_terminal" = "Terminal";
 "sidebar.add_group" = "Group";
 "sidebar.import_ssh.help" = "Import Hosts from ~/.ssh/config";
+"sidebar.inventory_menu.help" = "Export/Import Groups & Terminals or Import SSH Config";
 "sidebar.mcp_running" = "MCP 127.0.0.1:%d";
 "sidebar.mcp_stopped" = "MCP Server Stopped";
 "sidebar.mcp_failed" = "MCP Server Error";
@@ -271,6 +277,50 @@
 "ssh_import.selected_count" = "%d hosts selected";
 "ssh_import.import" = "Import";
 
+/* Group & Terminal Backup / Export / Import Sheet */
+"backup.title" = "Export & Import Groups and Terminals";
+"backup.subtitle" = "Export or import registered groups and terminal profiles via snapshots or JSON files (also available via MCP).";
+"backup.tab.export" = "Export";
+"backup.tab.import" = "Import";
+"backup.mode.label" = "Import Strategy";
+"backup.mode.merge_update" = "Merge — Update matching names & add new items (Recommended)";
+"backup.mode.merge_skip" = "Merge — Add new items only (keep existing unchanged)";
+"backup.mode.replace" = "Replace All — Overwrite entire group & terminal list";
+"backup.mode.replace_warn" = "Existing groups and terminal profiles not in the file will be removed and their open sessions closed.";
+"backup.export.groups_section" = "Select Groups to Export";
+"backup.export.selected_summary" = "%d groups · %d terminals selected";
+"backup.export.group_terminals_count" = "%d terminals";
+"backup.export.snapshot_section" = "Quick Save as App Snapshot";
+"backup.export.snapshot_placeholder" = "Snapshot name (e.g., prod-servers, backup-2026)";
+"backup.export.save_snapshot" = "Save Snapshot";
+"backup.export.file_section" = "Export to External JSON File";
+"backup.export.save_file" = "Save to JSON File...";
+"backup.export.copy_json" = "Copy JSON";
+"backup.export.saved_snapshot_banner" = "Saved snapshot '%@'";
+"backup.export.saved_file_banner" = "Exported to '%@'";
+"backup.export.copied_json_banner" = "Copied JSON to clipboard (%d groups · %d terminals)";
+"backup.import.snapshots_section" = "Saved Snapshots";
+"backup.import.snapshots_empty" = "No saved snapshots yet. Save one from the Export tab or via the MCP export_terminals tool.";
+"backup.import.reveal_folder" = "Open Snapshots Folder";
+"backup.import.snapshot_meta" = "%d groups · %d terminals · %@";
+"backup.import.load_button" = "Import";
+"backup.import.file_section" = "Import from External JSON File";
+"backup.import.choose_file" = "Choose JSON File...";
+"backup.import.preview_summary" = "%@ — %d groups · %d terminals verified";
+"backup.import.apply_file" = "Import Selected File";
+"backup.import.confirm_title" = "Import Groups & Terminals?";
+"backup.import.confirm_action" = "Import";
+"backup.import.confirm_message_merge" = "Import '%1$@' (%2$d groups · %3$d terminals) using [%4$@].";
+"backup.import.confirm_message_replace" = "Replace your current list with '%1$@' (%2$d groups · %3$d terminals). Existing groups and terminals not in the file will be removed.";
+"backup.import.result_banner" = "Imported (%d groups · %d created · %d updated)";
+"backup.import.deleted_snapshot_banner" = "Deleted snapshot '%@'";
+"backup.reset_button" = "Reset to Defaults...";
+"backup.reset.confirm_title" = "Reset Groups & Terminals to Defaults?";
+"backup.reset.confirm_message" = "Automatically backs up your current %d groups and %d terminals to a snapshot, then resets to the initial state ('Local' with 'local-main', and 'SSH').";
+"backup.reset.confirm_action" = "Reset";
+"backup.reset.done_with_backup" = "Reset complete (auto-backup: '%@')";
+"backup.reset.done_no_backup" = "Reset to initial state (Local · SSH)";
+
 /* Appearance & Language Sheet */
 "theme.title" = "Appearance & Language";
 "theme.subtitle" = "Applied live to Ghostty Metal GPU surfaces (%d built-in themes).";
@@ -400,6 +450,21 @@
 "risk.custom_shell" = "Non-standard shell or custom executable: %@";
 "risk.privilege_change" = "Moving terminal into an Always Allow group";
 "risk.strict_mode" = "Strict security mode (%@)";
+"risk.file_export" = "Export terminal inventory to file: %@";
+"risk.import_summary" = "Import %d groups and %d terminals (mode: %@)";
+"risk.import_replace" = "Replace mode — overwrites existing groups and terminals";
+"risk.import_startup_or_shell" = "Includes startup commands or non-standard shell paths";
+"risk.reset_terminals" = "Removes %d groups and %d terminals and resets to defaults (Local · SSH)";
+"err.backup.invalid_json" = "Invalid terminal inventory JSON format: %@";
+"err.backup.empty_groups" = "The inventory contains no groups to import.";
+"err.backup.invalid_group" = "Invalid group name: '%@'";
+"err.backup.duplicate_terminal" = "Duplicate terminal name in import bundle: '%@'";
+"err.backup.missing_ssh" = "SSH terminal '%@' is missing SSH configuration.";
+"err.backup.invalid_shell" = "Terminal '%@' contains invalid characters in its shell path.";
+"err.backup.invalid_snapshot_name" = "Invalid snapshot name: '%@'";
+"err.backup.snapshot_not_found" = "Snapshot not found: '%@'";
+"err.backup.protected_path" = "Cannot overwrite protected internal file: %@";
+"err.backup.file_not_found" = "File not found: %@";
 "approval.default_reject_mcp" = "User denied the MCP execution request.";
 "approval.default_reject_key" = "User denied the Special Key request.";
 
@@ -470,3 +535,8 @@
 "router.gate.approved_always" = "Always allowed";
 "router.gate.timeout_detail" = "Approval timed out";
 "router.gate.timeout_err" = "APPROVAL_TIMEOUT: Request was not approved within %ds.";
+"router.snapshots.listed" = "Listed %d snapshots";
+"router.export.detail" = "Exported %d groups · %d terminals";
+"router.import.detail" = "Groups %d · Created %d · Updated %d";
+"router.reset.detail" = "Reset to defaults (Local · SSH)";
+"router.reset.detail_with_backup" = "Reset to defaults (backup: %@)";
