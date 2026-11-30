@@ -43,18 +43,15 @@ elif [ "$SIGN_IDENTITY" != "-" ] && [ -f "$LOGIN_KC" ]; then
   fi
 fi
 
-BUILD_ARCH_FLAGS=()
+SWIFT_BUILD_FLAGS=(-c release)
 case "$ARCH" in
   host)
     ;;
-  arm64)
-    BUILD_ARCH_FLAGS=(--arch arm64)
-    ;;
-  x86_64)
-    BUILD_ARCH_FLAGS=(--arch x86_64)
+  arm64|x86_64)
+    SWIFT_BUILD_FLAGS+=(--arch "$ARCH")
     ;;
   universal)
-    BUILD_ARCH_FLAGS=(--arch arm64 --arch x86_64)
+    SWIFT_BUILD_FLAGS+=(--arch arm64 --arch x86_64)
     ;;
   *)
     echo "ERROR: Unsupported ARCH='$ARCH' (expected: host, arm64, x86_64, universal)" >&2
@@ -64,10 +61,10 @@ esac
 
 echo "==> Building zdmcpterm v${APP_VERSION} (${APP_BUILD}) [arch=${ARCH}]..."
 cd "$ROOT_DIR"
-swift build -c release "${BUILD_ARCH_FLAGS[@]}" --product zdmcpterm
-swift build -c release "${BUILD_ARCH_FLAGS[@]}" --product zdmcpterm-mcp
+swift build "${SWIFT_BUILD_FLAGS[@]}" --product zdmcpterm
+swift build "${SWIFT_BUILD_FLAGS[@]}" --product zdmcpterm-mcp
 
-BIN_PATH="$(swift build -c release "${BUILD_ARCH_FLAGS[@]}" --show-bin-path)"
+BIN_PATH="$(swift build "${SWIFT_BUILD_FLAGS[@]}" --show-bin-path)"
 echo "==> Binary output path: $BIN_PATH"
 
 rm -rf "$APP_BUNDLE" "$BUILD_DIR/MCPTerm.app"
