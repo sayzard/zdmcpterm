@@ -59,6 +59,36 @@ struct WorkspaceStoreTests {
         #expect(reloaded.profiles(in: prodGroup.id).map(\.uniqueName) == ["api-2", "prod-api-1"])
     }
 
+    @Test func moveProfileAfterAnchorReachesEndOfGroup() throws {
+        let url = makeTempStoreURL()
+        let store = WorkspaceStore(storageURL: url, seedDefaultsIfEmpty: true)
+        let group = try store.createGroup(name: "Reorder")
+
+        let a = try store.createProfile(uniqueName: "a", groupId: group.id, kind: .local)
+        let b = try store.createProfile(uniqueName: "b", groupId: group.id, kind: .local)
+        let c = try store.createProfile(uniqueName: "c", groupId: group.id, kind: .local)
+        #expect(store.profiles(in: group.id).map(\.uniqueName) == ["a", "b", "c"])
+
+        // Drop on the bottom half of the last row -> becomes the last item
+        store.moveProfile(id: a.id, toGroupId: group.id, afterProfileId: c.id)
+        #expect(store.profiles(in: group.id).map(\.uniqueName) == ["b", "c", "a"])
+
+        // Drop on the bottom half of a middle row -> inserted right after it
+        store.moveProfile(id: a.id, toGroupId: group.id, afterProfileId: b.id)
+        #expect(store.profiles(in: group.id).map(\.uniqueName) == ["b", "a", "c"])
+
+        // "After the row directly above me" keeps the order unchanged
+        store.moveProfile(id: a.id, toGroupId: group.id, afterProfileId: b.id)
+        #expect(store.profiles(in: group.id).map(\.uniqueName) == ["b", "a", "c"])
+
+        // Before-anchor behavior is unchanged
+        store.moveProfile(id: c.id, toGroupId: group.id, beforeProfileId: b.id)
+        #expect(store.profiles(in: group.id).map(\.uniqueName) == ["c", "b", "a"])
+
+        let reloaded = WorkspaceStore(storageURL: url, seedDefaultsIfEmpty: false)
+        #expect(reloaded.profiles(in: group.id).map(\.uniqueName) == ["c", "b", "a"])
+    }
+
     @Test func deleteGroupMovesProfilesToFallback() throws {
         let url = makeTempStoreURL()
         let store = WorkspaceStore(storageURL: url, seedDefaultsIfEmpty: true)

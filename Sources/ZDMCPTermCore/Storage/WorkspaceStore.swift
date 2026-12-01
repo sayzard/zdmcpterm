@@ -419,7 +419,19 @@ public final class WorkspaceStore {
         saveQuietly()
     }
 
+    /// Moves a profile into `targetGroupId`, placing it before `beforeProfileId`,
+    /// or at the end of the group when no anchor is given or the anchor is not in that group.
     public func moveProfile(id: UUID, toGroupId targetGroupId: UUID, beforeProfileId: UUID? = nil) {
+        moveProfile(id: id, toGroupId: targetGroupId, anchorProfileId: beforeProfileId, insertAfterAnchor: false)
+    }
+
+    /// Moves a profile into `targetGroupId`, placing it right after `afterProfileId`,
+    /// or at the end of the group when the anchor is not in that group.
+    public func moveProfile(id: UUID, toGroupId targetGroupId: UUID, afterProfileId: UUID) {
+        moveProfile(id: id, toGroupId: targetGroupId, anchorProfileId: afterProfileId, insertAfterAnchor: true)
+    }
+
+    private func moveProfile(id: UUID, toGroupId targetGroupId: UUID, anchorProfileId: UUID?, insertAfterAnchor: Bool) {
         guard groups.contains(where: { $0.id == targetGroupId }),
               let movingIdx = profiles.firstIndex(where: { $0.id == id })
         else { return }
@@ -429,8 +441,8 @@ public final class WorkspaceStore {
         profiles[movingIdx] = moving
 
         var groupItems = profiles(in: targetGroupId).filter { $0.id != id }
-        if let beforeProfileId, let insertIdx = groupItems.firstIndex(where: { $0.id == beforeProfileId }) {
-            groupItems.insert(moving, at: insertIdx)
+        if let anchorProfileId, let anchorIdx = groupItems.firstIndex(where: { $0.id == anchorProfileId }) {
+            groupItems.insert(moving, at: insertAfterAnchor ? anchorIdx + 1 : anchorIdx)
         } else {
             groupItems.append(moving)
         }

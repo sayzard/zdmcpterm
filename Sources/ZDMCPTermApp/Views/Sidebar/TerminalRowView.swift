@@ -1,6 +1,7 @@
 import AppKit
 import ZDMCPTermCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct TerminalRowView: View {
     @Bindable var coordinator: AppCoordinator
@@ -8,7 +9,8 @@ struct TerminalRowView: View {
     let group: TerminalGroup
 
     @State private var isHovering = false
-    @State private var isDropTargeted = false
+    @State private var dropEdge: TerminalRowDropEdge?
+    @State private var rowHeight: CGFloat = 0
 
     private var status: TerminalSessionStatus {
         coordinator.sessionManager.status(for: profile.id)
@@ -86,16 +88,18 @@ struct TerminalRowView: View {
                         : (isHovering ? Color.primary.opacity(0.06) : Color.clear)
                 )
         )
-        .overlay(
-            VStack {
-                if isDropTargeted {
-                    Rectangle()
-                        .fill(Color.accentColor)
-                        .frame(height: 2)
-                }
-                Spacer()
+        .overlay(alignment: dropEdge == .bottom ? .bottom : .top) {
+            if dropEdge != nil {
+                Rectangle()
+                    .fill(Color.accentColor)
+                    .frame(height: 2)
             }
-        )
+        }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
+            rowHeight = height
+        }
         .contentShape(Rectangle())
         .onHover { hovering in
             isHovering = hovering
@@ -114,15 +118,21 @@ struct TerminalRowView: View {
             .background(.ultraThinMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 6))
         }
-        .dropDestination(for: String.self) { items, _ in
-            guard let payload = items.first, !payload.hasPrefix("group:") else { return false }
-            let rawId = payload.hasPrefix("profile:") ? String(payload.dropFirst("profile:".count)) : payload
-            guard let draggedId = UUID(uuidString: rawId), draggedId != profile.id else { return false }
-            coordinator.moveProfile(id: draggedId, toGroupId: group.id, beforeProfileId: profile.id)
-            return true
-        } isTargeted: { targeted in
-            isDropTargeted = targeted
-        }
+        .onDrop(
+            of: TerminalRowDropDelegate.acceptedTypes,
+            delegate: TerminalRowDropDelegate(
+                rowHeight: rowHeight,
+                dropEdge: $dropEdge
+            ) { draggedId, edge in
+                guard draggedId != profile.id else { return }
+                switch edge {
+                case .top:
+                    coordinator.moveProfile(id: draggedId, toGroupId: group.id, beforeProfileId: profile.id)
+                case .bottom:
+                    coordinator.moveProfile(id: draggedId, toGroupId: group.id, afterProfileId: profile.id)
+                }
+            }
+        )
         .contextMenu {
             Button(L10n.tr("ctx.open")) {
                 coordinator.openProfileInTab(profile)
@@ -192,6 +202,72 @@ struct TerminalRowView: View {
             Divider()
             Button(L10n.tr("common.delete"), role: .destructive) {
                 coordinator.deleteProfile(profile)
+            }
+        }
+    }
+}
+
+/// Which half of a terminal row a dragged profile is hovering over.
+/// The top half inserts before the row, the bottom half inserts after it,
+/// so every position in a group (including the very end) is reachable.
+enum TerminalRowDropEdge {
+    case top
+    case bottom
+}
+
+private struct TerminalRowDropDelegate: DropDelegate {
+    static let acceptedTypes: [UTType] = [.utf8PlainText, .plainText]
+
+    let rowHeight: CGFloat
+    @Binding var dropEdge: TerminalRowDropEdge?
+    let onDropProfile: @MainActor (UUID, TerminalRowDropEdge) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: Self.acceptedTypes)
+    }
+
+    func dropEntered(info: DropInfo) {
+        dropEdge = edge(for: info)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        dropEdge = edge(for: info)
+        return nil
+    }
+
+    func dropExited(info: DropInfo) {
+        dropEdge = nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let edge = edge(for: info)
+        dropEdge = nil
+        guard let provider = info.itemProviders(for: Self.acceptedTypes).first else { return false }
+        let onDropProfile = onDropProfile
+        Task { @MainActor in
+            guard let payload = await Self.loadString(from: provider),
+                  let draggedId = Self.profileId(fromPayload: payload)
+            else { return }
+            onDropProfile(draggedId, edge)
+        }
+        return true
+    }
+
+    private func edge(for info: DropInfo) -> TerminalRowDropEdge {
+        guard rowHeight > 0 else { return .top }
+        return info.location.y < rowHeight / 2 ? .top : .bottom
+    }
+
+    private static func profileId(fromPayload payload: String) -> UUID? {
+        guard !payload.hasPrefix("group:") else { return nil }
+        let rawId = payload.hasPrefix("profile:") ? String(payload.dropFirst("profile:".count)) : payload
+        return UUID(uuidString: rawId)
+    }
+
+    private static func loadString(from provider: NSItemProvider) async -> String? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadTransferable(type: String.self) { result in
+                continuation.resume(returning: try? result.get())
             }
         }
     }

@@ -503,8 +503,20 @@ final class AppCoordinator {
     }
 
     func moveProfile(id: UUID, toGroupId targetGroupId: UUID, beforeProfileId: UUID? = nil) {
+        performProfileMove(id: id, toGroupId: targetGroupId) {
+            store.moveProfile(id: id, toGroupId: targetGroupId, beforeProfileId: beforeProfileId)
+        }
+    }
+
+    func moveProfile(id: UUID, toGroupId targetGroupId: UUID, afterProfileId: UUID) {
+        performProfileMove(id: id, toGroupId: targetGroupId) {
+            store.moveProfile(id: id, toGroupId: targetGroupId, afterProfileId: afterProfileId)
+        }
+    }
+
+    private func performProfileMove(id: UUID, toGroupId targetGroupId: UUID, _ move: () -> Void) {
         let oldGroupId = store.profile(byId: id)?.groupId
-        store.moveProfile(id: id, toGroupId: targetGroupId, beforeProfileId: beforeProfileId)
+        move()
         if let oldGroupId, oldGroupId != targetGroupId {
             reconcileProfileGroupChange(profileId: id, oldGroupId: oldGroupId, newGroupId: targetGroupId)
         }

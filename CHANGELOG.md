@@ -4,6 +4,12 @@ All notable changes to `zdmcpterm` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Dragging a terminal within a group can now place it at the very bottom. Dropping on the lower half of a row inserts the terminal after that row, and the drop indicator shows the matching edge.
+
 ## [1.1.0] - 2026-11-30
 
 ### Added
