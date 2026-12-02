@@ -79,6 +79,14 @@
 "ctx.move_down" = "Move Down";
 "ctx.send_to_terminal" = "Send to Terminal";
 "ctx.revoke_mcp_grant" = "Revoke MCP Grant";
+"ctx.rename_tab" = "Rename Tab...";
+"ctx.copy_session_id" = "Copy Session ID";
+
+/* Tab Rename */
+"tab.rename.title" = "Rename Tab";
+"tab.rename.placeholder" = "Tab name";
+"tab.rename.message" = "Leave empty to use the default name. MCP clients see this name as the session title.";
+"tab.rename.confirm" = "Rename";
 
 /* Models & Access Levels */
 "kind.local" = "Local Shell";

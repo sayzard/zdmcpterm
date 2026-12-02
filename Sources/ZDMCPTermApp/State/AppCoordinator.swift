@@ -851,16 +851,20 @@ final class AppCoordinator {
         store.deleteProfile(id: profile.id)
     }
 
+    /// Renames the tab of a live session. Blank input restores the default title.
+    func renameSession(_ sessionId: UUID, to title: String) {
+        sessionManager.setCustomTitle(title, forSessionId: sessionId)
+    }
+
     func tabTitle(for tab: WorkspaceTab) -> String {
         if let custom = tab.customTitle, !custom.isEmpty {
             return custom
         }
         let labels: [String] = tab.rootNode.allSessionIds.compactMap { sid in
             guard let prof = profile(forSessionId: sid) else { return nil }
-            if let idx = sessionManager.controller(forSessionId: sid)?.sessionIndex, idx > 1 {
-                return "\(prof.uniqueName) #\(idx)"
-            }
-            return prof.uniqueName
+            guard let ctrl = sessionManager.controller(forSessionId: sid) else { return prof.uniqueName }
+            return ctrl.customTitle
+                ?? LiveSessionSummary.defaultTitle(profileName: prof.uniqueName, sessionIndex: ctrl.sessionIndex)
         }
         if labels.isEmpty { return "Terminal" }
         if labels.count == 1 { return labels[0] }

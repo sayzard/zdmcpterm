@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/4148493d-8aa5-4fad-a7f0-cfde61388139
 
 ### 1. MCP로 연동되는 다중 터미널 & `1:N` 분할 패인 제어
 - **내장 MCP `2025-03-26` 서버**: 루프백 전용(`127.0.0.1:24580/mcp`) Streamable HTTP 서버와 Bearer 토큰 인증을 내장하며, Claude Desktop 등 stdio 전용 클라이언트를 위한 경량 브릿지(`zdmcpterm-mcp`)를 앱 번들 안에 함께 포함합니다.
-- **정밀 세션 식별**: 모든 터미널 프로필은 대소문자 무시 전역 고유 이름(`prod-api-1`, `k8s-node-02`)을 가지며, 동일 호스트를 여러 탭이나 분할 패인(`⌘D` / `⌘⇧D`)으로 열어도 고유 `session_id`(UUID 및 `#short_id`)로 엄격히 격리되어 패인 간 명령 혼선을 원천 차단합니다.
+- **정밀 세션 식별**: 모든 터미널 프로필은 대소문자 무시 전역 고유 이름(`prod-api-1`, `k8s-node-02`)을 가지며, 동일 호스트를 여러 탭이나 분할 패인(`⌘D` / `⌘⇧D`)으로 열어도 고유 `session_id`(UUID 및 `#short_id`)로 엄격히 격리되어 패인 간 명령 혼선을 원천 차단합니다. 탭을 우클릭해 같은 터미널을 새 탭이나 우측·하단 분할로 하나 더 열거나, 이름을 바꾸거나 `session_id`를 복사할 수 있으며, 바꾼 이름은 MCP에서 세션 `title`로 조회됩니다.
 - **이중 화면 읽기**:
   - `read_terminal_screen`: Ghostty가 렌더링한 2D 화면 텍스트를 읽어 `htop`, `vim`, `nmtui`, `kubectl` 같은 TUI 화면을 정확히 파악합니다.
   - `read_terminal_output`: 단조 증가 시퀀스(`since_seq`) 기반 링 버퍼로 대량 빌드·설치 로그를 누락 없이 스트리밍 조회합니다.

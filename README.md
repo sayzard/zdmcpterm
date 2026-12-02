@@ -54,7 +54,7 @@ Modern infrastructure and AI-assisted operations suffer from a split brain:
 
 ### 1. Multi-Terminal & `1:N` Split-Pane MCP Orchestration
 - **Built-in MCP `2025-03-26` Server**: Loopback-only Streamable HTTP server (`127.0.0.1:24580/mcp`) secured by a 256-bit Bearer token, plus a bundled lightweight `zdmcpterm-mcp` stdio bridge for clients like Claude Desktop.
-- **Deterministic Addressing**: Every terminal profile enforces a case-insensitive globally unique name (`prod-api-1`, `k8s-worker-02`). When multiple tabs or split panes (`⌘D` / `⌘⇧D`) are open for the same host, `zdmcpterm` assigns each live PTY a distinct `session_id` (UUID and `#short_id`) and rejects ambiguous writes so panes never cross-contaminate.
+- **Deterministic Addressing**: Every terminal profile enforces a case-insensitive globally unique name (`prod-api-1`, `k8s-worker-02`). When multiple tabs or split panes (`⌘D` / `⌘⇧D`) are open for the same host, `zdmcpterm` assigns each live PTY a distinct `session_id` (UUID and `#short_id`) and rejects ambiguous writes so panes never cross-contaminate. Right-click a tab to open the same terminal again in a new tab or split, rename it, or copy its `session_id`; MCP clients see the new name as the session `title`.
 - **Dual Terminal Inspection**:
   - `read_terminal_screen` reads the rendered 2D `libghostty` viewport — ideal for full-screen TUIs (`htop`, `vim`, `kubectl`, `nmtui`, OS installers).
   - `read_terminal_output` tails incremental output from a lock-protected ring buffer using monotonic `since_seq` cursors without missing or duplicating bytes.
@@ -203,7 +203,7 @@ claude mcp add --transport http zdmcpterm http://127.0.0.1:24580/mcp \
 | Category | Tool / Resource | Description |
 | :--- | :--- | :--- |
 | **Inventory & Lifecycle** | `list_groups` | List all sidebar groups, terminal counts, and member unique names. |
-| | `list_terminals` | List saved profiles and live sessions (`session_id`, `#short_id`, status, exit code). Filter by `group`, `status`, or `kind`. |
+| | `list_terminals` | List saved profiles and live sessions (`session_id`, `#short_id`, tab `title`, status, exit code). Filter by `group`, `status`, or `kind`. |
 | | `create_terminal` | Create a local or SSH profile with a globally unique name and optionally open it immediately. |
 | | `open_terminal` | Open a saved profile, or pass `new_session: true` to spawn an additional independent session/split for the same host. |
 | | `reconnect_terminal` | Reconnect a disconnected session **in-place** (preserving `session_id` and pane) with automatic retry polling across reboots. |

@@ -79,6 +79,14 @@
 "ctx.move_down" = "아래로 이동";
 "ctx.send_to_terminal" = "터미널에 입력";
 "ctx.revoke_mcp_grant" = "MCP 허가 취소";
+"ctx.rename_tab" = "탭 이름 변경...";
+"ctx.copy_session_id" = "세션 ID 복사";
+
+/* Tab Rename */
+"tab.rename.title" = "탭 이름 변경";
+"tab.rename.placeholder" = "탭 이름";
+"tab.rename.message" = "비워 두면 기본 이름으로 돌아갑니다. MCP에서는 이 이름이 세션 제목(title)으로 보입니다.";
+"tab.rename.confirm" = "변경";
 
 /* Models & Access Levels */
 "kind.local" = "로컬 셸";

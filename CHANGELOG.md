@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Right-click a tab to open its terminal again in a new tab or a right/down split, rename the tab, or copy its session ID. These actions use the focused session of the tab. The name is shown in the split-pane header; leave it empty to restore the default name.
+- `list_terminals` and the groups overview report each live session's tab `title` and `custom_title`, and ambiguous-target errors name each pane by its title.
+
 ### Fixed
 
 - Dragging a terminal within a group can now place it at the very bottom. Dropping on the lower half of a row inserts the terminal after that row, and the drop indicator shows the matching edge.

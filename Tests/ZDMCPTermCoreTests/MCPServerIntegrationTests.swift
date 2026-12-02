@@ -314,6 +314,84 @@ struct MCPServerIntegrationTests {
         #expect(lines[1].contains("Local"))
     }
 
+    @Test func listTerminalsReportsRenamedTabTitles() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zdmcpterm-title-\(UUID().uuidString)")
+            .appendingPathComponent("workspace.json")
+
+        let store = WorkspaceStore(storageURL: tempURL, seedDefaultsIfEmpty: true)
+        store.securityPolicy.mode = .smart
+        let sessionManager = HeadlessPTYSessionManager()
+        let approvalManager = MCPApprovalManager()
+        let router = MCPToolRouter(store: store, sessionManager: sessionManager, approvalManager: approvalManager)
+
+        func callTool(_ name: String, arguments: [String: JSONValue]) async throws -> (isError: Bool, text: String, json: [String: Any]?) {
+            let req = JSONRPCRequest(
+                jsonrpc: "2.0",
+                id: .int(1),
+                method: "tools/call",
+                params: .object([
+                    "name": .string(name),
+                    "arguments": .object(arguments),
+                ])
+            )
+            let resp = try #require(await router.handle(req))
+            let isError = resp.result?["isError"]?.boolValue ?? false
+            let text = resp.result?["content"]?.arrayValue?.first?["text"]?.stringValue ?? ""
+            let parsed = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+            return (isError, text, parsed)
+        }
+
+        let create = try await callTool("create_terminal", arguments: [
+            "unique_name": .string("titled-host"),
+            "group": .string("TitleTest"),
+            "kind": .string("local"),
+            "shell": .string("/bin/sh"),
+            "open_now": .bool(true),
+        ])
+        #expect(!create.isError)
+        let session1Id = try #require(create.json?["session_id"] as? String)
+
+        let open2 = try await callTool("open_terminal", arguments: [
+            "unique_name": .string("titled-host"),
+            "new_session": .bool(true),
+        ])
+        #expect(!open2.isError)
+        let session2Id = try #require(open2.json?["session_id"] as? String)
+
+        // The user renames the second tab
+        sessionManager.setCustomTitle("  log tail  ", forSessionId: try #require(UUID(uuidString: session2Id)))
+
+        let list = try await callTool("list_terminals", arguments: ["group": .string("TitleTest")])
+        #expect(!list.isError)
+        let items = try #require(list.json?["terminals"] as? [[String: Any]])
+        let first = try #require(items.first { $0["session_id"] as? String == session1Id })
+        let second = try #require(items.first { $0["session_id"] as? String == session2Id })
+
+        #expect(first["title"] as? String == "titled-host")
+        #expect(first["custom_title"] is NSNull)
+        #expect(second["title"] as? String == "log tail")
+        #expect(second["custom_title"] as? String == "log tail")
+
+        // Ambiguity errors name each pane by its tab title
+        let ambiguous = try await callTool("run_command", arguments: [
+            "unique_name": .string("titled-host"),
+            "command": .string("echo SHOULD_NOT_RUN"),
+        ])
+        #expect(ambiguous.isError)
+        #expect(ambiguous.text.contains("\"log tail\""))
+        #expect(ambiguous.text.contains("\"titled-host\""))
+
+        // Clearing the title restores the default name
+        sessionManager.setCustomTitle("", forSessionId: try #require(UUID(uuidString: session2Id)))
+        let relist = try await callTool("list_terminals", arguments: ["group": .string("TitleTest")])
+        let relisted = try #require((relist.json?["terminals"] as? [[String: Any]])?.first { $0["session_id"] as? String == session2Id })
+        #expect(relisted["title"] as? String == "titled-host #2")
+        #expect(relisted["custom_title"] is NSNull)
+
+        sessionManager.closeSessions(for: try #require(store.profile(named: "titled-host")?.id))
+    }
+
     @Test func multipleSplitSessionsForSameProfileRouteStrictlyBySessionId() async throws {
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("zdmcpterm-split-\(UUID().uuidString)")

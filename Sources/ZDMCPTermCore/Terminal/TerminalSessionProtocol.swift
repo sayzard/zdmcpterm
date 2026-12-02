@@ -139,6 +139,8 @@ public struct LiveSessionSummary: Sendable, Equatable, Identifiable {
     public let cols: Int
     public let rows: Int
     public let isOpenInTab: Bool
+    /// Title the user gave this session's tab, or `nil` when the default title is used.
+    public let customTitle: String?
 
     public var shortId: String {
         String(id.uuidString.prefix(8)).lowercased()
@@ -151,7 +153,8 @@ public struct LiveSessionSummary: Sendable, Equatable, Identifiable {
         status: TerminalSessionStatus,
         cols: Int,
         rows: Int,
-        isOpenInTab: Bool
+        isOpenInTab: Bool,
+        customTitle: String? = nil
     ) {
         self.id = id
         self.profileId = profileId
@@ -160,6 +163,35 @@ public struct LiveSessionSummary: Sendable, Equatable, Identifiable {
         self.cols = cols
         self.rows = rows
         self.isOpenInTab = isOpenInTab
+        self.customTitle = customTitle
+    }
+
+    /// Title shown for this session in the tab bar: the custom title, or the default title.
+    public func title(profileName: String) -> String {
+        customTitle ?? Self.defaultTitle(profileName: profileName, sessionIndex: sessionIndex)
+    }
+}
+
+extension LiveSessionSummary {
+    public static let maxCustomTitleLength = 64
+
+    /// Default session title: the profile name, with `#index` for the second and later sessions.
+    public static func defaultTitle(profileName: String, sessionIndex: Int) -> String {
+        sessionIndex > 1 ? "\(profileName) #\(sessionIndex)" : profileName
+    }
+
+    /// Cleans up a title entered by the user. Control characters become spaces, surrounding
+    /// whitespace is trimmed, and the result is capped at `maxCustomTitleLength` characters.
+    /// Returns `nil` (use the default title) for blank input or input equal to `defaultTitle`.
+    public static func normalizedCustomTitle(_ rawTitle: String?, defaultTitle: String) -> String? {
+        guard let rawTitle else { return nil }
+        let printable = String(String.UnicodeScalarView(rawTitle.unicodeScalars.map {
+            CharacterSet.controlCharacters.contains($0) ? " " : $0
+        }))
+        let trimmed = String(printable.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxCustomTitleLength))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != defaultTitle else { return nil }
+        return trimmed
     }
 }
 
@@ -277,6 +309,8 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
         let sessionId: UUID
         let profileId: UUID
         let sessionIndex: Int
+        var profileName: String
+        var customTitle: String?
         let buffer = OutputRingBuffer()
         var process: POSIXPTYProcess?
         var lifecycleToken: ProcessLifecycleToken?
@@ -284,9 +318,10 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
         var cols: Int = 120
         var rows: Int = 36
 
-        init(sessionId: UUID = UUID(), profileId: UUID, sessionIndex: Int) {
+        init(sessionId: UUID = UUID(), profileId: UUID, profileName: String, sessionIndex: Int) {
             self.sessionId = sessionId
             self.profileId = profileId
+            self.profileName = profileName
             self.sessionIndex = sessionIndex
         }
 
@@ -298,7 +333,8 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
                 status: status,
                 cols: cols,
                 rows: rows,
-                isOpenInTab: status.isActive || status.isDisconnected
+                isOpenInTab: status.isActive || status.isDisconnected,
+                customTitle: customTitle
             )
         }
     }
@@ -306,6 +342,16 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
     private var sessionsById: [UUID: LiveSession] = [:]
 
     public init() {}
+
+    /// Sets the tab title of a session, the same way the app does when the user renames a tab.
+    /// Blank input or the default title clears the custom title.
+    public func setCustomTitle(_ title: String?, forSessionId sessionId: UUID) {
+        guard let session = sessionsById[sessionId] else { return }
+        session.customTitle = LiveSessionSummary.normalizedCustomTitle(
+            title,
+            defaultTitle: LiveSessionSummary.defaultTitle(profileName: session.profileName, sessionIndex: session.sessionIndex)
+        )
+    }
 
     public func liveSessions(for profileId: UUID) -> [LiveSessionSummary] {
         sessionsById.values
@@ -399,7 +445,7 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
         while usedIndices.contains(nextIndex) { nextIndex += 1 }
 
         let sessionId = UUID()
-        let session = LiveSession(sessionId: sessionId, profileId: profile.id, sessionIndex: nextIndex)
+        let session = LiveSession(sessionId: sessionId, profileId: profile.id, profileName: profile.uniqueName, sessionIndex: nextIndex)
         sessionsById[sessionId] = session
         do {
             try startPTY(in: session, profile: profile)

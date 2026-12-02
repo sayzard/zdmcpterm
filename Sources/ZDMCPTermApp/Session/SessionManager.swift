@@ -114,6 +114,10 @@ final class SessionManager: TerminalSessionManaging {
         }
     }
 
+    func setCustomTitle(_ title: String?, forSessionId sessionId: UUID) {
+        controllers[sessionId]?.setCustomTitle(title)
+    }
+
     func setApprovalWaiting(_ waiting: Bool, forProfileId profileId: UUID?) {
         guard let profileId else { return }
         for ctrl in controllers(forProfileId: profileId) {

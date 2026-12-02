@@ -11,7 +11,7 @@ public enum MCPToolRegistry {
             ),
             tool(
                 name: "list_terminals",
-                description: "List terminals managed by zdmcpterm. Filter optionally by group name, running status, or kind (local/ssh).",
+                description: "List terminals managed by zdmcpterm. Each live session includes 'title' (the name shown on its tab in the app) and 'custom_title' (the name the user gave the tab, or null). Filter optionally by group name, running status, or kind (local/ssh).",
                 properties: [
                     "group": strProp("Optional group name to filter by (case-insensitive)."),
                     "status": enumProp("Optional status filter.", ["idle", "connecting", "running", "awaiting_approval", "disconnected"]),

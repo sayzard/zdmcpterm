@@ -1,8 +1,12 @@
+import AppKit
 import ZDMCPTermCore
 import SwiftUI
 
 struct TabBarView: View {
     @Bindable var coordinator: AppCoordinator
+
+    @State private var renamingSessionId: UUID?
+    @State private var renameText = ""
 
     var body: some View {
         HStack(spacing: 0) {
@@ -34,7 +38,11 @@ struct TabBarView: View {
                         TabItemView(
                             coordinator: coordinator,
                             tab: tab,
-                            isSelected: coordinator.selectedTab?.id == tab.id
+                            isSelected: coordinator.selectedTab?.id == tab.id,
+                            onRename: { sessionId, currentTitle in
+                                renameText = currentTitle
+                                renamingSessionId = sessionId
+                            }
                         )
                     }
                 }
@@ -59,6 +67,26 @@ struct TabBarView: View {
         }
         .frame(height: 36)
         .background(Color(nsColor: .windowBackgroundColor))
+        .alert(
+            L10n.tr("tab.rename.title"),
+            isPresented: Binding(
+                get: { renamingSessionId != nil },
+                set: { if !$0 { renamingSessionId = nil } }
+            )
+        ) {
+            TextField(L10n.tr("tab.rename.placeholder"), text: $renameText)
+            Button(L10n.tr("tab.rename.confirm")) {
+                if let sessionId = renamingSessionId {
+                    coordinator.renameSession(sessionId, to: renameText)
+                }
+                renamingSessionId = nil
+            }
+            Button(L10n.tr("common.cancel"), role: .cancel) {
+                renamingSessionId = nil
+            }
+        } message: {
+            Text(L10n.tr("tab.rename.message"))
+        }
     }
 }
 
@@ -66,6 +94,7 @@ private struct TabItemView: View {
     @Bindable var coordinator: AppCoordinator
     let tab: WorkspaceTab
     let isSelected: Bool
+    let onRename: (_ sessionId: UUID, _ currentTitle: String) -> Void
 
     @State private var isHovering = false
     @State private var isDropTargeted = false
@@ -154,5 +183,48 @@ private struct TabItemView: View {
             coordinator.moveTab(fromId: draggedTabId, beforeId: tab.id)
             return true
         } isTargeted: { isDropTargeted = $0 }
+        .contextMenu {
+            Button(L10n.tr("ctx.open_new_tab")) {
+                if let profile = focusedProfile {
+                    coordinator.openProfileInTab(profile, forceNew: true)
+                }
+            }
+            .disabled(focusedProfile == nil)
+
+            Button(L10n.tr("ctx.split_right")) {
+                splitTab(axis: .horizontal)
+            }
+            .disabled(focusedProfile == nil)
+
+            Button(L10n.tr("ctx.split_down")) {
+                splitTab(axis: .vertical)
+            }
+            .disabled(focusedProfile == nil)
+
+            Divider()
+
+            Button(L10n.tr("ctx.rename_tab")) {
+                if let sessionId = tab.focusedSessionId, let controller = focusedController {
+                    onRename(sessionId, controller.displayTitle)
+                }
+            }
+            .disabled(focusedController == nil)
+
+            Button(L10n.tr("ctx.copy_session_id")) {
+                if let sessionId = tab.focusedSessionId {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(sessionId.uuidString, forType: .string)
+                }
+            }
+            .disabled(tab.focusedSessionId == nil)
+        }
+    }
+
+    /// Opens a fresh session of the focused terminal beside the focused pane of this tab,
+    /// even when the menu was opened on a tab that is not selected.
+    private func splitTab(axis: SplitAxis) {
+        guard let profile = focusedProfile else { return }
+        coordinator.selectTab(tab.id)
+        coordinator.openProfileInSplit(profile, axis: axis)
     }
 }

@@ -78,10 +78,17 @@ struct TerminalPaneView: View {
         HStack(spacing: 6) {
             StatusIndicatorDot(status: status, size: 7)
 
-            Text(profile?.uniqueName ?? "Terminal")
+            Text(controller?.customTitle ?? profile?.uniqueName ?? "Terminal")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(isFocused ? .primary : .secondary)
                 .lineLimit(1)
+
+            if controller?.customTitle != nil, let profile {
+                Text(profile.uniqueName)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
 
             if let idx = controller?.sessionIndex, idx > 1 {
                 Text("#\(idx)")

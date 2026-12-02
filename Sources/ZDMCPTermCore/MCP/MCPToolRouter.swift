@@ -239,11 +239,19 @@ public final class MCPToolRouter {
         let session: LiveSessionSummary
 
         var label: String {
-            if session.sessionIndex > 1 {
-                return "\(profile.uniqueName) · #\(session.sessionIndex) [#\(session.shortId)]"
+            let base = session.sessionIndex > 1
+                ? "\(profile.uniqueName) · #\(session.sessionIndex)"
+                : profile.uniqueName
+            if let customTitle = session.customTitle {
+                return "\(customTitle) (\(base)) [#\(session.shortId)]"
             }
-            return "\(profile.uniqueName) [#\(session.shortId)]"
+            return "\(base) [#\(session.shortId)]"
         }
+    }
+
+    private func paneChoiceDescription(_ session: LiveSessionSummary, profile: TerminalProfile, detail: String) -> String {
+        let title = session.title(profileName: profile.uniqueName)
+        return "pane #\(session.sessionIndex) \"\(title)\": session_id=\(session.id.uuidString) (\(detail))"
     }
 
     private func extractIdArg(from args: [String: JSONValue]) -> String? {
@@ -357,7 +365,7 @@ public final class MCPToolRouter {
         }
 
         let choices = candidates.map {
-            "pane #\($0.sessionIndex): session_id=\($0.id.uuidString) (#\($0.shortId), \($0.cols)x\($0.rows))"
+            paneChoiceDescription($0, profile: profile, detail: "#\($0.shortId), \($0.cols)x\($0.rows)")
         }.joined(separator: "; ")
         return .failure(TargetResolutionError(
             message: "Multiple live split sessions are open for '\(profile.uniqueName)'. Specify 'session_id' or 'terminal_id' to avoid mixing terminals: [\(choices)]"
@@ -390,6 +398,8 @@ public final class MCPToolRouter {
                                 "session_id": .string($0.id.uuidString),
                                 "short_id": .string($0.shortId),
                                 "session_index": .int(Int64($0.sessionIndex)),
+                                "title": .string($0.title(profileName: profile.uniqueName)),
+                                "custom_title": $0.customTitle.map { .string($0) } ?? .null,
                                 "status": .string($0.status.statusString),
                             ])
                         }),
@@ -424,6 +434,8 @@ public final class MCPToolRouter {
                     "session_count": .int(0),
                     "short_id": .string(profile.shortId),
                     "unique_name": .string(profile.uniqueName),
+                    "title": .null,
+                    "custom_title": .null,
                     "group": .string(groupName),
                     "kind": .string(profile.kind.rawValue),
                     "status": .string(status),
@@ -448,6 +460,8 @@ public final class MCPToolRouter {
                         "session_count": .int(Int64(liveSessions.count)),
                         "short_id": .string(live.shortId),
                         "unique_name": .string(profile.uniqueName),
+                        "title": .string(live.title(profileName: profile.uniqueName)),
+                        "custom_title": live.customTitle.map { .string($0) } ?? .null,
                         "group": .string(groupName),
                         "kind": .string(profile.kind.rawValue),
                         "status": .string(status),
@@ -754,7 +768,7 @@ public final class MCPToolRouter {
                 targetSessionId = disconnected[0].id
             } else if disconnected.count > 1 {
                 let choices = disconnected.map {
-                    "pane #\($0.sessionIndex): session_id=\($0.id.uuidString) (#\($0.shortId))"
+                    paneChoiceDescription($0, profile: profile, detail: "#\($0.shortId)")
                 }.joined(separator: "; ")
                 return toolError(
                     id: id,
@@ -764,7 +778,7 @@ public final class MCPToolRouter {
                 targetSessionId = sessions[0].id
             } else if sessions.count > 1 {
                 let choices = sessions.map {
-                    "pane #\($0.sessionIndex): session_id=\($0.id.uuidString) (#\($0.shortId), \($0.status.statusString))"
+                    paneChoiceDescription($0, profile: profile, detail: "#\($0.shortId), \($0.status.statusString)")
                 }.joined(separator: "; ")
                 return toolError(
                     id: id,

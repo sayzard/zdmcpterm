@@ -73,6 +73,8 @@ final class GhosttySessionController {
     private(set) var profileName: String
     private(set) var status: TerminalSessionStatus = .idle
     private(set) var dynamicTitle: String?
+    /// Tab title the user set for this session; `nil` shows the default title.
+    private(set) var customTitle: String?
     private(set) var cols: Int = 100
     private(set) var rows: Int = 32
     private(set) var lastExitCode: Int32?
@@ -145,6 +147,19 @@ final class GhosttySessionController {
         terminalView.setAccessibilityIdentifier("zdmcpterm.terminal.\(newName).\(shortSessionId)")
     }
 
+    var defaultTitle: String {
+        LiveSessionSummary.defaultTitle(profileName: profileName, sessionIndex: sessionIndex)
+    }
+
+    var displayTitle: String {
+        customTitle ?? defaultTitle
+    }
+
+    /// Blank input or the default title clears the custom title.
+    func setCustomTitle(_ rawTitle: String?) {
+        customTitle = LiveSessionSummary.normalizedCustomTitle(rawTitle, defaultTitle: defaultTitle)
+    }
+
     func setReconnectProgress(active: Bool, attempt: Int = 0, message: String? = nil) {
         isAutoReconnecting = active
         reconnectAttempt = attempt
@@ -166,7 +181,8 @@ final class GhosttySessionController {
             status: status,
             cols: cols,
             rows: rows,
-            isOpenInTab: status.isActive || status.isDisconnected || terminalView.window != nil
+            isOpenInTab: status.isActive || status.isDisconnected || terminalView.window != nil,
+            customTitle: customTitle
         )
     }
 
