@@ -62,14 +62,15 @@ struct MCPServerIntegrationTests {
         #expect(initHTTP.value(forHTTPHeaderField: "Mcp-Session-Id") != nil)
         #expect(initResp.result?["serverInfo"]?["name"]?.stringValue == "zdmcpterm")
 
-        // 3. tools/list -> all 20 tools present (including reconnect_terminal, special keys, pre-approval, and inventory backup/reset tools)
+        // 3. tools/list -> all 21 tools present (including reconnect_terminal, special keys, pre-approval, and inventory backup/reset tools)
         let (_, listResp) = try await callRPC([
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/list",
         ])
         let tools = listResp.result?["tools"]?.arrayValue ?? []
-        #expect(tools.count == 20)
+        #expect(tools.count == 21)
+        #expect(tools.contains { $0["name"]?.stringValue == "read_focused_terminal" })
         #expect(tools.contains { $0["name"]?.stringValue == "reconnect_terminal" })
         #expect(tools.contains { $0["name"]?.stringValue == "list_special_keys" })
         #expect(tools.contains { $0["name"]?.stringValue == "send_special_key" })

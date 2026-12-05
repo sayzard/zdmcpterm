@@ -94,6 +94,12 @@ final class GhosttySessionController {
     private(set) var inMemorySession: InMemoryTerminalSession!
 
     private var ptyProcess: POSIXPTYProcess?
+
+    /// The process the session started, such as the user's shell, while it runs.
+    var processIdentifier: pid_t? {
+        guard let pid = ptyProcess?.processIdentifier, pid > 0 else { return nil }
+        return pid
+    }
     private var lifecycleToken: ProcessLifecycleToken?
     private var delegateProxy: DelegateProxy?
     private var onUserKeystroke: ((Data) -> Void)?

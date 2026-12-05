@@ -17,6 +17,17 @@ final class SessionManager: TerminalSessionManaging {
     var onCloseSessionRequested: ((UUID) -> Void)?
     var onSessionFocused: ((UUID) -> Void)?
     var onUserKeystroke: ((UUID, Data) -> Void)?
+    /// Answers which session has keyboard focus; the coordinator owns tab and pane selection.
+    var focusedSessionProvider: (() -> UUID?)?
+
+    var focusedSessionId: UUID? {
+        focusedSessionProvider?()
+    }
+
+    func workingDirectory(forSessionId sessionId: UUID) -> String? {
+        guard let pid = controllers[sessionId]?.processIdentifier else { return nil }
+        return ProcessWorkingDirectory.path(of: pid)
+    }
 
     private(set) var currentBackgroundHex: String = "#1E1E2E"
 

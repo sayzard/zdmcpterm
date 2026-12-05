@@ -21,7 +21,7 @@
 
 ### 3. Ephemeral In-Memory Special Keys (`1`–`3`) & Automatic Output Redaction
 - **Zero Disk Persistence**: Special Key values exist exclusively in volatile process memory (`SpecialKeyStore`) and are erased immediately when `zdmcpterm` quits.
-- **Automatic MCP Output Scrubbing**: Outgoing payloads from `read_terminal_screen`, `read_terminal_output`, `run_command`, `reconnect_terminal`, and `resources/read` automatically scrub configured Special Key values (`[REDACTED_SPECIAL_KEY_#N]`), preventing exfiltration to the LLM context window even if TTY echo was active.
+- **Automatic MCP Output Scrubbing**: Outgoing payloads from `read_focused_terminal`, `read_terminal_screen`, `read_terminal_output`, `run_command`, `reconnect_terminal`, and `resources/read` automatically scrub configured Special Key values (`[REDACTED_SPECIAL_KEY_#N]`), preventing exfiltration to the LLM context window even if TTY echo was active.
 - **Isolated Authorization Gate**: `SpecialKeyApprovalManager` is strictly independent from general MCP `Auto-Approve` and per-terminal `Always Allow` settings. Every Special Key slot requires its own explicit user grant (`Once`, `Timed`, or `Until Quit`), and updating or clearing a slot's value immediately revokes any active grant.
 - **Hardened Runtime**: Release builds sign both `zdmcpterm.app` and `zdmcpterm-mcp` with macOS Hardened Runtime (`--options runtime`) to block `DYLD_INSERT_LIBRARIES` process injection.
 

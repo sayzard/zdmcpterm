@@ -5,6 +5,7 @@ import ZDMCPTermCore
 ///
 /// Usage:
 ///   zdmcpterm-mcp [--url http://127.0.0.1:24580/mcp] [--token <bearer-token>]
+///   zdmcpterm-mcp focus-context   Print the focused terminal for voice and AI tools (Focus Context protocol).
 @main
 struct ZDMCPTermStdioBridge {
     static func main() async {
@@ -34,6 +35,16 @@ struct ZDMCPTermStdioBridge {
         guard let endpointURL = URL(string: endpointURLString) else {
             fputs("zdmcpterm-mcp: invalid URL \(endpointURLString)\n", stderr)
             exit(1)
+        }
+
+        // `zdmcpterm-mcp focus-context`: a Focus Context protocol provider for voice and AI tools.
+        if args.dropFirst().contains("focus-context") {
+            let input = isatty(STDIN_FILENO) == 0 ? FileHandle.standardInput.readDataToEndOfFile() : nil
+            let output = await FocusContextProvider.run(
+                input: input, endpoint: endpointURL, token: bearerToken ?? MCPAuthStore.load()?.token
+            )
+            FileHandle.standardOutput.write(output)
+            exit(0)
         }
 
         let session = URLSession(configuration: .ephemeral)

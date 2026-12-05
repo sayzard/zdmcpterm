@@ -199,6 +199,8 @@ public final class MCPToolRouter {
             return await handleRenameTerminal(id: request.id, args: args)
         case "read_terminal_screen":
             return handleReadScreen(id: request.id, args: args)
+        case "read_focused_terminal":
+            return handleReadFocused(id: request.id, args: args)
         case "read_terminal_output":
             return handleReadOutput(id: request.id, args: args)
         case "send_input":
@@ -1069,6 +1071,53 @@ public final class MCPToolRouter {
                 "next_seq": .int(Int64(snapshot.nextSeq)),
                 "screen": .string(specialKeyStore.redactSecrets(in: snapshot.text)),
             ])))
+        } catch {
+            return toolError(id: id, message: error.localizedDescription)
+        }
+    }
+
+    /// The session the user is looking at: its screen, tab title, and, for local sessions, the shell's working
+    /// directory. Voice and AI tools use it as context; reading needs no approval, like `read_terminal_screen`.
+    private func handleReadFocused(id: JSONRPCId?, args: [String: JSONValue]) -> JSONRPCResponse {
+        guard let sessionId = sessionManager.focusedSessionId,
+              let session = sessionManager.liveSession(bySessionId: sessionId),
+              let profile = store.profile(byId: session.profileId)
+        else {
+            return toolSuccess(id: id, jsonString: encodeJSON(.object(["focused": .bool(false)])))
+        }
+        let maxLines = max(1, min(args["lines"]?.intValue ?? 200, 2000))
+        let target = ResolvedLiveSession(profile: profile, session: session)
+
+        do {
+            let snapshot = try sessionManager.readScreen(forSessionId: sessionId, maxLines: maxLines, includeANSI: false)
+            let directory = profile.kind == .local ? sessionManager.workingDirectory(forSessionId: sessionId) : nil
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "read_focused_terminal",
+                targetDescription: target.label,
+                outcome: .succeeded,
+                detail: L10n.tr("router.read_screen.detail", snapshot.cols, snapshot.rows, snapshot.nextSeq)
+            ))
+            var obj: [String: JSONValue] = [
+                "focused": .bool(true),
+                "terminal_id": .string(sessionId.uuidString),
+                "session_id": .string(sessionId.uuidString),
+                "profile_id": .string(profile.id.uuidString),
+                "session_index": .int(Int64(session.sessionIndex)),
+                "short_id": .string(session.shortId),
+                "unique_name": .string(profile.uniqueName),
+                "title": .string(session.title(profileName: profile.uniqueName)),
+                "custom_title": session.customTitle.map { .string($0) } ?? .null,
+                "group": .string(store.group(byId: profile.groupId)?.name ?? "Unknown"),
+                "kind": .string(profile.kind.rawValue),
+                "status": .string(snapshot.status.statusString),
+                "working_directory": directory.map { .string($0) } ?? .null,
+                "cols": .int(Int64(snapshot.cols)),
+                "rows": .int(Int64(snapshot.rows)),
+                "next_seq": .int(Int64(snapshot.nextSeq)),
+                "screen": .string(specialKeyStore.redactSecrets(in: snapshot.text)),
+            ]
+            appendSSHFields(from: profile, into: &obj)
+            return toolSuccess(id: id, jsonString: encodeJSON(.object(obj)))
         } catch {
             return toolError(id: id, message: error.localizedDescription)
         }

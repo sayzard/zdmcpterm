@@ -101,6 +101,10 @@ final class AppCoordinator {
     }
 
     private func wireCallbacks() {
+        sessionManager.focusedSessionProvider = { [weak self] in
+            self?.focusedSessionId
+        }
+
         sessionManager.onOpenTabRequested = { [weak self] sessionId, profile, focusTab in
             self?.ensureTabShowing(sessionId: sessionId, profile: profile, focus: focusTab)
         }

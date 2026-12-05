@@ -196,9 +196,17 @@ claude mcp add --transport http zdmcpterm http://127.0.0.1:24580/mcp \
 }
 ```
 
+### Focus Context for Voice and AI Tools
+
+Voice and AI tools such as PedalVoice can ask zdmcpterm which terminal you are looking at. When zdmcpterm is
+the frontmost app, they run `zdmcpterm-mcp focus-context`, which the app declares in its `Info.plist`. It
+returns the focused pane's title, group, working directory, Git branch, and recent output, so the tool can
+use them as context even after the screen was cleared. It needs no plugin; the MCP server must be on.
+See [docs/FOCUS_CONTEXT.md](docs/FOCUS_CONTEXT.md).
+
 ---
 
-## MCP Reference (20 Tools & 3 Resources)
+## MCP Reference (21 Tools & 3 Resources)
 
 | Category | Tool / Resource | Description |
 | :--- | :--- | :--- |
@@ -213,7 +221,8 @@ claude mcp add --transport http zdmcpterm http://127.0.0.1:24580/mcp \
 | | `export_terminals` | Export registered groups and terminal profiles to a named snapshot, an external JSON file, and/or inline JSON. |
 | | `import_terminals` | Import groups and terminal profiles from a snapshot, JSON file, or inline JSON (`merge_update`, `merge_skip`, or `replace`). |
 | | `reset_terminals` | Reset groups and terminals back to the initial default state (`Local`/`local-main` + `SSH`), with automatic snapshot backup. |
-| **Inspection** | `read_terminal_screen` | Read the rendered 2D Ghostty viewport and scrollback of a session (ANSI stripped by default). |
+| **Inspection** | `read_focused_terminal` | Read the active pane of the selected tab: title, group, working directory, and recent output. Returns `focused: false` when no tab is open. |
+| | `read_terminal_screen` | Read the rendered 2D Ghostty viewport and scrollback of a session (ANSI stripped by default). |
 | | `read_terminal_output` | Read incremental PTY output since a monotonic sequence cursor (`since_seq`). |
 | **Execution & Broadcast** | `send_input` | Write raw UTF-8 text and/or control keys (`enter`, `ctrl+c`, `ctrl+d`, arrows, `esc`, `tab`) to a specific session. |
 | | `run_command` | Execute a command, wait for output to settle (or timeout), and return output + live connection/exit metadata. |

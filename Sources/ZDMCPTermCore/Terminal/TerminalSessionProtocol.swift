@@ -259,6 +259,17 @@ public protocol TerminalSessionManaging: AnyObject {
     ) async throws -> CommandRunResult
     func readScreen(forSessionId sessionId: UUID, maxLines: Int, includeANSI: Bool) throws -> TerminalScreenSnapshot
     func readOutput(forSessionId sessionId: UUID, sinceSeq: UInt64, stripANSI: Bool) throws -> OutputReadResult
+
+    /// The session whose pane has keyboard focus in the selected tab, or `nil` when no session is focused.
+    var focusedSessionId: UUID? { get }
+    /// The current working directory of the process that the session started, such as the user's shell.
+    /// It follows `cd`. For SSH sessions this is the local `ssh` process, so callers use it only for local sessions.
+    func workingDirectory(forSessionId sessionId: UUID) -> String?
+}
+
+extension TerminalSessionManaging {
+    public var focusedSessionId: UUID? { nil }
+    public func workingDirectory(forSessionId sessionId: UUID) -> String? { nil }
 }
 
 public enum TerminalSessionError: LocalizedError, Sendable {
@@ -341,7 +352,15 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
 
     private var sessionsById: [UUID: LiveSession] = [:]
 
+    /// Headless sessions have no UI, so a caller (such as a test) says which session is focused.
+    public var focusedSessionId: UUID?
+
     public init() {}
+
+    public func workingDirectory(forSessionId sessionId: UUID) -> String? {
+        guard let pid = sessionsById[sessionId]?.process?.processIdentifier else { return nil }
+        return ProcessWorkingDirectory.path(of: pid)
+    }
 
     /// Sets the tab title of a session, the same way the app does when the user renames a tab.
     /// Blank input or the default title clears the custom title.

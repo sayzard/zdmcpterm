@@ -102,6 +102,14 @@ public enum MCPToolRegistry {
                 required: []
             ),
             tool(
+                name: "read_focused_terminal",
+                description: "Read the live session the user is looking at: the focused pane of the selected tab. Returns its screen and scrollback, tab title, group, and, for local sessions, the shell's current working directory. Returns focused=false when no tab is open.",
+                properties: [
+                    "lines": intProp("Maximum number of lines to return (default: 200)."),
+                ],
+                required: []
+            ),
+            tool(
                 name: "read_terminal_output",
                 description: "Read incremental terminal output since a monotonic sequence number (since_seq) of a specific live session.",
                 properties: [

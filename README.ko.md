@@ -161,13 +161,20 @@ open /Applications/zdmcpterm.app
 }
 ```
 
+### 음성 · AI 도구에 포커스 맥락 제공
+
+PedalVoice 같은 음성 · AI 도구는 지금 보고 있는 터미널을 zdmcpterm에 물어볼 수 있습니다. zdmcpterm이 맨 앞 앱이면
+도구가 앱의 `Info.plist`에 선언된 `zdmcpterm-mcp focus-context`를 실행합니다. 이 명령은 포커스된 패인의 제목, 그룹,
+작업 디렉터리, Git 브랜치, 최근 출력을 돌려주므로 화면을 지운 뒤에도 도구가 맥락으로 쓸 수 있습니다. 플러그인은
+필요 없고 MCP 서버만 켜져 있으면 됩니다. 자세한 내용은 [docs/FOCUS_CONTEXT.md](docs/FOCUS_CONTEXT.md)를 참고하세요.
+
 ---
 
-## 제공 MCP 도구 요약 (20 Tools · 3 Resources)
+## 제공 MCP 도구 요약 (21 Tools · 3 Resources)
 
 - **그룹 · 세션 관리**: `list_groups`, `list_terminals`, `create_terminal`, `open_terminal`, `reconnect_terminal`, `close_terminal`, `rename_terminal`
 - **목록 내보내기 · 가져오기 · 초기화**: `list_terminal_snapshots`, `export_terminals`, `import_terminals`, `reset_terminals`
-- **화면 · 출력 읽기**: `read_terminal_screen`, `read_terminal_output`
+- **화면 · 출력 읽기**: `read_focused_terminal`, `read_terminal_screen`, `read_terminal_output`
 - **명령 실행 · 브로드캐스트**: `send_input`, `run_command`, `broadcast_to_group`
 - **인메모리 특수키 (1~3)**: `list_special_keys`, `send_special_key`
 - **사전 승인**: `request_terminal_approval`, `request_special_key_approval`

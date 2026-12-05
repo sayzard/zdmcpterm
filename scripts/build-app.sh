@@ -213,6 +213,11 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${APP_BUILD}</string>
+    <key>FocusContextCommand</key>
+    <array>
+        <string>Helpers/zdmcpterm-mcp</string>
+        <string>focus-context</string>
+    </array>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key>
