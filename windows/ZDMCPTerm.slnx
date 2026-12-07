@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/ZDMCPTerm.App/ZDMCPTerm.App.csproj" />
     <Project Path="src/ZDMCPTerm.Core/ZDMCPTerm.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -7,5 +8,6 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ImeProbe/ImeProbe.csproj" />
+    <Project Path="tools/KeyDriver/KeyDriver.csproj" />
   </Folder>
 </Solution>

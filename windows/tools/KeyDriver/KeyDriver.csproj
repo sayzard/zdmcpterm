@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Types into a running zdmcpterm window with SendInput, as a keyboard would (through the layout and the
+    IME), for checking the app in the VM. Every key is sent only while that window is in the foreground.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-$(ZdHostArch)</RuntimeIdentifier>
+    <RootNamespace>ZDMCPTerm.Tools.KeyDriver</RootNamespace>
+  </PropertyGroup>
+
+</Project>

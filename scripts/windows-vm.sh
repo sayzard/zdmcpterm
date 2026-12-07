@@ -7,6 +7,10 @@
 #   scripts/windows-vm.sh test [args...]    sync, build, then run the Core tests (args go to the test exe)
 #   scripts/windows-vm.sh launch <exe> [args]  start a GUI exe in the VM's signed-in desktop session
 #   scripts/windows-vm.sh screenshot <png>  capture the VMware Fusion window from the Mac
+#   scripts/windows-vm.sh guest-screenshot <png>  capture the VM's desktop from inside the VM (works while
+#                                           the VMware window is hidden, which stops it from repainting)
+#   scripts/windows-vm.sh drive <steps...>  type into the running zdmcpterm window (tools/KeyDriver; steps
+#                                           like text:dir key:Enter chord:Ctrl+C hangul:on keys:gks wait:500)
 #   scripts/windows-vm.sh ssh <command...>  run a command in the VM
 #
 # The VM comes from the environment or from windows/vm.local.env (git-ignored), never from this file:
@@ -44,6 +48,11 @@ ssh_vm() {
 scp_to_vm() {
     need_vm
     scp -q -i "$KEY" -o IdentitiesOnly=yes -o LogLevel=ERROR "$1" "$VM:$2"
+}
+
+scp_from_vm() {
+    need_vm
+    scp -q -i "$KEY" -o IdentitiesOnly=yes -o LogLevel=ERROR "$VM:$1" "$2"
 }
 
 # Runs a PowerShell script in the VM; it stops at the first error.
@@ -87,6 +96,11 @@ build() {
     echo "==> dotnet build ($RID)"
     pwsh_vm "
         \$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; \$env:DOTNET_NOLOGO = '1'
+        # A running app built here locks its files (OpenConsole.exe); stop only copies started from this directory.
+        \$built = (Resolve-Path '$DIR').Path
+        Get-Process zdmcpterm, KeyDriver -ErrorAction SilentlyContinue |
+            Where-Object { \$_.Path -and \$_.Path.StartsWith(\$built, [StringComparison]::OrdinalIgnoreCase) } |
+            ForEach-Object { Write-Output \"stopping \$(\$_.Path) (\$(\$_.Id))\"; Stop-Process -Id \$_.Id -Force; \$_.WaitForExit(5000) | Out-Null }
         dotnet build '$DIR/windows/ZDMCPTerm.slnx' -warnaserror -nologo -v:minimal
         if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }
     " | tr -d '\r'
@@ -118,6 +132,51 @@ launch() {
     "
 }
 
+# Runs a PowerShell script in the signed-in desktop session, with no window: a headless conhost hosts it, so
+# nothing takes the foreground from the app being tested.
+desktop_pwsh() {
+    local encoded
+    encoded=$(printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
+    pwsh_vm "
+        \$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless powershell.exe -NoProfile -NonInteractive -EncodedCommand $encoded'
+        \$principal = New-ScheduledTaskPrincipal -UserId \$env:USERNAME -LogonType Interactive
+        Register-ScheduledTask -TaskName zdmcpterm-desktop -Action \$action -Principal \$principal -Force | Out-Null
+        Start-ScheduledTask -TaskName zdmcpterm-desktop
+        Start-Sleep -Seconds 1
+        while ((Get-ScheduledTask -TaskName zdmcpterm-desktop).State -eq 'Running') { Start-Sleep -Milliseconds 200 }
+        Unregister-ScheduledTask -TaskName zdmcpterm-desktop -Confirm:\$false
+    "
+}
+
+drive() {
+    local exe="$DIR/windows/tools/KeyDriver/bin/Debug/net10.0-windows/$RID/KeyDriver.exe"
+    local log="$DIR-drive.log"
+    local quoted=""
+    local step
+    for step in "$@"; do
+        quoted+=" '${step//\'/\'\'}'"
+    done
+    desktop_pwsh "& '$exe' --log '$log'$quoted"
+    ssh_vm "type \"${log//\//\\}\"" | tr -d '\r'
+}
+
+guest_screenshot() {
+    local out=${1:?an output .png path}
+    local shot="$DIR-screenshot.png"
+    desktop_pwsh "
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        Add-Type -Name Dpi -Namespace Zd -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'
+        [void][Zd.Dpi]::SetProcessDPIAware()
+        \$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+        \$bitmap = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height
+        \$g = [System.Drawing.Graphics]::FromImage(\$bitmap)
+        \$g.CopyFromScreen(\$b.Left, \$b.Top, 0, 0, \$bitmap.Size)
+        \$bitmap.Save('$shot', [System.Drawing.Imaging.ImageFormat]::Png)
+    "
+    scp_from_vm "$shot" "$out"
+    echo "$out"
+}
+
 screenshot() {
     local out=${1:?an output .png path}
     local id
@@ -146,9 +205,11 @@ case "$command" in
     test) run_tests "$@" ;;
     launch) launch "$@" ;;
     screenshot) screenshot "$@" ;;
+    guest-screenshot) guest_screenshot "$@" ;;
+    drive) drive "$@" ;;
     ssh) ssh_vm "$@" ;;
     *)
-        sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac
