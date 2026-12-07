@@ -282,6 +282,70 @@ public sealed class AppCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public async Task SavingTheEditorMovesTabsRenamesSessionsAndOpensNewTerminals()
+    {
+        RequireWindows();
+        await OnUIThread((coordinator, log) =>
+        {
+            var store = coordinator.Store;
+            var profile = CmdProfile(coordinator, "web");
+            var servers = store.FindOrCreateGroup("Servers");
+            coordinator.OpenProfileInTab(profile);
+            var sessionId = coordinator.FocusedSessionId!.Value;
+
+            var edit = ProfileDraft.ForEdit(profile);
+            edit.UniqueName = "web-renamed";
+            edit.GroupId = servers.Id;
+            Assert.Null(coordinator.SaveProfile(edit));
+            Assert.Empty(coordinator.TabsIn(profile.GroupId));
+            var tab = coordinator.TabsIn(servers.Id).Single();
+            Assert.Equal([sessionId], tab.RootNode.AllSessionIds);
+            Assert.Equal("web-renamed", coordinator.TabTitle(tab));
+
+            var quiet = ProfileDraft.ForNew(store, servers.Id);
+            quiet.LocalShell = Cmd;
+            quiet.OpenAfterSave = false;
+            Assert.Null(coordinator.SaveProfile(quiet));
+            Assert.Empty(coordinator.Sessions.Controllers(store.ProfileNamed(quiet.UniqueName)!.Id));
+
+            var opened = ProfileDraft.ForNew(store, servers.Id);
+            opened.LocalShell = Cmd;
+            log.Clear();
+            Assert.Null(coordinator.SaveProfile(opened));
+            var created = store.ProfileNamed(opened.UniqueName)!;
+            var openedSession = Assert.Single(coordinator.Sessions.Controllers(created.Id)).SessionId;
+            Assert.Equal(["changed", $"focus {openedSession}"], log.Events);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
+    public async Task SavingTheEditorAfterTheTerminalWentReturnsTheReason()
+    {
+        RequireWindows();
+        await OnUIThread((coordinator, log) =>
+        {
+            var store = coordinator.Store;
+            var profile = CmdProfile(coordinator, "web");
+            coordinator.OpenProfileInTab(profile);
+            var edit = ProfileDraft.ForEdit(profile);
+            coordinator.DeleteProfile(profile);
+            log.Clear();
+
+            Assert.Equal($"Terminal not found: {Text.SwiftText.UuidString(profile.Id)}", coordinator.SaveProfile(edit));
+            Assert.Null(store.ProfileById(profile.Id));
+            Assert.Empty(log.Events);
+
+            var gone = store.CreateGroup("Gone");
+            var other = CmdProfile(coordinator, "other", "Gone");
+            var move = ProfileDraft.ForEdit(other);
+            store.DeleteGroup(gone.Id, store.GroupNamed("Local")!.Id);
+            Assert.Equal($"Group not found: {Text.SwiftText.UuidString(gone.Id)}", coordinator.SaveProfile(move));
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
     public async Task ADisposedCoordinatorLetsGoOfTheSessions()
     {
         RequireWindows();

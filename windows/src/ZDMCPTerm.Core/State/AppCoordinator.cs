@@ -390,6 +390,69 @@ public sealed class AppCoordinator : IDisposable
         Store.DeleteProfile(profile.Id);
     });
 
+    /// <summary>
+    /// Saves the terminal editor: an edit moves the terminal's tabs to its new group and renames its sessions; a new
+    /// terminal is opened in a tab when asked.
+    /// </summary>
+    /// <returns>Why the store refused it, for the editor to show (also when the terminal or its group was deleted
+    /// meanwhile); null when saved.</returns>
+    public string? SaveProfile(ProfileDraft draft)
+    {
+        string? failure = null;
+        Mutate(() =>
+        {
+            var previousGroupId = draft.ExistingId is { } id ? Store.ProfileById(id)?.GroupId : null;
+            TerminalProfile saved;
+            try
+            {
+                saved = draft.SaveTo(Store);
+            }
+            catch (WorkspaceStoreException error)
+            {
+                failure = error.Message;
+                return;
+            }
+            if (!draft.IsNew)
+            {
+                if (previousGroupId is { } old && old != saved.GroupId) ReconcileProfileGroupChange(saved.Id, old, saved.GroupId);
+                Sessions.UpdateProfileName(saved.UniqueName, saved.Id);
+            }
+            else if (draft.OpenAfterSave)
+            {
+                OpenProfileInTab(saved);
+            }
+        });
+        return failure;
+    }
+
+    /// <summary>Sets a terminal's MCP access; nothing happens if it is gone.</summary>
+    public void SetMCPAccess(MCPAccessLevel access, Guid profileId)
+    {
+        if (Store.ProfileById(profileId) is not { } profile) return;
+        try
+        {
+            Store.UpdateProfile(profile with { McpAccess = access });
+        }
+        catch (WorkspaceStoreException)
+        {
+            // macOS: try?
+        }
+    }
+
+    /// <summary>Sets a group's default MCP access; nothing happens if it is gone.</summary>
+    public void SetGroupMCPAccess(MCPAccessLevel access, Guid groupId)
+    {
+        if (Store.GroupById(groupId) is not { } group) return;
+        try
+        {
+            Store.UpdateGroup(group with { DefaultMCPAccess = access });
+        }
+        catch (WorkspaceStoreException)
+        {
+            // macOS: try?
+        }
+    }
+
     /// <summary>Renames a live session's tab; blank restores the default title.</summary>
     public void RenameSession(Guid sessionId, string title) => Mutate(() => Sessions.SetCustomTitle(title, sessionId));
 

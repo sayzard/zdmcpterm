@@ -161,6 +161,29 @@ public static class SwiftText
     }
 
     /// <summary>
+    /// Swift's <c>split(whereSeparator: { $0.isWhitespace })</c>: the text cut at each grapheme cluster whose first
+    /// scalar is white space (line breaks included), with empty pieces left out.
+    /// </summary>
+    public static List<string> SplitWhitespace(string text)
+    {
+        var pieces = new List<string>();
+        var start = 0;
+        var index = 0;
+        while (index < text.Length)
+        {
+            var length = StringInfo.GetNextTextElementLength(text.AsSpan(index));
+            if (Rune.DecodeFromUtf16(text.AsSpan(index), out var first, out _) == OperationStatus.Done && IsWhitespaceOrNewline(first))
+            {
+                if (index > start) pieces.Add(text[start..index]);
+                start = index + length;
+            }
+            index += length;
+        }
+        if (start < text.Length) pieces.Add(text[start..]);
+        return pieces;
+    }
+
+    /// <summary>
     /// Swift's <c>firstIndex(of:)</c> for an ASCII <paramref name="character"/>: the UTF-16 offset of the first grapheme
     /// cluster that is exactly that character, or -1 (<c>":\u0301"</c> is one cluster, so it holds no colon).
     /// </summary>
