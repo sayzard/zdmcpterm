@@ -44,28 +44,38 @@ public sealed unsafe class TerminalRenderState : IDisposable
         Check(GhosttyVt.RenderStateGet(_state, GhosttyVt.RenderDataCols, &cols), "render cols");
         Check(GhosttyVt.RenderStateGet(_state, GhosttyVt.RenderDataRows, &rows), "render rows");
         var resized = snapshot.EnsureSize(cols, rows);
-        if (dirty == GhosttyVt.DirtyFalse && !resized && snapshot.Version > 0) return false;
+        // The cursor is not part of the dirty state: it can move, hide or show with no row changing.
+        var cursor = ReadCursor();
+        if (dirty == GhosttyVt.DirtyFalse && !resized && snapshot.Version > 0)
+        {
+            if (cursor == snapshot.Cursor) return false;
+            snapshot.Cursor = cursor;
+            Check(GhosttyVt.RenderStateClean(_state), "ghostty_render_state_clean");
+            snapshot.Version++;
+            return true;
+        }
 
         ReadColors(snapshot);
-        ReadCursor(snapshot);
+        snapshot.Cursor = cursor;
 
         var iterator = _rows;
         Check(GhosttyVt.RenderStateGet(_state, GhosttyVt.RenderDataRowIterator, &iterator), "render row iterator");
         var everyRow = resized || dirty == GhosttyVt.DirtyFull || snapshot.Version == 0;
+        var version = snapshot.Version + 1;
         if (everyRow)
         {
-            for (var y = 0; y < rows && GhosttyVt.RowIteratorNext(_rows); y++) ReadRow(snapshot.RowData[y]);
+            for (var y = 0; y < rows && GhosttyVt.RowIteratorNext(_rows); y++) ReadRow(snapshot.RowData[y], version);
         }
         else
         {
             while (GhosttyVt.RowIteratorNextDirty(_rows, out var y))
             {
-                if (y < rows) ReadRow(snapshot.RowData[y]);
+                if (y < rows) ReadRow(snapshot.RowData[y], version);
             }
         }
 
         Check(GhosttyVt.RenderStateClean(_state), "ghostty_render_state_clean");
-        snapshot.Version++;
+        snapshot.Version = version;
         return true;
     }
 
@@ -82,18 +92,19 @@ public sealed unsafe class TerminalRenderState : IDisposable
         }
     }
 
-    private void ReadCursor(TerminalSnapshot snapshot)
+    private SnapshotCursor? ReadCursor()
     {
         var cursor = new GhosttyVt.RenderStateCursor { Size = (nuint)sizeof(GhosttyVt.RenderStateCursor) };
         Check(GhosttyVt.RenderStateGet(_state, GhosttyVt.RenderDataCursor, &cursor), "render cursor");
-        snapshot.Cursor = cursor.Visible != 0 && cursor.ViewportHasValue != 0
+        return cursor.Visible != 0 && cursor.ViewportHasValue != 0
             ? new SnapshotCursor(cursor.ViewportX, cursor.ViewportY, (CursorShape)cursor.VisualStyle,
                 cursor.Blinking != 0, cursor.WideTail != 0)
             : null;
     }
 
-    private void ReadRow(SnapshotRow row)
+    private void ReadRow(SnapshotRow row, long version)
     {
+        row.Version = version;
         var cellsHandle = _cells;
         Check(GhosttyVt.RowGet(_rows, GhosttyVt.RowDataCells, &cellsHandle), "row cells");
 

@@ -78,6 +78,9 @@ public sealed class SnapshotRow
     /// <summary>UTF-16 text of the row's cells, addressed by <see cref="SnapshotCell.TextStart"/>.</summary>
     public char[] Text { get; internal set; }
 
+    /// <summary>The snapshot <see cref="TerminalSnapshot.Version"/> in which this row last changed.</summary>
+    public long Version { get; internal set; }
+
     public ReadOnlySpan<char> TextOf(int x) => Text.AsSpan(Cells[x].TextStart, Cells[x].TextLength);
 }
 

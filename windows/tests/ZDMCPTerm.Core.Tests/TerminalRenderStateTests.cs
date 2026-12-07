@@ -109,6 +109,9 @@ public class TerminalRenderStateTests
         Assert.Equal("one", snapshot.RowText(0));
         Assert.Equal("two", snapshot.RowText(1));
         Assert.True(snapshot.Version > version);
+        // Only the changed row moves to the new version, so a renderer can redraw just that row.
+        Assert.Equal(snapshot.Version, snapshot[1].Version);
+        Assert.Equal(version, snapshot[2].Version);
     }
 
     [Fact]
@@ -124,6 +127,30 @@ public class TerminalRenderStateTests
         Assert.True(renderState.Capture(snapshot));
         Assert.Equal((30, 5), (snapshot.Cols, snapshot.Rows));
         Assert.Equal("before", snapshot.RowText(0));
+    }
+
+    [Fact]
+    public void FollowsTheCursorWhenNoRowChanges()
+    {
+        // PSReadLine echoes a key as ?25l, the text, a cursor move and ?25h; the frame may land in between.
+        using var engine = new TerminalEngine(20, 3);
+        using var renderState = new TerminalRenderState(engine);
+        var snapshot = new TerminalSnapshot();
+        Write(engine, "abc");
+        Assert.True(renderState.Capture(snapshot));
+
+        Write(engine, "\u001b[?25l");
+        Assert.True(renderState.Capture(snapshot));
+        Assert.Null(snapshot.Cursor);
+
+        Write(engine, "\u001b[?25h");
+        Assert.True(renderState.Capture(snapshot));
+        Assert.Equal((3, 0), (Assert.NotNull(snapshot.Cursor).X, snapshot.Cursor.Value.Y));
+
+        Write(engine, "\u001b[2;2H");
+        Assert.True(renderState.Capture(snapshot));
+        Assert.Equal((1, 1), (Assert.NotNull(snapshot.Cursor).X, snapshot.Cursor.Value.Y));
+        Assert.False(renderState.Capture(snapshot));
     }
 
     [Fact]
