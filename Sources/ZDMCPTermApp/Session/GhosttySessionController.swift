@@ -8,6 +8,9 @@ import Observation
 /// work reliably under both English and Korean (2-Set) input sources and inside SwiftUI menus.
 @MainActor
 final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterfaceValidations {
+    /// Opens the session's find bar for ⌘F.
+    var onFindRequested: (() -> Void)?
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, window?.firstResponder === self else {
             return super.performKeyEquivalent(with: event)
@@ -26,6 +29,10 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
                 return true
             case 0: // Cmd+A -> Select all
                 selectAll(nil)
+                return true
+            case 3: // Cmd+F -> Find in terminal
+                guard let onFindRequested else { break }
+                onFindRequested()
                 return true
             default:
                 break
@@ -84,6 +91,18 @@ final class GhosttySessionController {
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectAttempt: Int = 0
     private(set) var reconnectStatusMessage: String?
+
+    // Find bar state. Ghostty searches the screen and scrollback and highlights the matches.
+    private(set) var isSearchPresented = false
+    private(set) var searchNeedle = ""
+    /// Matches Ghostty found; nil while it counts or when no search runs.
+    private(set) var searchMatchCount: Int?
+    /// Zero-based index of the selected match; nil when none is selected.
+    private(set) var searchSelectedIndex: Int?
+    /// Bumped each time the find bar should take keyboard focus.
+    private(set) var searchFocusRequest = 0
+    @ObservationIgnored private var appliedSearchNeedle = ""
+    @ObservationIgnored private var searchDebounceTask: Task<Void, Never>?
 
     var shortSessionId: String {
         String(sessionId.uuidString.prefix(8)).lowercased()
@@ -146,6 +165,9 @@ final class GhosttySessionController {
         )
         terminalView.setAccessibilityElement(true)
         terminalView.setAccessibilityIdentifier("zdmcpterm.terminal.\(profile.uniqueName).\(shortSessionId)")
+        terminalView.onFindRequested = { [weak self] in
+            self?.presentSearch()
+        }
     }
 
     func updateProfileName(_ newName: String) {
@@ -295,6 +317,92 @@ final class GhosttySessionController {
         terminalView.window?.makeFirstResponder(terminalView)
     }
 
+    // MARK: - Find in Terminal
+
+    /// Opens the find bar, or gives it keyboard focus again when it is already open.
+    /// A non-empty `needle`, such as the selection Ghostty passes for ⌘E, replaces the text.
+    func presentSearch(needle: String? = nil) {
+        isSearchPresented = true
+        if let needle, !needle.isEmpty {
+            searchNeedle = needle
+        }
+        // Reopening with the previous text searches for it again.
+        applySearchNeedle()
+        searchFocusRequest &+= 1
+    }
+
+    func updateSearchNeedle(_ needle: String) {
+        guard needle != searchNeedle else { return }
+        searchNeedle = needle
+        searchDebounceTask?.cancel()
+        // Like Ghostty's own find bar, a one- or two-character needle waits for typing to
+        // pause, because it can match most of the scrollback.
+        guard !needle.isEmpty, needle.count < 3 else {
+            applySearchNeedle()
+            return
+        }
+        searchDebounceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            self?.applySearchNeedle()
+        }
+    }
+
+    func findNext() {
+        navigateSearch("next")
+    }
+
+    func findPrevious() {
+        navigateSearch("previous")
+    }
+
+    /// Closes the find bar, clears the match highlights, and returns focus to the terminal.
+    func dismissSearch() {
+        guard isSearchPresented else { return }
+        isSearchPresented = false
+        _ = terminalView.performBindingAction("end_search")
+        resetSearchResults()
+        focusInWindow()
+    }
+
+    private func navigateSearch(_ direction: String) {
+        applySearchNeedle()
+        guard isSearchPresented, !appliedSearchNeedle.isEmpty else { return }
+        _ = terminalView.performBindingAction("navigate_search:\(direction)")
+    }
+
+    /// Sends the needle to Ghostty now, skipping any pending debounce. An empty needle stops the search.
+    private func applySearchNeedle() {
+        searchDebounceTask?.cancel()
+        searchDebounceTask = nil
+        guard isSearchPresented, searchNeedle != appliedSearchNeedle else { return }
+        appliedSearchNeedle = searchNeedle
+        _ = terminalView.performBindingAction("search:\(searchNeedle)")
+    }
+
+    private func resetSearchResults() {
+        searchDebounceTask?.cancel()
+        searchDebounceTask = nil
+        appliedSearchNeedle = ""
+        searchMatchCount = nil
+        searchSelectedIndex = nil
+    }
+
+    private func handleSearchEnded() {
+        isSearchPresented = false
+        resetSearchResults()
+    }
+
+    private func handleSearchTotal(_ total: Int?) {
+        guard isSearchPresented else { return }
+        searchMatchCount = total
+    }
+
+    private func handleSearchSelected(_ selected: Int?) {
+        guard isSearchPresented else { return }
+        searchSelectedIndex = selected
+    }
+
     func setApprovalWaiting(_ waiting: Bool) {
         if waiting && status == .running {
             status = .awaitingApproval
@@ -378,7 +486,8 @@ final class GhosttySessionController {
         TerminalSurfaceFocusDelegate,
         TerminalSurfaceGridResizeDelegate,
         TerminalSurfaceOpenURLDelegate,
-        TerminalSurfaceClipboardConfirmationDelegate
+        TerminalSurfaceClipboardConfirmationDelegate,
+        TerminalSurfaceSearchDelegate
     {
         weak var owner: GhosttySessionController?
 
@@ -412,6 +521,22 @@ final class GhosttySessionController {
         func terminalDidRequestClipboardConfirmation(_ request: TerminalClipboardConfirmationRequest) {
             // Allow standard user paste seamlessly
             request.respond(allow: true)
+        }
+
+        func terminalDidStartSearch(needle: String?) {
+            owner?.presentSearch(needle: needle)
+        }
+
+        func terminalDidEndSearch() {
+            owner?.handleSearchEnded()
+        }
+
+        func terminalDidUpdateSearchTotal(_ total: Int?) {
+            owner?.handleSearchTotal(total)
+        }
+
+        func terminalDidUpdateSearchSelected(_ selected: Int?) {
+            owner?.handleSearchSelected(selected)
         }
     }
 }

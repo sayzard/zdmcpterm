@@ -93,7 +93,7 @@ https://github.com/user-attachments/assets/4148493d-8aa5-4fad-a7f0-cfde61388139
 - **지능형 프롬프트·오류 감지**: `SSHConnectionStateDetector`가 접속 배너와 실제 셸 진입을 구분하고, 대화형 입력 대기(`password`, `passphrase`, `host_key_verification`, `otp`)나 재시도 불가능한 치명적 오류(`host_key_changed`, `permission_denied`, `could_not_resolve_hostname`)를 즉시 감지해 무한 대기를 방지합니다.
 
 ### 6. 네이티브 macOS 완성도 & 실시간 영/한 전환
-- **Ghostty (`libghostty`) Metal GPU**: 480개 이상의 내장 테마 실시간 미리보기, CoreText 글꼴 크기 조절(`⌘+` / `⌘-` / `⌘0`), 한글 두벌식 IME 상태와 무관한 단축키(`⌘C` / `⌘V` / `⌘A`) 완벽 호환.
+- **Ghostty (`libghostty`) Metal GPU**: 480개 이상의 내장 테마 실시간 미리보기, CoreText 글꼴 크기 조절(`⌘+` / `⌘-` / `⌘0`), 화면·스크롤백 찾기와 결과 강조(`⌘F`), 한글 두벌식 IME 상태와 무관한 단축키(`⌘C` / `⌘V` / `⌘A`) 완벽 호환.
 - **실시간 다국어(i18n)**: 영어(`en`) 기본 + 한국어(`ko`) 지원. **모양 및 언어(`⌘⌥T`)** 에서 세션을 끊지 않고 즉시 UI 언어를 전환할 수 있습니다.
 
 ---

@@ -36,7 +36,8 @@ struct TerminalPaneView: View {
 
             ZStack(alignment: .bottom) {
                 if let controller {
-                    TerminalContainerView(controller: controller, isFocused: isFocused)
+                    // While the find bar is open the terminal must not take focus back from it.
+                    TerminalContainerView(controller: controller, isFocused: isFocused && !controller.isSearchPresented)
                 } else {
                     disconnectedPlaceholder
                 }
@@ -67,6 +68,13 @@ struct TerminalPaneView: View {
                     }
                 }
             )
+            .overlay(alignment: .topTrailing) {
+                if let controller, controller.isSearchPresented {
+                    TerminalSearchBar(controller: controller)
+                        .padding(.top, 8)
+                        .padding(.trailing, 12)
+                }
+            }
         }
         .overlay(
             RoundedRectangle(cornerRadius: 2)

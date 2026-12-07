@@ -817,6 +817,34 @@ final class AppCoordinator {
         _ = NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil)
     }
 
+    // MARK: - Find in Terminal
+
+    private var focusedSessionController: GhosttySessionController? {
+        focusedSessionId.flatMap { sessionManager.controller(forSessionId: $0) }
+    }
+
+    func showFindBar() {
+        focusedSessionController?.presentSearch()
+    }
+
+    func findNextInFocusedTerminal() {
+        guard let controller = focusedSessionController else { return }
+        if controller.isSearchPresented, !controller.searchNeedle.isEmpty {
+            controller.findNext()
+        } else {
+            controller.presentSearch()
+        }
+    }
+
+    func findPreviousInFocusedTerminal() {
+        guard let controller = focusedSessionController else { return }
+        if controller.isSearchPresented, !controller.searchNeedle.isEmpty {
+            controller.findPrevious()
+        } else {
+            controller.presentSearch()
+        }
+    }
+
     func handleSelectAllCommand() {
         if let termView = NSApp.keyWindow?.firstResponder as? ZDMCPTermTerminalView {
             termView.selectAll(nil)

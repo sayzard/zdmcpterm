@@ -37,6 +37,9 @@
 "menu.copy" = "Copy";
 "menu.paste" = "Paste";
 "menu.select_all" = "Select All";
+"menu.find" = "Find...";
+"menu.find_next" = "Find Next";
+"menu.find_previous" = "Find Previous";
 "menu.terminal" = "Terminal";
 "menu.reconnect" = "Reconnect";
 "menu.split_right" = "Split Right";
@@ -181,6 +184,11 @@
 "pane.reconnecting.subtitle" = "Waiting for host boot and SSH response";
 "pane.not_connected" = "Session is not connected";
 "pane.connect" = "Connect";
+"search.placeholder" = "Find in terminal";
+"search.no_results" = "No results";
+"search.previous.help" = "Previous Match (⇧↩)";
+"search.next.help" = "Next Match (↩ or ⌘G)";
+"search.close.help" = "Close Find Bar (Esc)";
 "pty.notice.reconnecting" = "Reconnecting...";
 "pty.notice.disconnected" = "Connection closed (exit code %d) — Click Reconnect below or press ⌘R to reconnect";
 "broadcast.title" = "Group Broadcast";

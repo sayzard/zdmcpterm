@@ -114,6 +114,22 @@ struct ZDMCPTermApp: App {
                 .keyboardShortcut("a", modifiers: .command)
             }
 
+            CommandGroup(replacing: .textEditing) {
+                Button(L10n.tr("menu.find")) {
+                    coordinator.showFindBar()
+                }
+                .keyboardShortcut("f", modifiers: .command)
+
+                Button(L10n.tr("menu.find_next")) {
+                    coordinator.findNextInFocusedTerminal()
+                }
+                .keyboardShortcut("g", modifiers: .command)
+
+                Button(L10n.tr("menu.find_previous")) {
+                    coordinator.findPreviousInFocusedTerminal()
+                }
+            }
+
             CommandMenu(L10n.tr("menu.terminal")) {
                 Button(L10n.tr("menu.reconnect")) {
                     coordinator.reconnectFocusedSession()

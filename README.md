@@ -94,7 +94,7 @@ Kernel upgrades, driver installations, and bare-metal provisioning routinely reb
 - **Smart Handshake & Prompt Detection**: `SSHConnectionStateDetector` distinguishes OpenSSH banners from an established shell, surfaces interactive prompts (`host_key_verification`, `password`, `passphrase`, `otp`) immediately so agents/operators can respond via `send_input`, and aborts retries early on non-recoverable errors (`host_key_changed`, `permission_denied`, `could_not_resolve_hostname`).
 
 ### 6. Native macOS Craftsmanship & Live Bilingual UI
-- **Ghostty (`libghostty`) Metal Engine**: GPU-accelerated rendering, crisp CoreText typography (`⌘+` / `⌘-` / `⌘0`), full CJK/Korean IME composition, and 480+ built-in Ghostty color themes with live preview.
+- **Ghostty (`libghostty`) Metal Engine**: GPU-accelerated rendering, crisp CoreText typography (`⌘+` / `⌘-` / `⌘0`), full CJK/Korean IME composition, screen and scrollback search with highlighted matches (`⌘F`), and 480+ built-in Ghostty color themes with live preview.
 - **Live English & Korean Localization**: English by default with full Korean localization; switch languages instantly inside **Appearance & Language (`⌘⌥T`)** without restarting or dropping live SSH connections.
 
 ---
@@ -247,7 +247,7 @@ See [docs/FOCUS_CONTEXT.md](docs/FOCUS_CONTEXT.md).
 | **Move Group Up / Down** | `⌘⌥↑` / `⌘⌥↓` | **Toggle Group Broadcast Bar** | `⌘⇧B` |
 | **Export / Import Terminals** | `⌘⇧E` / `⌘⇧O` | **Appearance, Theme & Language** | `⌘⌥T` |
 | **Import `~/.ssh/config`** | `⌘⇧I` | **MCP Server & Security Settings** | `⌘⌥,` |
-| **Split Right / Split Down** | `⌘D` / `⌘⇧D` | | |
+| **Split Right / Split Down** | `⌘D` / `⌘⇧D` | **Find in Terminal** | `⌘F` |
 | **Next / Previous Pane** | `⌘]` / `⌘[` | **Toggle MCP Activity Log** | `⌘⇧M` |
 | **Switch Tab 1–9** | `⌘1`–`⌘9` | **Zoom In / Out / Reset Font** | `⌘+` / `⌘-` / `⌘0` |
 
