@@ -176,6 +176,24 @@ public static class SwiftText
         return -1;
     }
 
+    /// <summary>
+    /// Swift's <c>contains</c> of one string in another: <paramref name="other"/> appears as whole grapheme clusters,
+    /// each canonically equal, so <c>"e\u0301"</c> holds no <c>"e"</c>.
+    /// </summary>
+    public static bool ContainsCharacters(string text, string other)
+    {
+        if (other.Length == 0) return true;
+        var haystack = Characters(text).ToList();
+        var needle = Characters(other).ToList();
+        for (var start = 0; start + needle.Count <= haystack.Count; start++)
+        {
+            var matched = 0;
+            while (matched < needle.Count && CanonicallyEquals(haystack[start + matched], needle[matched])) matched++;
+            if (matched == needle.Count) return true;
+        }
+        return false;
+    }
+
     /// <summary>Swift's <c>lowercased()</c> for the comparisons the app makes: culture-independent.</summary>
     public static string Lower(string text) => text.ToLowerInvariant();
 

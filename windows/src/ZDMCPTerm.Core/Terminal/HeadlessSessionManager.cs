@@ -291,6 +291,18 @@ public sealed class HeadlessSessionManager : ITerminalSessionManager, IDisposabl
         terminal?.Dispose();
     }
 
+    /// <summary>The current directory of the session's program (see <see cref="ProcessWorkingDirectory"/>).</summary>
+    public string? WorkingDirectory(Guid sessionId)
+    {
+        int processId;
+        lock (_gate)
+        {
+            if (!_sessions.TryGetValue(sessionId, out var session) || session.Terminal?.Process is not { HasExited: false } process) return null;
+            processId = process.ProcessId;
+        }
+        return ProcessWorkingDirectory.PathOf(processId);
+    }
+
     public void CloseSessions(Guid profileId)
     {
         List<Guid> ids;

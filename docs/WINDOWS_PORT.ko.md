@@ -68,7 +68,8 @@ windows/
     Models/                    프로필, 그룹, 보안 정책과 위험 패턴(POSIX, PowerShell/cmd), 외관, 분할 레이아웃, MCP 활동 기록
     Storage/                   WorkspaceStore, 내보내기/가져오기, 이름 검증, 원자적 쓰기, 경로 동일성 검사
     Security/                  위험 명령 분류, 승인 대기열(MCP 명령, 특수키), 특수키 저장소(메모리 전용)
-    SSH/                       SSH 설정 검증 (나머지는 다음 단계)
+    SSH/                       SSH 설정 검증, 명령 생성, 연결 상태 감지
+    MCP/                       JSON-RPC 모델, 도구 목록, 라우터, HTTP 서버, 인증 저장소, Focus Context
     Native/GhosttyVt.cs        libghostty-vt P/Invoke (LibraryImport)
     Native/Win32.cs            ConPTY, CreateProcessW, Job Object
     Terminal/TerminalEngine.cs libghostty-vt 터미널 하나 (스레드 안전 래퍼, 키·포커스 인코딩)
@@ -79,6 +80,9 @@ windows/
     Terminal/LocalTerminalSession.cs  ConPtyProcess ↔ TerminalEngine 연결
     Terminal/WindowsCommandLine.cs    명령줄 인용, 환경 블록
     Terminal/DefaultShell.cs   기본 셸 (PATH의 pwsh.exe, 없으면 Windows PowerShell)
+    Terminal/HeadlessSessionManager.cs  창 없는 세션 관리자 (MCP 라우터의 테스트용 세션)
+    Terminal/ProcessWorkingDirectory.cs 다른 프로세스의 현재 폴더 (PEB에서 읽음, 아래 37)
+  src/ZDMCPTerm.Mcp/           zdmcpterm-mcp.exe: stdio 브리지와 `focus-context` (macOS `Sources/zdmcpterm-mcp`)
   src/ZDMCPTerm.App/           WPF GUI 스파이크: 창 하나, 세션 하나 (7절)
     Terminal/TerminalView.cs   터미널 표면 (행별 DrawingVisual, 커서·조합 오버레이, IME TextBox)
     Terminal/RowPainter.cs     스냅샷 행 → 배경 + GlyphRun
@@ -260,7 +264,7 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | 2 | L10n, 모델, 이름 검증, 원자적 쓰기, `WorkspaceStore`, 내보내기/가져오기 | 완료 |
 | 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 완료 |
 | 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 완료 |
-| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 진행 중: 와이어 형식, 도구 목록, 라우터(macOS 응답 57개로 고정), 창 없는 세션 관리자, HTTP 서버와 인증(macOS 응답 136개로 고정) 완료. Focus Context와 stdio 브리지 남음 |
+| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 완료: 와이어 형식, 도구 목록, 라우터(macOS 응답 57개로 고정), 창 없는 세션 관리자, HTTP 서버와 인증(macOS 응답 136개로 고정), Focus Context(macOS 결과 92개로 고정), stdio 브리지(`zdmcpterm-mcp.exe`) |
 
 ### 테스트 대응표
 
@@ -290,9 +294,13 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | (Windows 포트) MCPHTTPServerTests | – | 10 + 8 | 사실 10건과 이론 행 8개: 127.0.0.1에서만 받음(이 컴퓨터의 다른 주소로는 연결 안 됨)과 상태 변화, 쓰는 중인 포트는 `Failed`, 같은 포트로 다시 시작(서버가 닫아 TIME_WAIT에 있는 연결, 답을 받고도 클라이언트가 닫지 않은 연결, 승인을 기다리는 연결이 남아 있어도 `Running`)(30), 15초(테스트는 0.3초) 안에 요청을 다 보내지 않으면 답 없이 닫음, 4 MiB + 16 KiB 경계(한 바이트 넘으면 413), 중첩 511단계는 200·512단계와 100,000단계는 400, 스트림 32개 제한과 클라이언트가 닫은 자리 재사용·`Stop`에서 닫기, 라우터 호출이 넘겨받은 스케줄러에서 돌고 승인을 기다리는 동안 다른 요청에 답함(34), 라우터가 처리 중인 요청은 `Stop` 뒤에도 답함, 같은 이름 `create_terminal` 8개 동시 요청에 하나만 생성, `HttpClient`로 `initialize`·`tools/list`·알림·`/health`, macOS `SecurityHardeningTests`의 원시 요청 4개, 라우터가 던진 예외는 JSON-RPC 내부 오류로 답함(35) |
 | (Windows 포트) MCPHTTPRequestReaderTests | – | 4 + 38 | 요청 해석의 정확한 경계: 헤더 16,384/16,385바이트, 빈 줄을 기다리는 한계, 크기 초과를 먼저 판정, `Content-Length` 8가지, Swift `Int(_:)` 규칙 22가지(부호, 64비트 경계, 공백·아랍 숫자·전각 숫자·U+2212 거부), 남는 바이트 무시, 헤더 이름·값 다듬기(탭, NBSP), 결합 문자가 붙은 콜론, BOM 하나만 건너뜀, 잘못된 UTF-8(과잉 길이, 서로게이트) |
 | SecurityHardeningTests | 3 | 1 | 원시 HTTP 부분은 `MCPHTTPServerTests`, 파일 권한은 `MCPAuthStoreTests`와 `WorkspaceStoreTests`가 맡음. 라우터 부분(SSH 옵션 주입, 표준이 아닌 셸 승인, 읽기 전용 그룹, 그룹 이동으로 권한 올리기, 나눠 보낸 `rm -rf`, 특수 키 가리기)은 Windows에서 실제 cmd.exe, 다른 OS에서 메모리 속 세션으로 돌림. 표준이 아닌 셸은 `notepad.exe`, 입력 중인 줄은 `ctrl+u` 대신 `ctrl+c`로 지움(26). cmd.exe가 뜨기 전에 `ctrl+c`가 가면 cmd.exe가 끝나므로(일반 권한 실행에서 재현, macOS의 `/bin/sh`와 SIGINT도 같은 경합) 프롬프트를 기다린 뒤 입력 |
-| (Windows 전용) MCPServerIntegrationTests | 5 | 4 | 실제 cmd.exe로 HTTP 전체 흐름(`HttpClient`), 이름 바꾼 탭 제목, 분할 세션을 세션 id로만 고르기, 끊김 감지와 같은 세션 id로 재연결. 명령 시간 제한은 macOS의 3초 대신 10초, 위험 명령은 `rd /s /q`, 종료는 `echo … & exit 255`. stdio 브리지 테스트는 브리지와 함께 5d에서 옮김 |
-| FocusContextTests | 9 | – | 5단계 남은 부분 |
+| (Windows 전용) MCPServerIntegrationTests | 5 | 4 | 실제 cmd.exe로 HTTP 전체 흐름(`HttpClient`), 이름 바꾼 탭 제목, 분할 세션을 세션 id로만 고르기, 끊김 감지와 같은 세션 id로 재연결. 명령 시간 제한은 macOS의 3초 대신 10초, 위험 명령은 `rd /s /q`, 종료는 `echo … & exit 255`. stdio 브리지 테스트는 모든 OS에서 도는 `StdioBridgeTests`로 옮김 |
+| FocusContextTests | 9 | 8 + 7 | 사실 8건과 이론 행 7개. 작업 폴더를 따라가는 2건은 Windows에서 실제 cmd.exe(`cd nested && …`)로 돌림. 추가: 제목에 붙는 폴더를 `\`로도 나눔(`C:\…`, `C:/…`), `gitdir:` 파일의 Git for Windows 형태(`C:/…`)·상대 경로·CR LF(36), 프로세스의 현재 폴더 읽기(37, Windows 전용) |
+| FocusContextFixtureTests | 1 | 5 | Swift 제공자가 만든 결과를 `Tests/Fixtures/mcp/focus-context-macos.json`에 고정하고 C#이 재현: 요청의 `maxCharacters` 27개(UTF-16 하나 포함), 도구 응답 18개, 응답 26개(바이트까지 같음), 최근 줄 20개, 오류 응답. `JSONSerialization`과 Swift `as?` 변환을 따름: `true`는 1(→ 500), `isError: 1`은 오류, `focused`는 `1`·`1.0`도 참, `content`에 객체가 아닌 항목이 있으면 전체 거부, 반복된 키는 처음 값. 끝 공백은 ICU `\s`(Unicode `White_Space`), CR LF는 문자 하나, 제목이 폴더를 이미 담았는지는 문자(그래핌) 단위 정준 등가로 판단 |
+| (Windows 포트) StdioBridgeTests | 1 | 4 | macOS `stdioBridgeForwardsJSONRPCOverStdinStdout`(통합 테스트 스위트)의 포트. MCP 클라이언트처럼 파이프와 창 없는 콘솔로 `zdmcpterm-mcp` 실행: 한글이 콘솔 코드 페이지와 상관없이 UTF-8로 오감, 알림은 출력 없음, 빈 줄 건너뜀, 마지막 줄 끝 없음, CR LF. 환경 변수와 그보다 앞서는 인자, 잘못된 토큰은 -32001, 앱이 없으면 -32000, 잘못된 주소는 종료 코드 1, `focus-context` 전체 흐름(한글 제목, Git 브랜치). 세션은 메모리 속 세션이라 모든 OS에서 돌림 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
+
+결과(2026-12-08, Focus Context와 stdio 브리지 단계): C# 510개 — Mac 463 통과 / 47 건너뜀(Windows 전용), VM 관리자 권한 510 통과, VM 일반 권한 508 통과 / 2 건너뜀(아래와 같은 심볼릭 링크 2개). Swift 71개 전체 통과. 일부러 되돌려 실패하는 C# 테스트 수: 끝 공백을 공백·탭·LF로만 보기 2, `as? Bool`에서 숫자 빼기 2, 객체가 아닌 `content` 항목 허용 1, 제목이 폴더를 담았는지 UTF-16으로 보기 1, `\`로 나누기 빼기 1, `gitdir:` 줄을 LF로만 나누기 1, UTF-16 요청 변환 빼기 1, `as? Int`에서 bool 빼기 1, 최근 줄을 UTF-16 줄바꿈에서 자르기 2, 브리지 출력을 콘솔 코드 페이지로 쓰기 2(VM), 라우터 예외 처리 빼기 1.
 
 결과(2026-12-08, HTTP 서버 단계): C# 482개 — Mac 438 통과 / 44 건너뜀(Windows 전용), VM 관리자 권한 482 통과, VM 일반 권한 480 통과 / 2 건너뜀(아래 라우터 단계와 같은 2개). Swift 70개 전체 통과. 일부러 되돌려 실패하는 C# 테스트 수: 라우터 호출을 기본 스케줄러로 1, Origin 사용자 정보를 첫 `@`까지로 2, Origin 스킴 확인 빼기 2, 대괄호 Host 처리 빼기 2, 헤더 콜론을 문자 단위가 아닌 UTF-16 단위로 찾기 3, BOM 건너뛰기 빼기 3, 잠긴 인증 파일을 없는 파일로 보기 1, Bearer 토큰 다듬기 빼기 2.
 
@@ -374,6 +382,16 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 33. stdio 클라이언트 설정의 도우미 경로: macOS는 경로를 그대로 넣습니다. Windows 경로에는 `\`가 있으므로 JSON 문자열로 이스케이프합니다(`\`, `"`, 제어 문자. `/`는 그대로). 그런 글자가 없는 경로는 macOS와 같은 문자열입니다(픽스처).
 34. 라우터 호출 순서: macOS는 모든 요청을 메인 액터에서 처리하므로 라우터 호출은 `await`에서만 서로 끼어듭니다. Windows 서버는 라우터 호출을 하나씩만 실행하는 `TaskScheduler`에서 돌립니다(기본은 서버 전용 `ConcurrentExclusiveSchedulerPair`, 앱은 UI 스레드의 스케줄러를 넘김). 승인을 기다리는 동안에는 다른 요청에 답합니다. 라우터 안의 `ContinueWith`는 `TaskScheduler.Default`를 쓰고 `ConfigureAwait(false)`는 쓰지 않으므로 이 스케줄러를 벗어나지 않습니다.
 35. 라우터 예외: macOS의 라우터 처리 함수는 예외를 던질 수 없습니다. C#에서는 프로그램 시작 실패나 파일 쓰기 실패 같은 예외가 빠져나올 수 있으므로, 서버가 이를 받아 `200`과 JSON-RPC 오류 `-32603` (`Internal error: <메시지>`)로 답합니다. 연결을 답 없이 닫지 않습니다.
+36. Focus Context의 경로: macOS는 작업 폴더를 `/`로만 나눠 마지막 폴더를 제목에 붙입니다. Windows는 `\`로도 나눕니다(`C:\Users\me\src\api` → `api`). 연결된 작업 트리의 `.git` 파일(`gitdir: <경로>`)은 macOS가 첫 `\n` 줄만 읽고 `/`로 시작하는 경로만 절대 경로로 봅니다(CR LF로 끝나면 경로에 `\r`이 남아 브랜치를 읽지 못함). Windows는 CR LF도 받고 `C:/…`(Git for Windows가 쓰는 형태)와 `C:\…`도 절대 경로로 봅니다. 그 밖의 해석과 응답은 픽스처로 macOS와 같습니다.
+37. 작업 폴더: macOS는 `proc_pidinfo`로 셸 프로세스의 현재 폴더를 읽습니다. Windows에는 그런 호출이 없어 셸 프로세스의 PEB에 있는 현재 폴더(`RTL_USER_PROCESS_PARAMETERS.CurrentDirectory`)를 읽습니다. cmd.exe의 `cd`는 이 값을 바꾸므로 따라가지만, PowerShell의 `Set-Location`은 PowerShell 안의 위치만 바꾸므로 PowerShell 세션은 시작한 폴더가 나옵니다. 32비트(WOW64) 프로그램은 읽지 않습니다(없음으로 답함). 셸이 OSC 7이나 OSC 9;9로 알려 주는 폴더(엔진의 `WorkingDirectoryUri`)를 먼저 쓸지는 GUI 세션 관리자에서 정합니다.
+38. stdio 브리지(`zdmcpterm-mcp.exe`):
+    - 표준 입출력은 콘솔 코드 페이지와 상관없이 UTF-8 바이트로 읽고 씁니다(`Console.ReadLine`/`WriteLine`은 코드 페이지를 따르므로 쓰지 않음. 코드 페이지로 쓰게 바꾸면 VM에서 테스트 2개가 실패). 줄은 `\n`으로 나누고 잘못된 UTF-8은 U+FFFD로 바꿉니다(Swift `readLine`과 같음). 표준 오류도 리디렉션되었으면 UTF-8입니다.
+    - 인증 파일을 읽지 못하면(잠김, 권한) macOS는 파일이 없는 것으로 보지만, Windows는 이유를 표준 오류에 쓰고 저장된 토큰 없이 보냅니다(서버가 401로 답하면 JSON-RPC -32001).
+    - 주소는 절대 URL이어야 합니다. macOS `URL(string:)`은 상대 주소도 받은 뒤 요청마다 실패하지만, Windows는 시작할 때 `invalid URL`을 쓰고 종료 코드 1로 끝냅니다.
+    - 연결 실패 메시지는 `zdmcpterm.app` 대신 `zdmcpterm`이라고 쓰고, 뒷부분은 .NET 예외 메시지라 Windows 표시 언어로 나옵니다.
+    - 프록시를 쓰지 않습니다(`UseProxy = false`). 시간 제한은 macOS와 같이 요청마다 120초, `focus-context`는 2초입니다.
+    - Core를 참조하므로 출력 폴더에 ConPTY와 ghostty 파일도 복사됩니다. 패키징에서 정리합니다.
+39. Focus Context 명령 찾기: macOS 클라이언트는 앱 `Info.plist`의 `FocusContextCommand` 키로 명령을 찾습니다. Windows에는 그에 해당하는 표준 위치가 없어 아직 정하지 않았습니다(패키징 단계). 명령(`zdmcpterm-mcp.exe focus-context`)과 요청·응답 형식은 같습니다.
 
 1~3, 6, 8, 9의 줄 이음, 26, 29의 스트림 자리와 세션 id 집합, 32는 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 다섯 가지가 있습니다.
 - `rm -r -f`처럼 플래그를 나눠 쓰면 놓칩니다(Swift에서 확인). Windows에서는 PowerShell 재귀 삭제 패턴(`rm … -r`)이 잡습니다.
@@ -393,12 +411,14 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 
 ## 9. 다음 단계
 
-1. Core 포팅 5단계(8절)의 남은 부분: Focus Context(9건, 현재 폴더가 없을 수 있음)와 stdio 브리지(`zdmcpterm-mcp` 실행 파일, macOS `stdioBridgeForwardsJSONRPCOverStdinStdout` 테스트). MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
+1. Core 포팅은 5단계까지 끝났습니다. MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. UI에서 지킬 것:
    - `MCPHTTPServer`에는 UI 스레드의 스케줄러(`TaskScheduler.FromCurrentSynchronizationContext()`)를 넘기고, 승인 결정(`ApproveOnce`/`Reject`)도 UI 스레드에서 합니다(34). `StateChanged`는 `Dispatcher`로 넘깁니다(30). `MCPAuthStore.LoadOrCreate`가 던지는 예외는 서버를 켜지 않고 사용자에게 알립니다(32).
    - 승인 시간 초과는 타이머 스레드에서 `ApprovalResolved`와 `Changed`를 냅니다. 처리기가 WPF 객체를 직접 건드리면 예외가 처리되지 않아 앱이 끝나므로, 처리기는 `Dispatcher`로 넘겨야 합니다.
    - `Evaluate`에는 전체 시간 제한이 없습니다. 라우터는 `Task.Run`으로 부르고(23), UI에서 직접 부를 때도 UI 스레드 밖에서 부릅니다.
    - GUI 세션 관리자는 `ITerminalSessionManager`를 구현합니다. `LocalTerminalSession`을 잠금 안에서 `Dispose`하지 않습니다(`HeadlessSessionManager`처럼 잠금 안에서 떼어 내고 밖에서 정리). 정리는 읽기 스레드를 기다리고, 읽기 스레드의 출력 처리기가 같은 잠금을 잡을 수 있기 때문입니다. 시작 명령은 `ConsoleLineEnds`로 줄 끝을 바꿔 보냅니다(20).
+   - GUI 세션 관리자는 `FocusedSessionId`(선택된 탭의 포커스 창)와 `WorkingDirectory`(`ProcessWorkingDirectory`, 37)를 구현합니다.
+   - MCP 클라이언트 설정에 넣는 `command`는 설치된 `zdmcpterm-mcp.exe`의 경로입니다(33). 브리지를 앱과 함께 배포하는 위치와 Focus Context 명령을 찾는 방법(39)은 패키징에서 정합니다.
 2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).
-5. Windows 전용 기능(셸 통합 cwd, Focus Context, 알림), 패키징.
+5. Windows 전용 기능(셸 통합 cwd(37), Focus Context 명령 찾기(39), 알림), 패키징.

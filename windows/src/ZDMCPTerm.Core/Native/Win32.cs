@@ -184,4 +184,44 @@ internal static unsafe partial class Win32
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool CloseHandle(nint handle);
+
+    // Reading another process's working directory (ProcessWorkingDirectory).
+    public const uint PROCESS_VM_READ = 0x0010;
+    public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    public const int ProcessBasicInformationClass = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessBasicInformation
+    {
+        public nint ExitStatus;
+        public nint PebBaseAddress;
+        public nuint AffinityMask;
+        public nint BasePriority;
+        public nuint UniqueProcessId;
+        public nuint InheritedFromUniqueProcessId;
+    }
+
+    /// <summary>A <c>UNICODE_STRING</c> in a 64-bit process.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct UnicodeString64
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public uint Padding;
+        public ulong Buffer;
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ReadProcessMemory(nint process, nint address, void* buffer, nuint size, out nuint read);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWow64Process2(nint process, out ushort processMachine, out ushort nativeMachine);
+
+    [LibraryImport("ntdll.dll")]
+    public static partial int NtQueryInformationProcess(nint process, int informationClass, void* information, uint length, out uint returnLength);
 }

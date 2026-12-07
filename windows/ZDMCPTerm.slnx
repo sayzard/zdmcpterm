@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/ZDMCPTerm.App/ZDMCPTerm.App.csproj" />
     <Project Path="src/ZDMCPTerm.Core/ZDMCPTerm.Core.csproj" />
+    <Project Path="src/ZDMCPTerm.Mcp/ZDMCPTerm.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ZDMCPTerm.Core.Tests/ZDMCPTerm.Core.Tests.csproj" />

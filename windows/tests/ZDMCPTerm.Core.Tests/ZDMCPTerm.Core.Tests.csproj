@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ZDMCPTerm.Core\ZDMCPTerm.Core.csproj" />
+    <!-- Built next to the tests, which run it as MCP clients do. -->
+    <ProjectReference Include="..\..\src\ZDMCPTerm.Mcp\ZDMCPTerm.Mcp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
