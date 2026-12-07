@@ -96,6 +96,7 @@ windows/
 
 - Mac: `cd windows && dotnet test ZDMCPTerm.slnx` — 엔진·명령줄 테스트를 실행하고 Windows 전용 테스트는 건너뜁니다.
 - Windows VM: `scripts/windows-vm.sh test` — `windows/`를 VM으로 보내 빌드하고 전체 테스트를 실행합니다. `-showLiveOutput`을 덧붙이면 테스트 로그(ConPTY 원시 출력 등)가 보입니다.
+  - 관리자 계정의 SSH 세션은 관리자 권한(High)으로 돌므로, 권한이 필요한 동작(심볼릭 링크 만들기 등)도 성공합니다. 앱처럼 일반 권한(Medium)에서 확인하려면 `scripts/windows-vm.sh test-desktop`을 씁니다. 로그인된 데스크톱 세션에서 예약 작업으로 테스트를 실행하고 로그 끝에 권한 수준을 적습니다. 권한에 따라 결과가 갈릴 수 있는 변경은 둘 다 실행합니다.
 - 공용 파일: VM 동기화는 `windows/`와 함께 `Sources/ZDMCPTermCore/Resources`(문자열 표)와 `Tests/Fixtures`(JSON 픽스처, 위험 판정표)도 보냅니다. Swift 쪽 픽스처 테스트는 `swift test --filter CrossPlatformFixtureTests`입니다.
 - VM 접속 정보는 환경 변수 `ZD_WIN_VM`(`user@host`) 또는 `windows/vm.local.env`로 줍니다. 공개 저장소로 나가므로 스크립트에 주소를 적지 않습니다.
 - GUI 확인용 명령:
@@ -284,13 +285,21 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-08): C# 295개 — Mac 275 통과 / 20 건너뜀(Windows 전용), VM 294 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift 66개 전체 통과. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
+결과(2026-12-08): C# 296개 — Mac 275 통과 / 21 건너뜀(Windows 전용), VM 관리자 권한 296 통과, VM 일반 권한 294 통과 / 2 건너뜀(심볼릭 링크 생성에 개발자 모드나 관리자 권한 필요). Swift 66개 전체 통과. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
 
 픽스처는 `ZD_WRITE_FIXTURES=1 swift test --filter TerminalTextFixtureTests`로 다시 씁니다. 평소에는 Swift 테스트가 파일과 현재 macOS 출력이 같은지 확인하므로, macOS 쪽 동작이 바뀌면 Swift 테스트가 먼저 실패합니다.
 
 ### SSH 출력과 줄 접힘
 
-감지기는 줄 단위로 문구를 찾으므로, ConPTY가 창 너비에서 줄을 나누면 `could not resolve hostname`이 두 줄로 갈라지고 뒷줄이 원격 셸 출력으로 잘못 판정될 수 있습니다. 30열 창에서 실제 `ssh.exe`로 확인한 결과, 번들 ConPTY와 Windows 기본 ConPTY 모두 접힌 줄을 CRLF 없이 한 줄로 보냈습니다. 그래서 감지기는 macOS와 같은 원시 출력에서 동작합니다. Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 나옵니다(한국어 Windows에서는 "알려진 호스트가 없습니다."). 감지기는 OpenSSH가 영어로 쓰는 앞부분만 봅니다.
+감지기는 줄 단위로 문구를 찾고, macOS는 연결 중 출력 조각마다 "사전 인증 문구로 설명되지 않는 줄이 있으면 연결됨"으로 판정합니다. 그래서 ConPTY가 창 너비에서 줄을 나누거나, 줄 중간에서 조각을 나누거나, 크기 변경 뒤 화면을 다시 그리며 줄을 새 너비로 자르면 상태가 너무 일찍 "실행 중"이 될 수 있습니다. 실제 `ssh.exe`로 번들 ConPTY와 Windows 기본(inbox) ConPTY를 모두 확인했습니다(`SshPseudoconsoleTests`, `LocalTerminalSessionTests.SshHostKeyPromptStaysAPromptThroughResizes`).
+
+- 첫 출력: 30열 창에서도 두 방식 모두 접힌 줄을 CRLF 없이 한 줄로 보냈고, 호스트 키 안내 네 줄은 한 조각으로 왔습니다.
+- 크기 변경(60 → 30 → 100열): 번들 ConPTY는 아무것도 다시 보내지 않았습니다. 기본 ConPTY는 보이는 화면 전체를 다시 보냈지만(`\e[H`부터 줄마다 `\e[K`) 30열에서도 논리 줄을 자르지 않았습니다.
+- 두 경우 모두 연결됨으로 판정된 조각이 없었고, 프롬프트는 계속 호스트 키 확인으로 감지됐습니다.
+
+그래서 감지기는 macOS와 같은 원시 출력에서 동작하고, MCP 읽기 도구도 macOS처럼 출력 버퍼(`LocalTerminalSession.OutputBuffer`)를 읽습니다. 단, 번들 ConPTY를 시작하지 못해 기본 ConPTY로 돌아간 경우에는 크기를 바꿀 때마다 화면 내용이 버퍼에 한 번 더 들어가므로, `read_terminal_output`이 같은 줄을 다시 돌려줍니다.
+
+Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 나옵니다(한국어 Windows에서는 "알려진 호스트가 없습니다."). 감지기는 OpenSSH가 영어로 쓰는 앞부분만 봅니다. VM에서는 `.invalid` 이름 풀이가 약 11초 걸려 이 테스트가 행마다 11초쯤 걸립니다(번들 ConPTY가 시작할 때 보내는 `\e[c` 질의를 보내지 않는 기본 ConPTY도 같은 시간이 걸리므로 질의 때문은 아닙니다).
 
 ### macOS와 일부러 다르게 한 점
 

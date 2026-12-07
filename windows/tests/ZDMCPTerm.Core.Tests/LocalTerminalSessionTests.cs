@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
+using ZDMCPTerm.Core.SSH;
 using ZDMCPTerm.Core.Terminal;
 
 namespace ZDMCPTerm.Core.Tests;
@@ -258,8 +259,15 @@ public partial class LocalTerminalSessionTests
         await shell.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(Timeout, TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task SshHostKeyPromptAppearsOnTheScreen()
+    /// <summary>
+    /// While ssh waits at the host key prompt the terminal is still connecting. macOS decides that a session is
+    /// established from each output chunk (a line no pre-authentication phrase explains), so a chunk that splits
+    /// a line, or a repaint after a resize that breaks lines at the new width, would end "connecting" too early.
+    /// </summary>
+    [Theory]
+    [InlineData(ConPtyFlavor.Bundled)]
+    [InlineData(ConPtyFlavor.Inbox)]
+    public async Task SshHostKeyPromptStaysAPromptThroughResizes(ConPtyFlavor flavor)
     {
         RequireWindows();
         Assert.SkipUnless(File.Exists(Ssh), $"no {Ssh}");
@@ -271,6 +279,7 @@ public partial class LocalTerminalSessionTests
         {
             var commandLine = WindowsCommandLine.Build(Ssh,
             [
+                "-F", "none",
                 "-o", $"UserKnownHostsFile={knownHosts}",
                 "-o", $"GlobalKnownHostsFile={knownHosts}",
                 "-o", "StrictHostKeyChecking=ask",
@@ -278,11 +287,30 @@ public partial class LocalTerminalSessionTests
                 "-p", "22",
                 $"{Environment.UserName}@127.0.0.1",
             ]);
-            using var session = Start(commandLine);
-            var screen = await WaitForScreen(session,
+            using var session = Start(commandLine, flavor, cols: 60);
+            List<(string Chunk, bool Established)> chunks = [];
+            // ssh prints nothing before its TCP connection and key exchange, so no chunk comes before this.
+            session.Process.Output += data =>
+            {
+                var established = SSHConnectionStateDetector.HasEstablishedSession(data);
+                var escaped = Escape(data.ToArray());
+                lock (chunks) chunks.Add((escaped, established));
+            };
+
+            await WaitForScreen(session,
                 screen => screen.Contains("Are you sure you want to continue connecting", StringComparison.Ordinal),
                 "the host key prompt");
-            Log?.WriteLine(screen);
+            await WaitForQuiet(session);
+            AssertStillConnecting(session, chunks, "at the prompt");
+
+            foreach (ushort cols in new ushort[] { 30, 100 })
+            {
+                var before = session.OutputBuffer.LatestSeq;
+                session.Resize(cols, 24);
+                await WaitForQuiet(session);
+                Log?.WriteLine($"after resizing to {cols}: {Escape(Encoding.UTF8.GetBytes(session.OutputBuffer.Read(before, stripANSI: false).Text))}");
+                AssertStillConnecting(session, chunks, $"after resizing to {cols} columns");
+            }
 
             session.Send("no\r");
             Assert.Equal(255, await WaitForExit(session));
@@ -291,6 +319,39 @@ public partial class LocalTerminalSessionTests
         finally
         {
             File.Delete(knownHosts);
+        }
+    }
+
+    private static void AssertStillConnecting(LocalTerminalSession session, List<(string Chunk, bool Established)> chunks, string when)
+    {
+        var text = session.OutputBuffer.Read().Text;
+        string chunkList;
+        lock (chunks) chunkList = string.Join("\n", chunks.Select((chunk, i) => $"  {i} {(chunk.Established ? "ESTABLISHED" : "pre-auth")}: {chunk.Chunk}"));
+        Log?.WriteLine($"{when}, chunks:\n{chunkList}");
+        Assert.Equal(SSHInteractivePromptKind.HostKeyVerification, SSHConnectionStateDetector.DetectInteractivePrompt(text));
+        Assert.False(SSHConnectionStateDetector.HasEstablishedSession(text), $"{when}: the output so far was taken for a remote shell");
+        lock (chunks) Assert.False(chunks.Any(chunk => chunk.Established), $"{when}: a chunk was taken for a remote shell:\n{chunkList}");
+    }
+
+    /// <summary>Waits until the program has written nothing for half a second (at most five seconds).</summary>
+    private static async Task WaitForQuiet(LocalTerminalSession session)
+    {
+        var clock = Stopwatch.StartNew();
+        var last = session.OutputBuffer.LatestSeq;
+        var quietSince = clock.Elapsed;
+        while (clock.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            var seq = session.OutputBuffer.LatestSeq;
+            if (seq != last)
+            {
+                last = seq;
+                quietSince = clock.Elapsed;
+            }
+            else if (clock.Elapsed - quietSince >= TimeSpan.FromMilliseconds(500))
+            {
+                return;
+            }
         }
     }
 

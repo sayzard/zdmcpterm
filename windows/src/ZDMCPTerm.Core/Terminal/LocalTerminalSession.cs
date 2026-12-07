@@ -19,6 +19,7 @@ public sealed class LocalTerminalSession : IDisposable
         Engine.ReplyToPty += reply => Process.Write(reply);
         Process.Output += data =>
         {
+            OutputBuffer.Append(data);
             Engine.Feed(data);
             OutputReceived?.Invoke();
         };
@@ -37,6 +38,9 @@ public sealed class LocalTerminalSession : IDisposable
     public TerminalEngine Engine { get; }
 
     public ConPtyProcess Process { get; }
+
+    /// <summary>Everything the program wrote, as the pseudoconsole sent it: what MCP reads, as on macOS.</summary>
+    public OutputRingBuffer OutputBuffer { get; } = new();
 
     /// <summary>The engine has new content to draw. Raised on the reader thread.</summary>
     public event Action? OutputReceived;

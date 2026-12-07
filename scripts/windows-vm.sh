@@ -6,6 +6,9 @@
 #                                           and the shared test fixtures to the VM
 #   scripts/windows-vm.sh build             sync, then dotnet build
 #   scripts/windows-vm.sh test [args...]    sync, build, then run the Core tests (args go to the test exe)
+#   scripts/windows-vm.sh test-desktop [args...]  the same in the signed-in desktop session, without
+#                                           elevation as the app runs (an SSH session of an administrator is
+#                                           elevated)
 #   scripts/windows-vm.sh launch <exe> [args]  start a GUI exe in the VM's signed-in desktop session
 #   scripts/windows-vm.sh screenshot <png>  capture the VMware Fusion window from the Mac
 #   scripts/windows-vm.sh guest-screenshot <png>  capture the VM's desktop from inside the VM (works while
@@ -120,6 +123,19 @@ run_tests() {
     " | tr -d '\r'
 }
 
+run_tests_in_desktop() {
+    build
+    echo "==> tests in the desktop session, not elevated ($RID)"
+    local log="$DIR-tests.log"
+    local args="${*:-}"
+    desktop_pwsh "
+        \$integrity = (whoami /groups | Select-String 'Mandatory Level') -replace '^Mandatory Label\\\\(\\S+).*', '\$1'
+        & '$DIR/windows/tests/ZDMCPTerm.Core.Tests/bin/Debug/net10.0/$RID/ZDMCPTerm.Core.Tests.exe' -noColor $args *> '$log'
+        Add-Content '$log' \"integrity: \$integrity, exit: \$LASTEXITCODE\"
+    "
+    ssh_vm "type \"${log//\//\\}\"" | tr -d '\r'
+}
+
 launch() {
     local exe=${1:?an exe path in the VM}
     shift
@@ -207,13 +223,14 @@ case "$command" in
     sync) sync ;;
     build) build ;;
     test) run_tests "$@" ;;
+    test-desktop) run_tests_in_desktop "$@" ;;
     launch) launch "$@" ;;
     screenshot) screenshot "$@" ;;
     guest-screenshot) guest_screenshot "$@" ;;
     drive) drive "$@" ;;
     ssh) ssh_vm "$@" ;;
     *)
-        sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

@@ -34,11 +34,17 @@ public sealed class SshPseudoconsoleTests
         });
         var buffer = new OutputRingBuffer();
         var raw = new MemoryStream();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var outputTimes = new List<string>();
         using var process = new ConPtyProcess(ConPtyStartInfo.ForLaunch(spec) with { Cols = 30, Rows = 10, Flavor = flavor });
         process.Output += data =>
         {
             buffer.Append(data);
-            lock (raw) raw.Write(data);
+            lock (raw)
+            {
+                raw.Write(data);
+                outputTimes.Add($"{clock.ElapsedMilliseconds} ms: {data.Length} bytes");
+            }
         };
         process.Start();
 
@@ -46,7 +52,8 @@ public sealed class SshPseudoconsoleTests
         var text = buffer.Read().Text;
         byte[] bytes;
         lock (raw) bytes = raw.ToArray();
-        Log?.WriteLine($"bundled ConPTY: {process.UsesBundledConPty}, exit {exitCode}");
+        Log?.WriteLine($"bundled ConPTY: {process.UsesBundledConPty}, exit {exitCode} after {clock.ElapsedMilliseconds} ms");
+        lock (raw) Log?.WriteLine($"output: {string.Join(", ", outputTimes)}");
         Log?.WriteLine($"raw: {Escape(bytes)}");
         Log?.WriteLine($"text: {Escape(Encoding.UTF8.GetBytes(text))}");
 

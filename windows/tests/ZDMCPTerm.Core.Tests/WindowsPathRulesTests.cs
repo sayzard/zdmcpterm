@@ -66,9 +66,15 @@ public sealed class WindowsPathRulesTests : IDisposable
     [Fact]
     public void ProtectsTheStoreFileThroughASymbolicLink()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "creating symbolic links needs Developer Mode or elevation on Windows");
         var link = Path.Combine(_temp.Path, "alias.json");
-        File.CreateSymbolicLink(link, _store.StoragePath);
+        try
+        {
+            File.CreateSymbolicLink(link, _store.StoragePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"cannot create symbolic links here (Windows needs Developer Mode or elevation): {e.Message}");
+        }
         Assert.True(_store.IsProtectedInternalPath(link));
     }
 
