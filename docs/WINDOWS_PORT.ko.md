@@ -22,7 +22,7 @@
 - 처음에는 `HwndSource.AddHook`으로 `WM_IME_*` 메시지를 직접 받을 수 있다고 봤지만, IME 프로브 결과 WPF에서는 이 메시지가 오지 않습니다(WPF는 TSF를 씀). 한글 입력은 커서 위치에 둔 숨긴 TextBox로 받습니다(6절).
 - 터미널 표면은 `GlyphRun`/`DrawingVisual`로 그리고, 승인 다이얼로그 같은 오버레이도 같은 비주얼 트리에 올라가므로 자식 HWND를 섞을 때 생기는 airspace 문제가 없습니다.
 - 대안이었던 WinUI 3는 직접 그린 표면에 IME를 붙이려면 `CoreTextEditContext` 계열이 필요한데, 데스크톱(비 UWP) 앱에서의 동작은 확인하지 않았습니다 [미확인]. 이 불확실성을 첫 GUI 스파이크에 걸지 않으려고 WPF를 택했습니다.
-- 위험: 여러 터미널을 동시에 다시 그릴 때 WPF 렌더링 성능은 아직 측정하지 않았습니다. GUI 스파이크에서 측정하고, 부족하면 D3D 표면(`D3DImage`)으로 바꿉니다.
+- 렌더링 성능: GUI 스파이크에서 출력 폭주 중 전체 다시 그리기를 측정했고, 창이 처리량을 거의 늦추지 않아 `D3DImage`로 바꾸지 않습니다(7절). 여러 터미널을 한 화면에 띄우는 경우는 UI 셸 단계에서 다시 측정합니다.
 
 ### 결정 2. MCP 서버는 공식 C# SDK 대신 macOS 구현을 그대로 포팅
 
@@ -49,12 +49,22 @@ windows/
   src/ZDMCPTerm.Core/
     Native/GhosttyVt.cs        libghostty-vt P/Invoke (LibraryImport)
     Native/Win32.cs            ConPTY, CreateProcessW, Job Object
-    Terminal/TerminalEngine.cs libghostty-vt 터미널 하나 (스레드 안전 래퍼)
+    Terminal/TerminalEngine.cs libghostty-vt 터미널 하나 (스레드 안전 래퍼, 키·포커스 인코딩)
+    Terminal/KeyInput.cs       플랫폼 중립 키 입력 (키, 수정자, 텍스트)
+    Terminal/TerminalRenderState.cs  렌더 상태 → 스냅샷 복사 (바뀐 행만)
+    Terminal/TerminalSnapshot.cs     UI 스레드가 읽는 화면 사본 (행별 버전, 커서, 색)
     Terminal/ConPtyProcess.cs  의사 콘솔 안의 프로그램 (macOS CPTYHelper 대응)
     Terminal/LocalTerminalSession.cs  ConPtyProcess ↔ TerminalEngine 연결
     Terminal/WindowsCommandLine.cs    명령줄 인용, 환경 블록
+  src/ZDMCPTerm.App/           WPF GUI 스파이크: 창 하나, 세션 하나 (7절)
+    Terminal/TerminalView.cs   터미널 표면 (행별 DrawingVisual, 커서·조합 오버레이, IME TextBox)
+    Terminal/RowPainter.cs     스냅샷 행 → 배경 + GlyphRun
+    Terminal/FontSet.cs        고정폭 글꼴과 글자별 대체 글꼴, 디바이스 픽셀 셀 크기
+    Terminal/KeyMapper.cs      WPF 키 → KeyInput (AltGr, 키보드 배열 반영)
+    Terminal/RenderStats.cs    프레임 시간 로그
   tests/ZDMCPTerm.Core.Tests/  xunit.v3
   tools/ImeProbe/              WPF 한글 IME 이벤트 기록기 (6절)
+  tools/KeyDriver/             실행 중인 앱 창에 SendInput으로 키 입력 (VM 자동 확인용)
   native/                      (git 제외) libghostty-vt 바이너리
   vm.local.env                 (git 제외) VM 접속 정보
 ```
@@ -64,7 +74,12 @@ windows/
 - Mac: `cd windows && dotnet test ZDMCPTerm.slnx` — 엔진·명령줄 테스트를 실행하고 Windows 전용 테스트는 건너뜁니다.
 - Windows VM: `scripts/windows-vm.sh test` — `windows/`를 VM으로 보내 빌드하고 전체 테스트를 실행합니다. `-showLiveOutput`을 덧붙이면 테스트 로그(ConPTY 원시 출력 등)가 보입니다.
 - VM 접속 정보는 환경 변수 `ZD_WIN_VM`(`user@host`) 또는 `windows/vm.local.env`로 줍니다. 공개 저장소로 나가므로 스크립트에 주소를 적지 않습니다.
-- GUI 확인용으로 `launch`(예약 작업으로 데스크톱 세션에서 실행)와 `screenshot`(Mac에서 VMware Fusion 창 캡처)이 있습니다.
+- GUI 확인용 명령:
+  - `launch <exe> [args]`: 예약 작업으로 로그인된 데스크톱 세션에서 실행합니다(SSH 세션에서는 창이 보이지 않음).
+  - `drive <steps...>`: `tools/KeyDriver`로 앱 창에 키를 보냅니다. 예: `drive hangul:on keys:gksrmf hangul:off text:dir key:Enter chord:Ctrl+C`. 키마다 앱이 포그라운드인지 확인하고, 아니면 멈춥니다.
+  - `guest-screenshot <png>`: VM 안에서 화면을 캡처해 가져옵니다. 창이 없는 `conhost --headless`로 실행해 앱의 포그라운드를 뺏지 않습니다. Mac 쪽 `screenshot`은 VMware 창이 가려져 있으면 갱신이 멈춘 화면을 줍니다.
+  - `build`/`test`는 빌드 전에 이 빌드 디렉터리에서 실행된 앱을 종료합니다(실행 중인 앱이 `OpenConsole.exe`를 잠가 빌드가 실패하므로).
+- 앱 옵션: `zdmcpterm.exe --trace`(키·IME 이벤트 기록), `--command "<명령줄>"`, `--size 1600x1000`, `--font-size 14`, `--exit-on-end`, `--headless 164x47`(창 없이 같은 명령 실행, 비교 기준). 로그는 `%LOCALAPPDATA%\zdmcpterm-spike\render.log`.
 
 ## 5. 검증 결과 (2026-12-07, 헤드리스 스파이크)
 
@@ -84,7 +99,7 @@ windows/
 | `Dispose`가 프로그램 종료 (2 ms) | 통과 |
 | `ssh.exe` 호스트 키 확인 프롬프트가 화면에 표시, `no` 응답 시 종료 코드 255 | 통과 |
 
-VM에서 31개 테스트를 4회 연속 실행해 모두 통과했고, 실행 뒤 남은 `OpenConsole`/`powershell`/`ssh` 프로세스는 없었습니다. 이것은 헤드리스 검증이며 창, 렌더링, 키보드, 한글 IME 조합은 아직 검증하지 않았습니다.
+VM에서 31개 테스트를 4회 연속 실행해 모두 통과했고, 실행 뒤 남은 `OpenConsole`/`powershell`/`ssh` 프로세스는 없었습니다. 이것은 헤드리스 검증이며, 창·렌더링·키보드·한글 IME 조합은 7절의 GUI 스파이크에서 확인했습니다.
 
 ### ConPTY 원시 출력 (`cmd /c echo hello-conpty`)
 
@@ -123,12 +138,83 @@ inbox (conhost, build 26300):
 - 인쇄 가능한 문자와 IME 확정 글자는 `TextInput`으로 받아 보냅니다. 키보드 배열을 따르는 경로입니다.
 - 조합 중인 글자는 `TextInputUpdate`의 `CompositionText`로 받아 표면에 직접 그립니다. 빈 문자열 확정이 오면 지웁니다.
 - 조합 객체는 시작·갱신·확정마다 달라 객체로 추적할 수 없으므로 "조합 중" 플래그 하나로 추적하고, 조합이 없을 때 Background 우선순위로 TextBox를 비웁니다.
-- 키 입력 방식: 두 ConPTY 모두 win32-input-mode(`?9001h`)를 켜지만 `libghostty-vt`에는 해당 인코더가 없습니다. 일반 VT로 보내고 ConPTY가 변환하게 둡니다. 포커스 보고(`?1004`)는 `focus.h` 인코더를 씁니다.
+- 키 입력 방식: 두 ConPTY 모두 win32-input-mode(`?9001h`)를 켜지만 `libghostty-vt`에는 해당 인코더가 없습니다. 일반 VT로 보내고 ConPTY가 변환하게 둡니다(아래 "키 인코딩" 참고). 포커스 보고(`?1004`)는 `focus.h` 인코더를 씁니다.
+
+### 키 인코딩 (2026-12-07, `ConsoleProgramsReceiveEncodedKeys`)
+
+PowerShell `ReadKey` 루프를 ConPTY 안에서 돌려, 인코더가 만든 바이트가 콘솔 프로그램에 어떤 키로 도착하는지 두 ConPTY에서 확인했습니다.
+
+| 입력 | 인코딩 | 번들 ConPTY | inbox ConPTY |
+| :--- | :--- | :--- | :--- |
+| ↑, Ctrl+→, F5, Delete, Enter, Backspace, Esc | 기존 VT (`\e[A`, `\e[1;5C`, `\e[15~` …) | 올바른 콘솔 키 | 올바른 콘솔 키 |
+| Ctrl+C | `0x03` | Ctrl+C | Ctrl+C |
+| Alt+x | `\ex` | Alt+X | Alt+X |
+| CSI u (kitty·modifyOtherKeys 방식) | `\e[91;5u` (Ctrl+[) | ESC, `[`, `9`, `1`, `;`, `5`, `u`가 각각 키 하나로 들어옴 | 아무 키도 오지 않음 |
+
+- 그래서 ConPTY 세션의 엔진은 `LegacyKeysOnly = true`로 둡니다. 프로그램이 kitty 키 프로토콜이나 modifyOtherKeys를 켜도 기존 VT로만 인코딩하고, 그래도 CSI u가 나오는 키는 보내지 않습니다.
+- 예외: Ctrl+[는 기존 VT 표에 없어 인코더가 `\e[91;5u`를 만듭니다. `LegacyKeysOnly`에서는 ESC(`0x1B`)로 바꿔 보냅니다.
+- Mac에서 테스트할 때 주의할 점: `ghostty_key_encoder_set_from_terminal`이 옵션을 초기화하므로 `macos_option_as_alt`는 그 뒤에 매번 다시 설정해야 Alt 조합이 인코딩됩니다.
 
 이 결과는 합성 입력입니다. 실제 키보드로 같은 시나리오(한글 직후 Ctrl+C, vim에서 조합 중 Esc, 빠른 입력, 한/영 전환 직후 단축키)를 사람이 확인해야 합니다. `ImeProbe --mode textboxclear`를 VM에서 띄우고 직접 입력한 로그(`%LOCALAPPDATA%\zdmcpterm-probe\`)로 확인할 수 있습니다.
 
-## 7. 다음 단계
+## 7. GUI 스파이크 결과 (2026-12-07)
 
-1. GUI 스파이크: WPF 창 하나와 세션 하나. `libghostty-vt` 렌더 상태를 스냅샷으로 복사해 그리는 표면, TextBox IME 경로, 터미널 위 오버레이, 출력 폭주 중 전체 다시 그리기 시간 측정(`D3DImage` 전환 여부 판단).
-2. Core 포팅: 모델과 `WorkspaceStore`(macOS `workspace.json` 픽스처) → 라우터와 MCP 서버 → macOS 테스트 이식.
-3. UI 셸, Windows 전용 기능(셸 통합 cwd, PowerShell/cmd 위험 패턴, Focus Context, 알림), 패키징.
+`src/ZDMCPTerm.App`은 창 하나에 로컬 세션 하나만 띄웁니다(탭, 설정 없음). 그리는 흐름은 다음과 같습니다.
+
+1. ConPTY 읽기 스레드가 출력을 엔진에 넣고 프레임을 요청합니다. 요청은 플래그 하나로 합쳐지고, UI 스레드에서 `CompositionTarget.Rendering`에 한 번 연결됩니다.
+2. `Rendering`에서 `TerminalRenderState.Capture`가 바뀐 행만 스냅샷에 복사합니다.
+3. 행마다 `DrawingVisual` 하나를 두고, 버전이 바뀐 행만 다시 그립니다. 배경은 같은 색끼리 합치고, 글자는 글꼴·색이 같은 구간마다 `GlyphRun` 하나로 그립니다.
+4. 커서와 IME 조합 글자는 별도 오버레이 비주얼에 그립니다. 커서가 깜빡여도 행은 다시 그리지 않습니다.
+
+VM에서 확인한 것(KeyDriver 합성 입력과 VM 안 캡처):
+
+- PowerShell 프롬프트, PSReadLine 색, 블록 커서, 키 입력과 명령 실행.
+- 한글 출력: Cascadia Mono에 없는 글자는 맑은 고딕으로 대체되고 두 칸 폭으로 그려집니다.
+- 한글 입력: "한글 입력"이 정상 확정되고, 조합 중인 글자가 커서 위치에 밑줄과 함께 그려집니다.
+
+### 겪은 함정: 커서는 dirty 상태에 들어가지 않음
+
+`libghostty-vt` 렌더 상태의 dirty 플래그는 행 내용만 반영합니다. 커서만 움직이거나 숨김/표시만 바뀌면 dirty가 아니어서, 처음 구현은 이전 커서를 계속 그렸습니다.
+
+PSReadLine은 키마다 `?25l` → 글자 → 커서 이동 → `?25h`로 화면을 고칩니다. 프레임이 그 사이에 걸리면 커서가 숨은 상태로 남았고, IME 조합 글자는 확정된 글자 위(이전 커서 위치)에 그려졌습니다.
+
+이제 `Capture`는 매번 커서를 읽고, 커서만 바뀌어도 스냅샷 버전을 올립니다(`FollowsTheCursorWhenNoRowChanges`).
+
+### 렌더링 측정
+
+환경: 위 VM, Release 빌드, WPF render tier 2(하드웨어), Cascadia Mono 14 DIP(셀 8.00x16.67 DIP), 번들 ConPTY.
+
+- 같은 명령을 창에서 실행한 시간과 `--headless`(엔진만, 그리기 없음)로 실행한 시간을 비교했습니다.
+- ms/frame은 UI 스레드의 캡처와 그리기 시간입니다. WPF 렌더 스레드 시간은 들어가지 않습니다.
+
+| 작업 | 격자 | 창 | headless | ms/frame 평균 / p95 / 최대 | 전체 프레임 비율 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `type` 일반 텍스트 21.2 MB | 164x47 | 13.1 s | 12.78 s | 1.09 / 2.00 / 77 | 10033 / 10183 |
+| `type` 색 텍스트 22.9 MB | 164x47 | 14.3 s | 13.70 s | 1.12 / 2.15 / 58 | 10635 / 10791 |
+| 같은 색 텍스트, 글꼴 7 DIP | 328x91 | 13.9 s | 14.00 s | 2.56 / 4.11 / 32 | 4826 / 4842 |
+| `dir /s C:\Windows\System32` | 164x47 | 2.8 s | 3.06 s | 1.28 / 3.76 / 67 | 1310 / 1330 |
+| 대체 화면 전체 다시 쓰기 300회 (PowerShell) | 164x47 | 0.7 s | 0.52 s | 4.86 / 7.56 / 24 | 58 / 58 |
+
+- 스크롤하는 출력은 거의 모든 프레임이 전체 다시 그리기입니다. 그래도 창 모드는 headless보다 0~5%만 느렸습니다. 처리량은 ConPTY(약 1.6 MB/s)가 정하고, 렌더러는 병목이 아닙니다.
+- 셀 수가 3.9배인 격자에서 프레임 시간은 약 2.3배로, 60 Hz 예산(16.7 ms) 안에 넉넉히 들어갑니다. 최대값(수십 ms)은 첫 프레임(JIT, 글꼴 캐시)에서 나옵니다. 짧은 작업(마지막 행)의 평균이 높은 것도 같은 이유로 보입니다.
+- 결론: `D3DImage`로 바꾸지 않습니다.
+- 확인할 점:
+  - 이 VM에서는 출력 폭주 중 `CompositionTarget.Rendering`이 초당 수백 회(최대 776회) 불려, 프레임이 화면 주사율에 묶이지 않습니다. 실제 하드웨어에서도 그렇다면 CPU를 아끼도록 프레임 간격을 직접 제한합니다.
+
+### 남은 수동 확인
+
+합성 입력으로는 실제 키보드 타이밍과 IME 전환을 완전히 재현할 수 없습니다. 실제 키보드로 다음을 확인해야 합니다.
+
+- 한글 직후 Ctrl+C
+- vim에서 조합 중 Esc
+- 빠른 연속 입력
+- 한/영 전환 직후 단축키
+
+확인 방법: `zdmcpterm.exe --trace`로 실행하고 `render.log`의 `[input]` 줄을 봅니다.
+
+## 8. 다음 단계
+
+1. Core 포팅: 모델과 `WorkspaceStore`(macOS `workspace.json` 픽스처) → 라우터와 MCP 서버 → macOS 테스트 이식.
+2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
+3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste), 프레임 간격 제한.
+4. Windows 전용 기능(셸 통합 cwd, PowerShell/cmd 위험 패턴, Focus Context, 알림), 패키징.
