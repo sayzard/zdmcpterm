@@ -71,14 +71,5 @@ internal sealed record AppOptions
         return (ushort.Parse(parts[0]), ushort.Parse(parts[1]));
     }
 
-    private static string DefaultShell()
-    {
-        var pwsh = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(dir => Path.Combine(dir.Trim(), "pwsh.exe"))
-            .FirstOrDefault(File.Exists);
-        var program = pwsh ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
-            @"WindowsPowerShell\v1.0\powershell.exe");
-        return $"\"{program}\" -NoLogo";
-    }
+    private static string DefaultShell() => $"\"{ZDMCPTerm.Core.Terminal.DefaultShell.Path()}\" -NoLogo";
 }

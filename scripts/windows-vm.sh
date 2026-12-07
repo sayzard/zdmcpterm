@@ -2,7 +2,8 @@
 # Builds and tests the Windows app (windows/) in a Windows VM over SSH. The Mac sends the sources; the VM
 # builds with its own .NET SDK.
 #
-#   scripts/windows-vm.sh sync              send windows/ (sources and native/win-*) to the VM
+#   scripts/windows-vm.sh sync              send windows/ (sources and native/win-*), the shared string tables
+#                                           and the shared test fixtures to the VM
 #   scripts/windows-vm.sh build             sync, then dotnet build
 #   scripts/windows-vm.sh test [args...]    sync, build, then run the Core tests (args go to the test exe)
 #   scripts/windows-vm.sh launch <exe> [args]  start a GUI exe in the VM's signed-in desktop session
@@ -74,7 +75,7 @@ sync() {
     COPYFILE_DISABLE=1 tar -cf "$work/windows.tar" \
         --exclude 'bin' --exclude 'obj' --exclude '.vs' --exclude 'TestResults' \
         --exclude 'vm.local.env' --exclude 'native/.download' --exclude 'native/osx-*' --exclude '.DS_Store' \
-        windows
+        windows Sources/ZDMCPTermCore/Resources Tests/Fixtures
     scp_to_vm "$work/windows.tar" "$DIR.tar"
     # Replace the sources but keep bin/ and obj/ for incremental builds.
     pwsh_vm "
@@ -84,6 +85,9 @@ sync() {
             Get-ChildItem \"\$dir/windows\" -Recurse -File |
                 Where-Object { \$_.FullName -notmatch '[\\\\/](bin|obj)[\\\\/]' } |
                 Remove-Item -Force
+        }
+        foreach (\$shared in 'Sources', 'Tests') {
+            if (Test-Path \"\$dir/\$shared\") { Remove-Item -Recurse -Force \"\$dir/\$shared\" }
         }
         tar -xf '$DIR.tar' -C \$dir
         if (\$LASTEXITCODE -ne 0) { throw \"tar failed: \$LASTEXITCODE\" }
@@ -209,7 +213,7 @@ case "$command" in
     drive) drive "$@" ;;
     ssh) ssh_vm "$@" ;;
     *)
-        sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

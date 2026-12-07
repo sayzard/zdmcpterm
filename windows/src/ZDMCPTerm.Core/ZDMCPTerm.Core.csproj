@@ -20,6 +20,14 @@
           Link="libghostty-vt.dylib" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
+  <!-- The macOS app's string tables, used as they are (one source for both platforms). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\Sources\ZDMCPTermCore\Resources\en.lproj\Localizable.strings"
+                      LogicalName="Localization.en.strings" Link="Localization\en.strings" />
+    <EmbeddedResource Include="..\..\..\Sources\ZDMCPTermCore\Resources\ko.lproj\Localizable.strings"
+                      LogicalName="Localization.ko.strings" Link="Localization\ko.strings" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ZDMCPTerm.Core.Tests" />
   </ItemGroup>

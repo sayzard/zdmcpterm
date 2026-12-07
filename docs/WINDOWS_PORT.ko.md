@@ -39,6 +39,19 @@
 - `scripts/windows-fetch-native.sh`가 SHA-256을 고정해 내려받고, `minisign`이 있으면 서명도 검증해 `windows/native/<rid>/`에 풉니다(저장소에는 넣지 않음).
 - macOS용으로는 xcframework의 정적 라이브러리를 `libghostty-vt.dylib`로 묶어, 엔진 테스트를 Mac에서도 돌립니다.
 
+### 결정 4. 설정 파일은 `%LOCALAPPDATA%\zdmcpterm\`에 둠
+
+- `workspace.json`, `mcp-auth.json`, `snapshots\`를 둡니다. 형식은 macOS와 같아서, macOS에서 내보낸 인벤토리나 `workspace.json`을 그대로 가져올 수 있습니다.
+- Roaming이 아닌 Local을 씁니다. `mcp-auth.json`의 토큰이 도메인 로밍 프로필을 따라 다른 PC로 복사되지 않게 하기 위해서입니다.
+- 사용자 프로필 아래의 상속 ACL(사용자, SYSTEM, Administrators)로 보호되므로 따로 ACL을 걸지 않습니다. macOS의 0700/0600은 Unix에서 테스트할 때만 적용합니다.
+- 스파이크의 `%LOCALAPPDATA%\zdmcpterm-spike\`나 macOS 경로에서 옮겨 오는 마이그레이션은 하지 않습니다(옮길 사용자 데이터가 없음).
+
+### 결정 5. 문자열 표와 JSON 형식은 macOS와 한 벌로 유지
+
+- 번역은 `Sources/ZDMCPTermCore/Resources/{en,ko}.lproj/Localizable.strings`를 Core 어셈블리에 그대로 포함해 읽습니다. C# 파서는 `plutil` 변환 결과와 두 언어 1,038개 항목이 모두 같음을 확인했습니다. printf 형식(`%@`, `%d`, `%llu`, `%.1f`, `%2$d` 같은 위치 지정)은 `PrintfFormat`이 처리합니다.
+- `workspace.json`과 인벤토리 형식은 `Tests/Fixtures/workspace/`의 공용 픽스처로 양쪽 테스트가 고정합니다. `*-macos.json`은 Swift가, `*-windows.json`은 C#이 쓰고, 상대편이 읽어 같은 값인지 확인합니다. C#은 키 순서(정렬)와 `\n` 줄바꿈까지 Swift와 같게 쓰므로 두 플랫폼에서 저장한 파일의 차이는 `" : "` 공백뿐입니다.
+- 형식을 일부러 바꿀 때는 양쪽에서 `ZD_WRITE_FIXTURES=1`로 테스트를 돌려 픽스처를 다시 쓰고 커밋합니다.
+
 ## 3. 구조
 
 ```
@@ -47,6 +60,12 @@ windows/
   global.json                  .NET 10 SDK, Microsoft.Testing.Platform
   ZDMCPTerm.slnx
   src/ZDMCPTerm.Core/
+    Json/                      macOS JSONEncoder/Decoder와 같은 규칙 (SwiftJson), 값으로 비교하는 목록 (ValueList)
+    Text/SwiftText.cs          Foundation 문자 집합, 그래핌 단위 길이 (이름 검증을 macOS와 같게)
+    Localization/              .strings 파서, printf 형식, L10n
+    Models/                    프로필, 그룹, 보안 정책, 외관, 분할 레이아웃
+    Storage/                   WorkspaceStore, 내보내기/가져오기, 이름 검증, 원자적 쓰기, 경로 동일성 검사
+    SSH/                       SSH 설정 검증 (나머지는 다음 단계)
     Native/GhosttyVt.cs        libghostty-vt P/Invoke (LibraryImport)
     Native/Win32.cs            ConPTY, CreateProcessW, Job Object
     Terminal/TerminalEngine.cs libghostty-vt 터미널 하나 (스레드 안전 래퍼, 키·포커스 인코딩)
@@ -56,6 +75,7 @@ windows/
     Terminal/ConPtyProcess.cs  의사 콘솔 안의 프로그램 (macOS CPTYHelper 대응)
     Terminal/LocalTerminalSession.cs  ConPtyProcess ↔ TerminalEngine 연결
     Terminal/WindowsCommandLine.cs    명령줄 인용, 환경 블록
+    Terminal/DefaultShell.cs   기본 셸 (PATH의 pwsh.exe, 없으면 Windows PowerShell)
   src/ZDMCPTerm.App/           WPF GUI 스파이크: 창 하나, 세션 하나 (7절)
     Terminal/TerminalView.cs   터미널 표면 (행별 DrawingVisual, 커서·조합 오버레이, IME TextBox)
     Terminal/RowPainter.cs     스냅샷 행 → 배경 + GlyphRun
@@ -73,6 +93,7 @@ windows/
 
 - Mac: `cd windows && dotnet test ZDMCPTerm.slnx` — 엔진·명령줄 테스트를 실행하고 Windows 전용 테스트는 건너뜁니다.
 - Windows VM: `scripts/windows-vm.sh test` — `windows/`를 VM으로 보내 빌드하고 전체 테스트를 실행합니다. `-showLiveOutput`을 덧붙이면 테스트 로그(ConPTY 원시 출력 등)가 보입니다.
+- 공용 파일: VM 동기화는 `windows/`와 함께 `Sources/ZDMCPTermCore/Resources`(문자열 표)와 `Tests/Fixtures`(JSON 픽스처)도 보냅니다. Swift 쪽 픽스처 테스트는 `swift test --filter CrossPlatformFixtureTests`입니다.
 - VM 접속 정보는 환경 변수 `ZD_WIN_VM`(`user@host`) 또는 `windows/vm.local.env`로 줍니다. 공개 저장소로 나가므로 스크립트에 주소를 적지 않습니다.
 - GUI 확인용 명령:
   - `launch <exe> [args]`: 예약 작업으로 로그인된 데스크톱 세션에서 실행합니다(SSH 세션에서는 창이 보이지 않음).
@@ -225,9 +246,52 @@ PSReadLine은 키마다 `?25l` → 글자 → 커서 이동 → `?25h`로 화면
 
 확인 방법: `zdmcpterm.exe --trace`로 실행하고 `render.log`의 `[input]` 줄을 봅니다.
 
-## 8. 다음 단계
+## 8. Core 포팅 진행
 
-1. Core 포팅: 모델과 `WorkspaceStore`(macOS `workspace.json` 픽스처) → 라우터와 MCP 서버 → macOS 테스트 이식.
+macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계마다 Mac과 VM에서 테스트가 통과한 상태로 커밋합니다. 테스트 이름은 Swift와 1:1로 맞춥니다.
+
+| 단계 | 범위 | 상태 |
+| :--- | :--- | :--- |
+| 1 | 공용 JSON 픽스처 (Swift 쪽 고정) | 완료 |
+| 2 | L10n, 모델, 이름 검증, 원자적 쓰기, `WorkspaceStore`, 내보내기/가져오기 | 완료 |
+| 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 예정 |
+| 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 예정 |
+| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 예정 |
+
+### 테스트 대응표
+
+| Swift 스위트 | Swift | C# | 비고 |
+| :--- | ---: | ---: | :--- |
+| CrossPlatformFixtureTests | 8 | 8 | C#은 macOS 파일 읽기, Windows 파일 고정. 추가 8건: 키 순서, 출력 형식, Swift가 거부하는 값 5종, 소문자 UUID |
+| WorkspaceStoreTests | 8 | 7 | `mcpExportAndImportTools…`는 5단계(MCP 라우터 필요). 추가 4건: 아래 차이점 |
+| SplitLayoutTests | 1 | 1 | 추가 1건: 이웃 이동, 탭의 세션 대체 |
+| LocalizationTests | 3 | 3 | 특수키 문구 확인은 3단계. 추가 2건: `.strings` 이스케이프, 모든 형식 지정자 처리 |
+| (Windows 전용) WindowsPathRulesTests | – | 5 + 25 | 보호 경로 표기, 하드/심볼릭 링크, 스냅샷 이름 규칙 |
+| SecurityPolicyTests, SecurityHardeningTests, SpecialKeyTests | 6, 3, 4 | – | 3단계 |
+| SSHConfigParserTests, SessionTitleTests, OutputRingBufferTests, PastedImageStagingTests | 5, 3, 2, 6 | – | 4단계 |
+| MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
+| POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
+
+결과(2026-12-07): C# 109개 — Mac 95 통과 / 14 건너뜀(Windows 전용), VM 108 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests` 8/8 통과.
+
+### macOS와 일부러 다르게 한 점
+
+1. 읽을 수 없는 `workspace.json`: macOS는 디코딩에 실패하면 빈 상태에서 기본값을 만들어 저장하므로 원래 파일을 덮어씁니다. Windows는 원래 파일을 `workspace.json.unreadable-<시각>`으로 옮겨 두고 기본값으로 시작하며, `LoadError`/`PreservedUnreadablePath`로 UI에 알립니다. 옮기지도 못하면 저장을 막아 원래 파일을 지킵니다.
+2. 대소문자만 다른 이름이 있을 때 replace 가져오기: macOS는 `Dictionary(uniqueKeysWithValues:)`에서 중단됩니다(손으로 고친 파일에서 가능). Windows는 앞의 것을 기준으로 id를 유지하고 나머지는 제거 대상으로 셉니다.
+3. 내보내기 보호 경로: macOS는 표준화한 경로 문자열을 대소문자 구분으로 비교하므로, 대소문자를 구분하지 않는 기본 APFS에서 `Workspace.json`으로 내보내면 `workspace.json`을 덮어쓸 수 있습니다. Windows는 대소문자 무시, 슬래시 종류, `..`, 끝의 점과 공백, `\\?\`/`\\.\` 접두사, 명명된 스트림(`::$DATA`), 파일 id(짧은 이름, 링크, 하드 링크)까지 같은 파일로 봅니다.
+4. 스냅샷 이름: macOS 규칙에 Windows 파일 이름 규칙을 더했습니다. `<>:"|?*`(특히 `:`는 명명된 스트림에 쓰게 됨)와 `CON`, `NUL`, `COM1` 같은 장치 이름(`com1.backup`처럼 확장자가 있어도)을 거부합니다.
+5. 변경 알림: macOS의 `@MainActor @Observable` 대신 잠금 하나로 스레드 안전하게 하고, 잠금을 푼 뒤 `Changed`/`InventoryImported` 이벤트를 변경한 스레드에서 한 번씩 냅니다(중첩 호출도 한 번).
+
+1~3은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다.
+
+### 알려진 차이 (고치지 않음)
+
+- 정수: Swift `Int`는 64비트, C# 모델은 `int`(32비트)입니다. `sortOrder` 등에 ±2³¹을 넘는 값이 있는 파일은 Windows에서 읽지 못합니다. 앱이 그런 값을 쓰지 않습니다.
+- 기본값이 있는 설정 키(`securityPolicy`, `appearance`의 항목)에 `null`이 있으면 Swift는 기본값을 쓰고 C#은 파일 읽기에 실패합니다. 두 앱 모두 `null`을 쓰지 않으므로(값이 없으면 키를 생략) 손으로 고친 파일에서만 생깁니다.
+
+## 9. 다음 단계
+
+1. Core 포팅 3~5단계(8절): 보안 → 터미널/SSH 보조 기능 → MCP 서버와 라우터.
 2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).

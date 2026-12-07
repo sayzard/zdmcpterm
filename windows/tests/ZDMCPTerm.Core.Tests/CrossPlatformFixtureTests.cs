@@ -1,0 +1,222 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ZDMCPTerm.Core.Json;
+using ZDMCPTerm.Core.Localization;
+using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.Storage;
+
+namespace ZDMCPTerm.Core.Tests;
+
+/// <summary>
+/// The Windows side of <c>Tests/ZDMCPTermCoreTests/CrossPlatformFixtureTests.swift</c>: the same workspace and
+/// inventory, checked against the files macOS wrote (<c>*-macos.json</c>) and pinned as the files this app writes
+/// (<c>*-windows.json</c>, which the Swift suite decodes). Run with <c>ZD_WRITE_FIXTURES=1</c> to write the Windows
+/// files again after a deliberate format change. Files are compared as JSON values, not bytes.
+/// </summary>
+public sealed class CrossPlatformFixtureTests
+{
+    private static readonly Guid LocalGroupId = Guid.Parse("11111111-1111-4111-8111-111111111111");
+    private static readonly Guid ServerGroupId = Guid.Parse("22222222-2222-4222-8222-222222222222");
+
+    /// <summary>The same values as the Swift suite's <c>snapshot</c>.</summary>
+    internal static readonly WorkspaceSnapshot Snapshot = new()
+    {
+        Groups =
+        [
+            new TerminalGroup
+            {
+                Id = LocalGroupId, Name = "Local", IconName = "laptopcomputer", AccentColor = "#34D399",
+                SortOrder = 0, IsExpanded = true, DefaultMCPAccess = MCPAccessLevel.InheritPolicy,
+            },
+            new TerminalGroup
+            {
+                Id = ServerGroupId, Name = "운영 서버", IconName = "server.rack", AccentColor = "#5E9EFF",
+                SortOrder = 1, IsExpanded = false, DefaultMCPAccess = MCPAccessLevel.AlwaysAsk,
+            },
+        ],
+        Profiles =
+        [
+            new TerminalProfile
+            {
+                Id = Guid.Parse("AAAAAAAA-0000-4000-8000-000000000001"),
+                UniqueName = "local-main", GroupId = LocalGroupId, SortOrder = 0, Kind = TerminalKind.Local,
+            },
+            new TerminalProfile
+            {
+                Id = Guid.Parse("AAAAAAAA-0000-4000-8000-000000000002"),
+                UniqueName = "build-box", GroupId = LocalGroupId, SortOrder = 1, Kind = TerminalKind.Local,
+                LocalShell = "/bin/zsh", WorkingDirectory = "~/src/app", StartupCommand = "make watch",
+                McpAccess = MCPAccessLevel.AutoApprove, ColorTag = "#F59E0B",
+            },
+            new TerminalProfile
+            {
+                Id = Guid.Parse("AAAAAAAA-0000-4000-8000-000000000003"),
+                UniqueName = "prod-db", GroupId = ServerGroupId, SortOrder = 0, Kind = TerminalKind.Ssh,
+                Ssh = new SSHConfig
+                {
+                    Host = "db.example.internal", Port = 2222, Username = "deploy",
+                    IdentityFile = "~/.ssh/id_ed25519", ProxyJump = "bastion.example.internal",
+                    ExtraArgs = ["-o", "ServerAliveInterval=30"], UseSSHConfigAlias = false,
+                },
+                McpAccess = MCPAccessLevel.ReadOnly,
+            },
+            new TerminalProfile
+            {
+                Id = Guid.Parse("AAAAAAAA-0000-4000-8000-000000000004"),
+                UniqueName = "jump-alias", GroupId = ServerGroupId, SortOrder = 1, Kind = TerminalKind.Ssh,
+                Ssh = new SSHConfig { Host = "bastion", UseSSHConfigAlias = true },
+                McpAccess = MCPAccessLevel.AlwaysAsk,
+            },
+        ],
+        SecurityPolicy = new MCPSecurityPolicy
+        {
+            Mode = MCPSecurityMode.Strict, ApprovalTimeoutSeconds = 45, TemporaryApprovalMinutes = 5, NotifyOnApproval = false,
+            CustomConfirmPatterns = [@"\bterraform\s+apply\b"], BlockedPatterns = [@"\brm\s+-rf\s+/"],
+            RequireAuthToken = true, ServerPort = 24581, AutoStartServer = false,
+        },
+        Appearance = new TerminalAppearance
+        {
+            ThemeName = "Catppuccin Mocha", FontFamily = "SF Mono", FontSize = 13.5, BackgroundOpacity = 0.95,
+            Language = AppLanguage.Korean,
+        },
+    };
+
+    /// <summary>The export of <see cref="Snapshot"/> at a fixed time, as the Swift suite's <c>bundle</c>.</summary>
+    internal static readonly WorkspaceInventoryBundle Bundle = new()
+    {
+        ExportedAt = "2026-12-07T12:00:00Z",
+        Groups = Snapshot.Groups.Select(group => new ExportedGroupEntry
+        {
+            Name = group.Name, IconName = group.IconName, AccentColor = group.AccentColor,
+            IsExpanded = group.IsExpanded, DefaultMCPAccess = group.DefaultMCPAccess,
+            Terminals = Snapshot.Profiles.Where(profile => profile.GroupId == group.Id).Select(ExportedTerminalEntry.From).ToValueList(),
+        }).ToValueList(),
+    };
+
+    private static byte[] Read(string name) => File.ReadAllBytes(Path.Combine(TestFiles.WorkspaceFixtures, name));
+
+    /// <summary>Writes the fixture when asked to, otherwise checks the encoding still matches it as a JSON value.</summary>
+    private static void Pin(byte[] data, string name)
+    {
+        var path = Path.Combine(TestFiles.WorkspaceFixtures, name);
+        if (Environment.GetEnvironmentVariable("ZD_WRITE_FIXTURES") == "1")
+        {
+            File.WriteAllBytes(path, data);
+            return;
+        }
+        AssertSameJson(File.ReadAllBytes(path), data);
+    }
+
+    private static void AssertSameJson(byte[] expected, byte[] actual) =>
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(actual)),
+            $"JSON differs:\n{System.Text.Encoding.UTF8.GetString(actual)}");
+
+    /// <summary>Every object key in document order.</summary>
+    private static List<string> KeyOrder(byte[] json)
+    {
+        var keys = new List<string>();
+        void Walk(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in element.EnumerateObject())
+                {
+                    keys.Add(property.Name);
+                    Walk(property.Value);
+                }
+            }
+            else if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in element.EnumerateArray()) Walk(item);
+            }
+        }
+        using var document = JsonDocument.Parse(json);
+        Walk(document.RootElement);
+        return keys;
+    }
+
+    [Fact]
+    public void WorkspaceEncodingMatchesTheFixture() => Pin(SwiftJson.Serialize(Snapshot), "workspace-windows.json");
+
+    [Fact]
+    public void InventoryEncodingMatchesTheFixture() => Pin(Bundle.EncodedJson(), "inventory-windows.json");
+
+    [Fact]
+    public void DecodesTheMacOSWorkspace() =>
+        Assert.Equal(Snapshot, SwiftJson.Deserialize<WorkspaceSnapshot>(Read("workspace-macos.json")));
+
+    [Fact]
+    public void DecodesTheMacOSInventory() =>
+        Assert.Equal(Bundle, WorkspaceInventoryBundle.DecodeFlexible(Read("inventory-macos.json")));
+
+    [Fact]
+    public void WritesTheSameValuesAndKeyOrderAsMacOS()
+    {
+        var workspace = SwiftJson.Serialize(Snapshot);
+        AssertSameJson(Read("workspace-macos.json"), workspace);
+        Assert.Equal(KeyOrder(Read("workspace-macos.json")), KeyOrder(workspace));
+
+        var inventory = Bundle.EncodedJson();
+        AssertSameJson(Read("inventory-macos.json"), inventory);
+        Assert.Equal(KeyOrder(Read("inventory-macos.json")), KeyOrder(inventory));
+    }
+
+    [Fact]
+    public void WritesUpperCaseUuidsUnescapedKoreanAndLfLineEnds()
+    {
+        var text = System.Text.Encoding.UTF8.GetString(SwiftJson.Serialize(Snapshot));
+        Assert.Contains("\"AAAAAAAA-0000-4000-8000-000000000001\"", text);
+        Assert.Contains("\"운영 서버\"", text);
+        Assert.DoesNotContain("\r", text);
+        Assert.DoesNotContain("\"username\": null", text);
+    }
+
+    [Fact]
+    public void RejectsAWorkspaceMissingARequiredKey() =>
+        Assert.ThrowsAny<JsonException>(() => SwiftJson.Deserialize<WorkspaceSnapshot>(Read("workspace-missing-required.json")));
+
+    [Fact]
+    public void IgnoresUnknownKeys() =>
+        Assert.Equal(Snapshot, SwiftJson.Deserialize<WorkspaceSnapshot>(Read("workspace-unknown-keys.json")));
+
+    [Fact]
+    public void FillsDefaultsForOptionalSettings()
+    {
+        var decoded = SwiftJson.Deserialize<WorkspaceSnapshot>(Read("workspace-defaults.json"));
+        Assert.Equal(new MCPSecurityPolicy(), decoded.SecurityPolicy);
+        Assert.Equal(new TerminalAppearance(), decoded.Appearance);
+        Assert.Single(decoded.Groups);
+        Assert.Empty(decoded.Profiles);
+    }
+
+    [Fact]
+    public void DecodesALooseInventory()
+    {
+        var decoded = WorkspaceInventoryBundle.DecodeFlexible(Read("inventory-loose.json"));
+        Assert.Equal(WorkspaceInventoryBundle.CurrentFormat, decoded.Format);
+        Assert.Equal(WorkspaceInventoryBundle.CurrentVersion, decoded.Version);
+        ExportedGroupEntry[] expected =
+        [
+            new() { Name = "Imported", Terminals = [new ExportedTerminalEntry { UniqueName = "web-1", Kind = TerminalKind.Local }] },
+        ];
+        Assert.Equal(expected, decoded.Groups);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":null,"iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"inheritPolicy"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"sometimes"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":1,"defaultMCPAccess":"inheritPolicy"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":"0","isExpanded":true,"defaultMCPAccess":"inheritPolicy"}""")]
+    [InlineData("""{"id":"not-a-uuid","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"inheritPolicy"}""")]
+    public void RejectsWhatSwiftRejects(string json) =>
+        Assert.ThrowsAny<JsonException>(() => SwiftJson.Deserialize<TerminalGroup>(System.Text.Encoding.UTF8.GetBytes(json)));
+
+    [Fact]
+    public void ReadsLowerCaseUuidsAndEscapedSlashes()
+    {
+        var group = SwiftJson.Deserialize<TerminalGroup>(System.Text.Encoding.UTF8.GetBytes(
+            """{"id":"aaaaaaaa-0000-4000-8000-000000000001","name":"a\/b","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"inheritPolicy"}"""));
+        Assert.Equal(Guid.Parse("AAAAAAAA-0000-4000-8000-000000000001"), group.Id);
+        Assert.Equal("a/b", group.Name);
+    }
+}

@@ -7,6 +7,7 @@ import Testing
 ///
 /// - `*-macos.json` come from this app's encoders. Run with `ZD_WRITE_FIXTURES=1` to write them again after a
 ///   deliberate format change, then make the Windows tests pass with them.
+/// - `*-windows.json` come from the Windows app's encoders; this suite checks that macOS decodes them.
 /// - The rest are written by hand: a missing required key, unknown keys, and values left to their defaults.
 ///
 /// Files are compared as decoded values, never as bytes: key order, indentation and escaping may differ.
@@ -112,6 +113,16 @@ struct CrossPlatformFixtureTests {
 
     @Test func inventoryEncodingMatchesTheFixture() throws {
         try Self.pin(Self.bundle.encodedJSONData(), as: "inventory-macos.json")
+    }
+
+    @Test func decodesTheWindowsWorkspace() throws {
+        let decoded = try JSONDecoder().decode(WorkspaceSnapshot.self, from: Self.read("workspace-windows.json"))
+        #expect(decoded == Self.snapshot)
+    }
+
+    @Test func decodesTheWindowsInventory() throws {
+        let decoded = try WorkspaceInventoryBundle.decodeFlexible(from: Self.read("inventory-windows.json"))
+        #expect(decoded == Self.bundle)
     }
 
     @Test func rejectsAWorkspaceMissingARequiredKey() throws {
