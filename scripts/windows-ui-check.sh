@@ -428,6 +428,28 @@ expect "close with a request waiting: the client's answer" "$(head -1 "$reply")"
 expect "close with a request waiting: the reason" "$(sed -n 2p "$reply")" "USER_REJECTED: zdmcpterm이 종료되어 승인 요청이 취소되었습니다."
 sleep 2
 expect "close with a request waiting: processes left" "$(alive "$processes")" 0
+
+# A call still running when the window closes (a reconnect that waits 20 s first): the window waits 2 s for it,
+# then closes, and the client's connection is cut.
+launch mcp-cut --shell cmd.exe --mcp-port $mcp_port
+if wait_for "\[ui\] mcp running $mcp_port" 20; then ok "close with a call running: mcp running"; else fail "close with a call running" "no running line"; fi
+wait_for '\[ui\] focus ' 20 || true
+processes=$(app_tree)
+mcp_call reconnect_terminal "@{ unique_name = 'spike'; force = \$true; initial_delay_seconds = 20 }" > "$reply" &
+client=$!
+sleep 3
+step
+drive chord:Alt+F4 wait:4000 || true
+if wait_for 'closed:' 10; then ok "close with a call running: closed"; else fail "close with a call running" "no closed line"; fi
+if cut=$(grep -aoE '\[ui\] mcp clients (answered in [0-9]+ ms|cut after 2 s)' <(new_lines) | tail -1) && [[ $cut == *cut* ]]; then
+  ok "close with a call running: ${cut#\[ui\] }"
+else
+  fail "close with a call running" "expected a cut after 2 s (${cut:-no line})"
+fi
+wait $client
+expect "close with a call running: the client's answer" "$(head -1 "$reply" | cut -d: -f1)" "failed"
+sleep 2
+expect "close with a call running: processes left" "$(alive "$processes")" 0
 rm -f "$reply"
 
 echo "==> $failures failed"

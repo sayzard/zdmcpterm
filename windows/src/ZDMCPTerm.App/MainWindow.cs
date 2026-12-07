@@ -399,7 +399,8 @@ internal sealed class MainWindow : Window
     /// <summary>Not from inside a key or click handler: the dialog runs its own loop.</summary>
     private void OpenMCPSettings() => Dispatcher.BeginInvoke(() =>
     {
-        if (_closed || OwnedWindows.OfType<McpSettingsDialog>().Any()) return;
+        // Not while closing either: the server is gone while the window lets the last answers out.
+        if (_closed || _mcpClosed || OwnedWindows.OfType<McpSettingsDialog>().Any()) return;
         Trace("mcp settings open");
         new McpSettingsDialog(_coordinator, _mcp, HelperPath) { Owner = this }.ShowDialog();
         Trace("mcp settings closed");

@@ -267,6 +267,8 @@ public sealed class MCPHTTPServerTests : IDisposable
             _server.Stop();
 
             Assert.Equal(0, _server.OpenStreamCount);
+            // The streams' connections are let go at once, so a closing window does not wait for them.
+            await _server.WhenConnectionsClosed().WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
             foreach (var socket in streams) Assert.Empty(await HTTPWire.ReceiveAsync(socket));
         }
         finally
