@@ -9,7 +9,8 @@ using ZDMCPTerm.Core.Terminal;
 namespace ZDMCPTerm.App.Terminal;
 
 /// <summary>
-/// One terminal: draws a <see cref="LocalTerminalSession"/>'s screen and sends it the keyboard.
+/// One terminal: draws a <see cref="TerminalSessionController"/>'s screen and sends it the keyboard. The session
+/// belongs to the <see cref="SessionManager"/> and outlives its program, so the view stays on it across restarts.
 /// </summary>
 /// <remarks>
 /// <para>Drawing: output only flags a frame; the next <see cref="CompositionTarget.Rendering"/> copies the
@@ -23,7 +24,7 @@ namespace ZDMCPTerm.App.Terminal;
 /// </remarks>
 internal sealed class TerminalView : FrameworkElement, IDisposable
 {
-    private readonly LocalTerminalSession _session;
+    private readonly TerminalSessionController _controller;
     private readonly TerminalRenderState _renderState;
     private readonly TerminalSnapshot _snapshot = new();
     private readonly ContainerVisual _rowsHost = new();
@@ -53,16 +54,19 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private ushort _cols;
     private ushort _rows;
     private bool _redrawAll;
+    /// <summary>No program runs in the session: it exited, or never started.</summary>
     private bool _exited;
     private bool _disposed;
+    private bool _controllerDisposed;
 
-    public TerminalView(LocalTerminalSession session, string? fontFamily, double emSize, RenderStats stats)
+    public TerminalView(TerminalSessionController controller, string? fontFamily, double emSize, RenderStats stats)
     {
-        _session = session;
+        _controller = controller;
         _stats = stats;
         _fontFamily = fontFamily;
         _emSize = emSize;
-        _renderState = new TerminalRenderState(session.Engine);
+        _exited = !controller.Status.IsActive;
+        _renderState = new TerminalRenderState(controller.Engine);
         _fonts = new FontSet(fontFamily, emSize, VisualTreeHelper.GetDpi(this).PixelsPerDip);
         _painter = new RowPainter(_fonts);
 
@@ -105,24 +109,16 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
             ScheduleFrame();
         };
 
-        session.OutputReceived += RequestFrame;
-        session.Engine.TitleChanged += () => Dispatcher.BeginInvoke(() =>
-        {
-            if (!_disposed) TitleChanged?.Invoke(_session.Engine.Title);
-        });
-        // Completion, not Exited: it is set even when the program ends before this line runs.
-        session.Process.Completion.ContinueWith(
-            task => Dispatcher.BeginInvoke(() => OnExited(task.IsCompletedSuccessfully ? task.Result : -1)),
-            TaskScheduler.Default);
+        // Output arrives on the session's reader thread; status and title changes on this one.
+        controller.OutputReceived += RequestFrame;
+        controller.Changed += OnControllerChanged;
+        controller.Disposing += OnControllerDisposing;
+        controller.IsAttachedToView = true;
         Loaded += (_, _) => ApplyDpi(VisualTreeHelper.GetDpi(this).PixelsPerDip);
         RequestFrame();
     }
 
-    /// <summary>The program set the title (OSC 0/2).</summary>
-    public event Action<string>? TitleChanged;
-
-    /// <summary>The program exited, with its exit code.</summary>
-    public event Action<int>? Exited;
+    public TerminalSessionController Controller => _controller;
 
     public FontSet Fonts => _fonts;
 
@@ -196,7 +192,8 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         if (cols == _cols && rows == _rows) return;
         _cols = cols;
         _rows = rows;
-        if (!_exited) _session.Resize(cols, rows);
+        // Also with no program running: the session's next program starts at this size.
+        _controller.Resize(cols, rows);
         RequestFrame();
     }
 
@@ -399,12 +396,12 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         if (_exited) return;
         var lines = -e.Delta / 40; // three lines per notch
         if (lines == 0) return;
-        var engine = _session.Engine;
+        var engine = _controller.Engine;
         if (engine.IsModeEnabled(1049) || engine.IsModeEnabled(1047) || engine.IsModeEnabled(47))
         {
             // Full-screen programs scroll themselves; give them arrow keys, as most terminals do.
             var arrow = engine.EncodeKey(new KeyInput(lines < 0 ? TerminalKey.ArrowUp : TerminalKey.ArrowDown));
-            for (var i = 0; i < Math.Abs(lines); i++) _session.Send(arrow);
+            for (var i = 0; i < Math.Abs(lines); i++) _controller.SendRaw(arrow);
             return;
         }
         engine.ScrollViewportBy(lines);
@@ -414,10 +411,12 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private void OnFocusWithinChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         var focused = (bool)e.NewValue;
+        if (_disposed) return;
+        if (focused) _controller.NotifyFocused();
         if (!_exited)
         {
-            var report = _session.Engine.EncodeFocus(focused);
-            if (report.Length > 0) _session.Send(report);
+            var report = _controller.Engine.EncodeFocus(focused);
+            if (report.Length > 0) _controller.SendRaw(report);
         }
         RestartBlink();
         DrawOverlay();
@@ -433,11 +432,11 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         // Handled even when it encodes to nothing, so the TextBox never acts on it (Ctrl+C copy, Space insert).
         e.Handled = true;
         if (_exited) return;
-        var bytes = _session.Engine.EncodeKey(input);
+        var bytes = _controller.Engine.EncodeKey(input);
         TraceEvent($"  encoded {input.Key} {input.Modifiers} '{input.Text}' -> {Show(System.Text.Encoding.UTF8.GetString(bytes))}");
         if (bytes.Length == 0) return;
-        _session.Engine.ScrollViewportToBottom();
-        _session.Send(bytes);
+        _controller.Engine.ScrollViewportToBottom();
+        _controller.SendUserInput(bytes);
         RestartBlink();
     }
 
@@ -451,8 +450,8 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         if (text.Length > 0 && !_exited)
         {
             TraceEvent($"  sent text '{text}'");
-            _session.Engine.ScrollViewportToBottom();
-            _session.Send(text);
+            _controller.Engine.ScrollViewportToBottom();
+            _controller.SendUserInput(System.Text.Encoding.UTF8.GetBytes(text));
             RestartBlink();
         }
         // The text was sent; empty the TextBox once no composition is open (a new one may start at once).
@@ -480,24 +479,47 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
 
     // ---- Lifetime ----
 
-    private void OnExited(int code)
+    /// <summary>The program exited or started again (a restart keeps the screen), or the title changed.</summary>
+    private void OnControllerChanged()
     {
         if (_disposed) return;
-        _exited = true;
-        _blink.Stop();
-        DrawOverlay();
-        Exited?.Invoke(code);
+        var exited = !_controller.Status.IsActive;
+        if (exited != _exited)
+        {
+            _exited = exited;
+            if (exited) _blink.Stop();
+            else RestartBlink();
+            DrawOverlay();
+        }
+        // A restart clears the screen without output from the new program yet.
+        RequestFrame();
     }
 
+    /// <summary>The session closed: its engine goes next, so the view lets go of it now.</summary>
+    private void OnControllerDisposing()
+    {
+        _controllerDisposed = true;
+        Release();
+    }
+
+    /// <summary>Detaches from the session, which stays open in the <see cref="SessionManager"/>.</summary>
     public void Dispose()
+    {
+        if (_disposed) return;
+        Release();
+        if (!_controllerDisposed) _controller.IsAttachedToView = false;
+    }
+
+    private void Release()
     {
         if (_disposed) return;
         _disposed = true;
         _blink.Stop();
         _frameDelay.Stop();
         if (_renderingHooked) CompositionTarget.Rendering -= OnRendering;
-        _session.OutputReceived -= RequestFrame;
-        _session.Dispose();
+        _controller.OutputReceived -= RequestFrame;
+        _controller.Changed -= OnControllerChanged;
+        _controller.Disposing -= OnControllerDisposing;
         _renderState.Dispose();
     }
 }

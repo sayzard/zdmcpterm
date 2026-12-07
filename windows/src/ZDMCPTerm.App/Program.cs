@@ -13,7 +13,17 @@ internal static class Program
         var options = AppOptions.Parse(args);
         if (options.Headless is { } grid) return RunHeadless(options, grid.Cols, grid.Rows);
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-        return app.Run(new MainWindow(options));
+        MainWindow window;
+        try
+        {
+            window = new MainWindow(options);
+        }
+        catch (TerminalSessionException error)
+        {
+            MessageBox.Show(error.Message, "zdmcpterm", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
+        return app.Run(window);
     }
 
     /// <summary>The program in the terminal engine with nothing drawn: the baseline for the window's timings.</summary>

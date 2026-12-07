@@ -191,6 +191,7 @@
 "search.close.help" = "Close Find Bar (Esc)";
 "pty.notice.reconnecting" = "Reconnecting...";
 "pty.notice.disconnected" = "Connection closed (exit code %d) — Click Reconnect below or press ⌘R to reconnect";
+"pty.notice.disconnected_windows" = "Connection closed (exit code %d) — Click Reconnect below or press Ctrl+Shift+R to reconnect";
 "broadcast.title" = "Group Broadcast";
 "broadcast.target_group" = "Target Group";
 "broadcast.active_targets" = "%d/%d active";

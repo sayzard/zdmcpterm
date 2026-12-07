@@ -14,38 +14,52 @@ namespace ZDMCPTerm.Core.Tests;
 
 /// <summary>
 /// Port of the macOS <c>MCPServerIntegrationTests</c> with real <c>cmd.exe</c> sessions in a pseudoconsole, so
-/// Windows only. The macOS stdio bridge test waits for the bridge (Core porting slice 5d). Commands get 10 seconds
-/// where macOS gives 3, for a console starting on a loaded machine; <c>/bin/sh</c> lines are written for cmd.
+/// Windows only, run against each session manager. Commands get 10 seconds where macOS gives 3, for a console starting
+/// on a loaded machine; <c>/bin/sh</c> lines are written for cmd.
 /// </summary>
 [SupportedOSPlatform("windows")]
-[Collection(nameof(LanguageCollection))]
-public sealed class MCPServerIntegrationTests : IDisposable
+public abstract class MCPServerIntegrationScenarios : IDisposable
 {
     private readonly AppLanguage _previousLanguage = L10n.Language;
     private readonly RouterHarness _harness;
 
-    public MCPServerIntegrationTests()
+    private protected MCPServerIntegrationScenarios(RouterHarness harness)
     {
         L10n.SetLanguage(AppLanguage.English);
-        _harness = new RouterHarness(OperatingSystem.IsWindows() ? new HeadlessSessionManager() : new EchoSessionManager());
+        _harness = harness;
     }
 
     public void Dispose()
     {
-        _harness.Dispose();
+        DisposeHarness(_harness);
         L10n.SetLanguage(_previousLanguage);
+        GC.SuppressFinalize(this);
     }
 
-    private static void RequireWindows() => Assert.SkipUnless(OperatingSystem.IsWindows(), "needs Windows ConPTY");
+    /// <summary>Runs a test body where the manager's calls belong.</summary>
+    private protected abstract Task OnSessionThread(Func<Task> body);
 
-    private HeadlessSessionManager Sessions => (HeadlessSessionManager)_harness.Sessions;
+    /// <summary>Where the HTTP server runs router calls; <c>null</c> for its own.</summary>
+    private protected abstract TaskScheduler? RouterScheduler();
+
+    /// <summary>The user renaming a tab.</summary>
+    private protected abstract void SetCustomTitle(string? title, Guid sessionId);
+
+    private protected abstract void DisposeHarness(RouterHarness harness);
+
+    private async Task Run(Func<Task> body)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "needs Windows ConPTY");
+        await OnSessionThread(body);
+    }
+
+    private protected RouterHarness Harness => _harness;
 
     private Task<ToolCallResult> Call(string name, JSONObject arguments) => _harness.CallAsync(name, arguments);
 
     [Fact]
-    public async Task FullStreamableHTTPFlowWithAuthAndRealConsole()
+    public Task FullStreamableHTTPFlowWithAuthAndRealConsole() => Run(async () =>
     {
-        RequireWindows();
         _harness.Mode = MCPSecurityMode.Smart;
         var rejecting = true;
         _harness.Approvals.ApprovalRequested += request =>
@@ -54,7 +68,7 @@ public sealed class MCPServerIntegrationTests : IDisposable
             else _harness.Approvals.ApproveOnce(request.Id);
         };
         var token = $"test-secret-token-{Guid.NewGuid()}";
-        using var server = new MCPHTTPServer(_harness.Router, token, requireAuthToken: true);
+        using var server = new MCPHTTPServer(_harness.Router, token, requireAuthToken: true, RouterScheduler());
         server.Start(0);
         var endpoint = $"http://127.0.0.1:{server.BoundPort}/mcp";
         using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
@@ -175,12 +189,11 @@ public sealed class MCPServerIntegrationTests : IDisposable
         // 9. close_terminal ends both consoles
         Assert.Equal(false, (bool?)(await Tool(11, "close_terminal", new JSONObject { ["unique_name"] = "mcp-runner" }))["isError"]);
         Assert.Equal(false, (bool?)(await Tool(12, "close_terminal", new JSONObject { ["unique_name"] = "mcp-runner-2" }))["isError"]);
-    }
+    });
 
     [Fact]
-    public async Task ListTerminalsReportsRenamedTabTitles()
+    public Task ListTerminalsReportsRenamedTabTitles() => Run(async () =>
     {
-        RequireWindows();
         _harness.Mode = MCPSecurityMode.Smart;
         var create = await Call("create_terminal", new JSONObject
         {
@@ -193,7 +206,7 @@ public sealed class MCPServerIntegrationTests : IDisposable
         var session2 = (string)open2.Json!["session_id"]!;
 
         // The user renames the second tab.
-        Sessions.SetCustomTitle("  log tail  ", Guid.Parse(session2));
+        SetCustomTitle("  log tail  ", Guid.Parse(session2));
         var items = (await Call("list_terminals", new JSONObject { ["group"] = "TitleTest" })).Json!["terminals"]!.AsArray();
         var first = items.Single(item => (string?)item!["session_id"] == session1)!;
         var renamed = items.Single(item => (string?)item!["session_id"] == session2)!;
@@ -209,19 +222,18 @@ public sealed class MCPServerIntegrationTests : IDisposable
         Assert.Contains("\"titled-host\"", ambiguous.Text);
 
         // Clearing the title restores the default name.
-        Sessions.SetCustomTitle("", Guid.Parse(session2));
+        SetCustomTitle("", Guid.Parse(session2));
         var relisted = (await Call("list_terminals", new JSONObject { ["group"] = "TitleTest" })).Json!["terminals"]!.AsArray()
             .Single(item => (string?)item!["session_id"] == session2)!;
         Assert.Equal("titled-host #2", (string?)relisted["title"]);
         Assert.Null(relisted["custom_title"]);
 
-        Sessions.CloseSessions(_harness.Store.ProfileNamed("titled-host")!.Id);
-    }
+        _harness.Sessions.CloseSessions(_harness.Store.ProfileNamed("titled-host")!.Id);
+    });
 
     [Fact]
-    public async Task MultipleSplitSessionsForSameProfileRouteStrictlyBySessionId()
+    public Task MultipleSplitSessionsForSameProfileRouteStrictlyBySessionId() => Run(async () =>
     {
-        RequireWindows();
         _harness.Mode = MCPSecurityMode.Smart;
         var create = await Call("create_terminal", new JSONObject
         {
@@ -269,12 +281,11 @@ public sealed class MCPServerIntegrationTests : IDisposable
         Assert.Equal("running", (string?)left["status"]);
 
         await Call("close_terminal", new JSONObject { ["session_id"] = session2 });
-    }
+    });
 
     [Fact]
-    public async Task DisconnectDetectionAndInPlaceReconnectAcrossSimulatedReboot()
+    public Task DisconnectDetectionAndInPlaceReconnectAcrossSimulatedReboot() => Run(async () =>
     {
-        RequireWindows();
         _harness.Mode = MCPSecurityMode.AutoApprove;
         var create = await Call("create_terminal", new JSONObject
         {
@@ -343,5 +354,70 @@ public sealed class MCPServerIntegrationTests : IDisposable
         Assert.Contains("POST_REBOOT_INSTALL_OK", after.Text);
 
         await Call("close_terminal", new JSONObject { ["session_id"] = sessionId });
+    });
+}
+
+/// <summary>The scenarios with the CLI's manager, which takes calls from any thread.</summary>
+[SupportedOSPlatform("windows")]
+[Collection(nameof(LanguageCollection))]
+public sealed class MCPServerIntegrationTests() : MCPServerIntegrationScenarios(
+    new RouterHarness(OperatingSystem.IsWindows() ? new HeadlessSessionManager() : new EchoSessionManager()))
+{
+    private protected override Task OnSessionThread(Func<Task> body) => body();
+
+    private protected override TaskScheduler? RouterScheduler() => null;
+
+    private protected override void SetCustomTitle(string? title, Guid sessionId) =>
+        ((HeadlessSessionManager)Harness.Sessions).SetCustomTitle(title, sessionId);
+
+    private protected override void DisposeHarness(RouterHarness harness) => harness.Dispose();
+}
+
+/// <summary>
+/// The scenarios with the app's manager on a UI thread, the router and the HTTP server's calls posted to it, as in
+/// the app: any call that leaves the thread fails the test.
+/// </summary>
+[SupportedOSPlatform("windows")]
+[Collection(nameof(LanguageCollection))]
+public sealed class SessionManagerMCPTests : MCPServerIntegrationScenarios
+{
+    private readonly TestUIThread _ui;
+
+    public SessionManagerMCPTests()
+        : this(new TestUIThread())
+    {
+    }
+
+    private SessionManagerMCPTests(TestUIThread ui)
+        : base(HarnessOn(ui))
+    {
+        _ui = ui;
+    }
+
+    private protected override Task OnSessionThread(Func<Task> body) => _ui.RunAsync(body);
+
+    private protected override TaskScheduler? RouterScheduler() => TaskScheduler.FromCurrentSynchronizationContext();
+
+    private protected override void SetCustomTitle(string? title, Guid sessionId) =>
+        ((SessionManager)Harness.Sessions).SetCustomTitle(title, sessionId);
+
+    private protected override void DisposeHarness(RouterHarness harness)
+    {
+        try
+        {
+            _ui.Invoke(harness.Dispose);
+        }
+        finally
+        {
+            _ui.Dispose();
+        }
+    }
+
+    private static RouterHarness HarnessOn(TestUIThread ui)
+    {
+        RouterHarness? harness = null;
+        ui.Invoke(() => harness = new RouterHarness(
+            OperatingSystem.IsWindows() ? new SessionManager(ui.Context) : new EchoSessionManager()));
+        return harness!;
     }
 }

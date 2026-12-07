@@ -70,6 +70,7 @@ windows/
     Security/                  위험 명령 분류, 승인 대기열(MCP 명령, 특수키), 특수키 저장소(메모리 전용)
     SSH/                       SSH 설정 검증, 명령 생성, 연결 상태 감지
     MCP/                       JSON-RPC 모델, 도구 목록, 라우터, HTTP 서버, 인증 저장소, Focus Context
+    Threading/ThreadAffinity.cs  객체가 속한 스레드 (macOS @MainActor 대응, 다른 스레드 호출은 예외)
     Native/GhosttyVt.cs        libghostty-vt P/Invoke (LibraryImport)
     Native/Win32.cs            ConPTY, CreateProcessW, Job Object
     Terminal/TerminalEngine.cs libghostty-vt 터미널 하나 (스레드 안전 래퍼, 키·포커스 인코딩)
@@ -81,9 +82,11 @@ windows/
     Terminal/WindowsCommandLine.cs    명령줄 인용, 환경 블록
     Terminal/DefaultShell.cs   기본 셸 (PATH의 pwsh.exe, 없으면 Windows PowerShell)
     Terminal/HeadlessSessionManager.cs  창 없는 세션 관리자 (MCP 라우터의 테스트용 세션)
+    Terminal/SessionManager.cs          GUI 세션 관리자 (macOS SessionManager, UI 스레드에 속함)
+    Terminal/TerminalSessionController.cs  세션 하나: 엔진, 출력 버퍼, 프로그램 수명 (macOS GhosttySessionController에서 뷰를 뺀 것)
     Terminal/ProcessWorkingDirectory.cs 다른 프로세스의 현재 폴더 (PEB에서 읽음, 아래 37)
   src/ZDMCPTerm.Mcp/           zdmcpterm-mcp.exe: stdio 브리지와 `focus-context` (macOS `Sources/zdmcpterm-mcp`)
-  src/ZDMCPTerm.App/           WPF GUI 스파이크: 창 하나, 세션 하나 (7절)
+  src/ZDMCPTerm.App/           WPF GUI 스파이크: 창 하나, SessionManager의 세션 하나 (7절), Ctrl+Shift+R로 다시 시작
     Terminal/TerminalView.cs   터미널 표면 (행별 DrawingVisual, 커서·조합 오버레이, IME TextBox)
     Terminal/RowPainter.cs     스냅샷 행 → 배경 + GlyphRun
     Terminal/FontSet.cs        고정폭 글꼴과 글자별 대체 글꼴, 디바이스 픽셀 셀 크기
@@ -108,7 +111,7 @@ windows/
   - `drive <steps...>`: `tools/KeyDriver`로 앱 창에 키를 보냅니다. 예: `drive hangul:on keys:gksrmf hangul:off text:dir key:Enter chord:Ctrl+C`. 키마다 앱이 포그라운드인지 확인하고, 아니면 멈춥니다.
   - `guest-screenshot <png>`: VM 안에서 화면을 캡처해 가져옵니다. 창이 없는 `conhost --headless`로 실행해 앱의 포그라운드를 뺏지 않습니다. Mac 쪽 `screenshot`은 VMware 창이 가려져 있으면 갱신이 멈춘 화면을 줍니다.
   - `build`/`test`는 빌드 전에 이 빌드 디렉터리에서 실행된 앱을 종료합니다(실행 중인 앱이 `OpenConsole.exe`를 잠가 빌드가 실패하므로).
-- 앱 옵션: `zdmcpterm.exe --trace`(키·IME 이벤트 기록), `--command "<명령줄>"`, `--size 1600x1000`, `--font-size 14`, `--exit-on-end`, `--headless 164x47`(창 없이 같은 명령 실행, 비교 기준), `--text-rendering grayscale|cleartype|aliased|auto`, `--text-hinting auto|fixed|animated`. 로그는 `%LOCALAPPDATA%\zdmcpterm-spike\render.log`이며, 종료할 때 프레임 시간과 프로세스·스레드별 CPU 시간을 남깁니다.
+- 앱 옵션: `zdmcpterm.exe --trace`(키·IME 이벤트 기록), `--shell <프로그램>`(세션의 셸, 프로필처럼 프로그램 경로 하나), `--startup "<명령>"`(셸이 뜬 뒤 입력할 시작 명령), `--size 1600x1000`, `--font-size 14`, `--exit-on-end`, `--headless 164x47 --command "<명령줄>"`(창 없이 명령 실행, 비교 기준), `--text-rendering grayscale|cleartype|aliased|auto`, `--text-hinting auto|fixed|animated`. 창은 6a 단계부터 `SessionManager`의 프로필 세션으로 돌므로 `--command` 대신 `--shell`/`--startup`을 받습니다. 7절의 측정은 그 전에 `--command`로 했습니다. 로그는 `%LOCALAPPDATA%\zdmcpterm-spike\render.log`이며, 종료할 때 프레임 시간과 프로세스·스레드별 CPU 시간을 남깁니다.
 
 ## 5. 검증 결과 (2026-12-07, 헤드리스 스파이크)
 
@@ -266,6 +269,21 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 완료 |
 | 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 완료: 와이어 형식, 도구 목록, 라우터(macOS 응답 57개로 고정), 창 없는 세션 관리자, HTTP 서버와 인증(macOS 응답 136개로 고정), Focus Context(macOS 결과 92개로 고정), stdio 브리지(`zdmcpterm-mcp.exe`) |
 
+### UI 포팅 진행
+
+macOS 앱 계층(`Sources/ZDMCPTermApp`)을 WPF로 옮깁니다. 단계마다 Mac과 VM에서 테스트가 통과하고 VM의 창에서 확인한 상태로 커밋합니다.
+
+| 단계 | 범위 | 상태 |
+| :--- | :--- | :--- |
+| 6a | GUI 세션 관리자: `SessionManager`(`ITerminalSessionManager`)와 `TerminalSessionController`. 세션 수명, 재연결과 자동 재연결, 엔진에서 화면 읽기, 승인 대기 표시, 포커스와 작업 폴더, UI 스레드 소속(44). 스파이크 창과 `TerminalView`가 이것으로 돎 | 완료 |
+| 6b | 코디네이터 모델: 그룹·탭·분할 트리, 포커스 세션, 작업 공간 저장 | 예정 |
+| 6c | 창·탭·분할 창 UI, 단축키(⌘ → Ctrl+Shift) | 예정 |
+| 6d | MCP 서버 연결과 승인 다이얼로그 | 예정 |
+| 6e | 사이드바, 프로필·그룹 편집 | 예정 |
+| 6f | 브로드캐스트 입력, 특수키, 테마, 백업 | 예정 |
+
+VM 창에서 확인한 것(6a): cmd에서 `exit 3` → 종료 안내가 화면에 나오고 창 제목에 `[exited 3]`, Ctrl+Shift+R → 새 cmd가 빈 화면에서 시작하고 제목이 돌아옴, 그 뒤 한글 IME 입력(`echo after-restart 한글`), 창을 닫으면 셸 프로세스가 남지 않음.
+
 ### 테스트 대응표
 
 | Swift 스위트 | Swift | C# | 비고 |
@@ -294,11 +312,14 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | (Windows 포트) MCPHTTPServerTests | – | 10 + 8 | 사실 10건과 이론 행 8개: 127.0.0.1에서만 받음(이 컴퓨터의 다른 주소로는 연결 안 됨)과 상태 변화, 쓰는 중인 포트는 `Failed`, 같은 포트로 다시 시작(서버가 닫아 TIME_WAIT에 있는 연결, 답을 받고도 클라이언트가 닫지 않은 연결, 승인을 기다리는 연결이 남아 있어도 `Running`)(30), 15초(테스트는 0.3초) 안에 요청을 다 보내지 않으면 답 없이 닫음, 4 MiB + 16 KiB 경계(한 바이트 넘으면 413), 중첩 511단계는 200·512단계와 100,000단계는 400, 스트림 32개 제한과 클라이언트가 닫은 자리 재사용·`Stop`에서 닫기, 라우터 호출이 넘겨받은 스케줄러에서 돌고 승인을 기다리는 동안 다른 요청에 답함(34), 라우터가 처리 중인 요청은 `Stop` 뒤에도 답함, 같은 이름 `create_terminal` 8개 동시 요청에 하나만 생성, `HttpClient`로 `initialize`·`tools/list`·알림·`/health`, macOS `SecurityHardeningTests`의 원시 요청 4개, 라우터가 던진 예외는 JSON-RPC 내부 오류로 답함(35) |
 | (Windows 포트) MCPHTTPRequestReaderTests | – | 4 + 38 | 요청 해석의 정확한 경계: 헤더 16,384/16,385바이트, 빈 줄을 기다리는 한계, 크기 초과를 먼저 판정, `Content-Length` 8가지, Swift `Int(_:)` 규칙 22가지(부호, 64비트 경계, 공백·아랍 숫자·전각 숫자·U+2212 거부), 남는 바이트 무시, 헤더 이름·값 다듬기(탭, NBSP), 결합 문자가 붙은 콜론, BOM 하나만 건너뜀, 잘못된 UTF-8(과잉 길이, 서로게이트) |
 | SecurityHardeningTests | 3 | 1 | 원시 HTTP 부분은 `MCPHTTPServerTests`, 파일 권한은 `MCPAuthStoreTests`와 `WorkspaceStoreTests`가 맡음. 라우터 부분(SSH 옵션 주입, 표준이 아닌 셸 승인, 읽기 전용 그룹, 그룹 이동으로 권한 올리기, 나눠 보낸 `rm -rf`, 특수 키 가리기)은 Windows에서 실제 cmd.exe, 다른 OS에서 메모리 속 세션으로 돌림. 표준이 아닌 셸은 `notepad.exe`, 입력 중인 줄은 `ctrl+u` 대신 `ctrl+c`로 지움(26). cmd.exe가 뜨기 전에 `ctrl+c`가 가면 cmd.exe가 끝나므로(일반 권한 실행에서 재현, macOS의 `/bin/sh`와 SIGINT도 같은 경합) 프롬프트를 기다린 뒤 입력 |
-| (Windows 전용) MCPServerIntegrationTests | 5 | 4 | 실제 cmd.exe로 HTTP 전체 흐름(`HttpClient`), 이름 바꾼 탭 제목, 분할 세션을 세션 id로만 고르기, 끊김 감지와 같은 세션 id로 재연결. 명령 시간 제한은 macOS의 3초 대신 10초, 위험 명령은 `rd /s /q`, 종료는 `echo … & exit 255`. stdio 브리지 테스트는 모든 OS에서 도는 `StdioBridgeTests`로 옮김 |
+| (Windows 전용) MCPServerIntegrationTests, SessionManagerMCPTests | 5 | 4 × 2 | 실제 cmd.exe로 HTTP 전체 흐름(`HttpClient`), 이름 바꾼 탭 제목, 분할 세션을 세션 id로만 고르기, 끊김 감지와 같은 세션 id로 재연결. 같은 시나리오를 창 없는 관리자와, UI 스레드(`TestUIThread`)에 속한 `SessionManager`에서 돌림. 뒤쪽은 라우터와 HTTP 서버의 호출을 앱처럼 UI 스레드의 스케줄러로 넘기므로, 스레드를 벗어난 호출이 있으면 실패함(44). 명령 시간 제한은 macOS의 3초 대신 10초, 위험 명령은 `rd /s /q`, 종료는 `echo … & exit 255`. stdio 브리지 테스트는 모든 OS에서 도는 `StdioBridgeTests`로 옮김 |
+| (Windows 포트) SessionManagerTests | – | 13 + 2 | UI 스레드에서 실제 cmd/PowerShell로: 탭 열기와 재사용, 엔진에서 화면 읽기(보이는 줄, 스크롤백, 더 긴 줄 수는 출력 버퍼), 끝난 프로그램의 안내와 모드 해제(41), 다시 시작한 프로그램은 빈 화면에서 시작하고 이전 내용은 스크롤백에(40, 번들/기본 ConPTY), 재연결 진행 표시와 지우기, 재연결 중 닫힌 세션, 자동 재연결 취소, 승인 대기 표시, 시작 명령은 사용자 입력으로 알리지 않음, 닫을 때 뷰가 엔진보다 먼저 놓음, 시작하지 못하는 프로그램(43), 뷰의 격자 크기를 다음 프로그램이 받음, 포커스와 작업 폴더, 다른 스레드 호출은 예외(44) |
 | FocusContextTests | 9 | 8 + 7 | 사실 8건과 이론 행 7개. 작업 폴더를 따라가는 2건은 Windows에서 실제 cmd.exe(`cd nested && …`)로 돌림. 추가: 제목에 붙는 폴더를 `\`로도 나눔(`C:\…`, `C:/…`), `gitdir:` 파일의 Git for Windows 형태(`C:/…`)·상대 경로·CR LF(36), 프로세스의 현재 폴더 읽기(37, Windows 전용) |
 | FocusContextFixtureTests | 1 | 5 | Swift 제공자가 만든 결과를 `Tests/Fixtures/mcp/focus-context-macos.json`에 고정하고 C#이 재현: 요청의 `maxCharacters` 27개(UTF-16 하나 포함), 도구 응답 18개, 응답 26개(바이트까지 같음), 최근 줄 20개, 오류 응답. `JSONSerialization`과 Swift `as?` 변환을 따름: `true`는 1(→ 500), `isError: 1`은 오류, `focused`는 `1`·`1.0`도 참, `content`에 객체가 아닌 항목이 있으면 전체 거부, 반복된 키는 처음 값. 끝 공백은 ICU `\s`(Unicode `White_Space`), CR LF는 문자 하나, 제목이 폴더를 이미 담았는지는 문자(그래핌) 단위 정준 등가로 판단 |
 | (Windows 포트) StdioBridgeTests | 1 | 4 | macOS `stdioBridgeForwardsJSONRPCOverStdinStdout`(통합 테스트 스위트)의 포트. MCP 클라이언트처럼 파이프와 창 없는 콘솔로 `zdmcpterm-mcp` 실행: 한글이 콘솔 코드 페이지와 상관없이 UTF-8로 오감, 알림은 출력 없음, 빈 줄 건너뜀, 마지막 줄 끝 없음, CR LF. 환경 변수와 그보다 앞서는 인자, 잘못된 토큰은 -32001, 앱이 없으면 -32000, 잘못된 주소는 종료 코드 1, `focus-context` 전체 흐름(한글 제목, Git 브랜치). 세션은 메모리 속 세션이라 모든 OS에서 돌림 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
+
+결과(2026-12-08, UI 6a 단계): C# 529개 — Mac 463 통과 / 66 건너뜀(Windows 전용), VM 관리자 권한 529 통과, VM 일반 권한 527 통과 / 2 건너뜀(심볼릭 링크 2개). Swift 71개 전체 통과. 일부러 되돌려 실패하는 C# 테스트 수: 다시 시작 전 엔진 준비(40) 빼기 3, 종료 때 모드 해제(41) 빼기 1, UI 스레드 관리자를 쓰는 HTTP 서버에 UI 스레드 스케줄러 대신 기본 스케줄러 주기 1.
 
 결과(2026-12-08, Focus Context와 stdio 브리지 단계): C# 510개 — Mac 463 통과 / 47 건너뜀(Windows 전용), VM 관리자 권한 510 통과, VM 일반 권한 508 통과 / 2 건너뜀(아래와 같은 심볼릭 링크 2개). Swift 71개 전체 통과. 일부러 되돌려 실패하는 C# 테스트 수: 끝 공백을 공백·탭·LF로만 보기 2, `as? Bool`에서 숫자 빼기 2, 객체가 아닌 `content` 항목 허용 1, 제목이 폴더를 담았는지 UTF-16으로 보기 1, `\`로 나누기 빼기 1, `gitdir:` 줄을 LF로만 나누기 1, UTF-16 요청 변환 빼기 1, `as? Int`에서 bool 빼기 1, 최근 줄을 UTF-16 줄바꿈에서 자르기 2, 브리지 출력을 콘솔 코드 페이지로 쓰기 2(VM), 라우터 예외 처리 빼기 1.
 
@@ -400,11 +421,24 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 - 깊게 중첩된 JSON 본문: HTTP 서버가 본문을 디스패치 큐 스레드에서 해석하는데 그 스택이 넘쳐 앱 전체가 끝납니다(Swift에서 확인: 디버그 빌드는 약 250단계부터, 릴리스 빌드는 300단계는 괜찮고 511단계에서 끝남. 메인 스레드에서는 511단계까지 읽고 512단계에서 오류). 유효한 토큰이 있어야 본문까지 가지만, 토큰을 요구하지 않는 설정에서는 로컬의 아무 프로그램이나 앱을 끝낼 수 있습니다. 픽스처에는 100단계만 고정했습니다.
 - 재연결: 세션이 없는 프로필을 `wait_until_connected`로 재연결하면, 새 세션을 열고 그 세션이 아직 연결 중(SSH)이면 재시도 반복문이 프로그램을 한 번 더 시작합니다. Windows도 같게 두었습니다.
 
+40. 같은 엔진에서 다시 시작: macOS는 끊긴 세션을 같은 Ghostty 화면에서 다시 시작하고, 새 셸은 커서가 있던 자리에 이어 씁니다(유닉스 pty는 바이트를 그대로 넘김). ConPTY는 새 콘솔이 빈 화면의 (0,0)에서 시작한다고 보고 자기 화면을 그리므로, 그대로 두면 이전 내용을 덮어씁니다(기본 ConPTY는 시작할 때 `\e[2J\e[H`도 보냄). Windows는 새 프로그램을 시작하기 전에 엔진에서 다음을 합니다.
+    - 켜져 있을 때만 대체 화면(1049/1047/47)을 나갑니다. `\e[?1049l`은 저장한 커서를 되살리므로 끄는 순서가 중요합니다.
+    - 모드를 되돌린 뒤 커서를 원래 자리로 돌려놓습니다. `\e[r`과 `\e[?6l`은 커서를 맨 위로 보냅니다.
+    - 커서 아래를 지우고, 쓴 줄 수만큼 화면을 밀어 올려 이전 내용을 스크롤백으로 보낸 뒤 커서를 (0,0)에 둡니다.
+    새 프로그램은 빈 화면에서 시작하고 이전 출력은 스크롤백에 남습니다. 번들·기본 ConPTY에서, 대체 화면을 쓴 프로그램과 안 쓴 프로그램 모두 VM에서 확인했습니다.
+41. 끝난 프로그램의 모드: macOS는 프로그램이 끝나도 화면 모드를 그대로 둡니다(대체 화면, 마우스 보고, bracketed paste가 켜진 채 남을 수 있음). Windows는 종료 안내를 쓰기 전에 엔진의 모드를 되돌립니다: 대체 화면, 마우스 보고, bracketed paste, 포커스 보고, 커서 키 모드, 숨긴 커서, 글자 속성, 스크롤 영역. 전체 화면 프로그램이 비정상 종료해도 안내가 주 화면에 보이고 휠 스크롤이 동작합니다.
+42. 종료 안내 문구: macOS 문자열은 ⌘R을 안내하므로 Windows는 `pty.notice.disconnected_windows`(Ctrl+Shift+R)를 씁니다. 문자열 표는 공용이라 키를 하나 더했습니다(522개).
+43. 시작 실패: macOS는 프로그램을 시작하지 못해도 상태가 `running`/`connecting`으로 남습니다. Windows는 `disconnected`(종료 코드 없음)로 두고 `FailedToStart`를 던집니다. 세션 관리자는 새로 만든 세션이면 지웁니다.
+44. 스레드: macOS 세션 객체는 `@MainActor`입니다. Windows의 `SessionManager`와 `TerminalSessionController`는 만든 스레드(UI 스레드)에 속하고, 모든 공개 멤버가 릴리스 빌드에서도 호출 스레드를 확인해 다른 스레드에서 부르면 `InvalidOperationException`을 던집니다(`ThreadAffinity`).
+    - 출력은 macOS처럼 읽기 스레드에서 바로 출력 버퍼와 엔진에 넣습니다. 상태 변경은 UI 스레드의 `SynchronizationContext`로 넘기고, 넘긴 작업이 돌 때 수명 토큰을 다시 확인합니다.
+    - 종료 안내는 읽기 스레드가 끝난 뒤에 쓰므로 언제나 모든 출력 뒤에 옵니다.
+    - 세션을 닫으면 `Disposing` 이벤트로 뷰가 렌더 상태를 먼저 놓고, 그 뒤 엔진을 정리합니다. 정리된 엔진을 쓰면 관리되는 `ObjectDisposedException`이 납니다.
+
 ### 알려진 차이 (고치지 않음)
 
 - 정수: Swift `Int`는 64비트, C# 모델은 `int`(32비트)입니다. `sortOrder` 등에 ±2³¹을 넘는 값이 있는 파일은 Windows에서 읽지 못합니다. 앱이 그런 값을 쓰지 않습니다.
 - 기본값이 있는 설정 키(`securityPolicy`, `appearance`의 항목)에 `null`이 있으면 Swift는 기본값을 쓰고 C#은 파일 읽기에 실패합니다. 두 앱 모두 `null`을 쓰지 않으므로(값이 없으면 키를 생략) 손으로 고친 파일에서만 생깁니다.
-- 기본(inbox) ConPTY의 출력: 번들 ConPTY를 시작하지 못해 기본 ConPTY로 돌아가면, cmd 출력의 줄바꿈이 커서 위치 지정(`\e[4;1H` 같은 CUP)으로 바뀌어 오므로 이스케이프를 지운 출력(`read_terminal_output`, `run_command`의 `output`, 창 없는 관리자의 화면)에서 출력과 다음 프롬프트가 한 줄로 붙습니다(VM에서 확인). 번들 ConPTY는 줄바꿈을 씁니다. GUI의 세션 관리자는 macOS 앱처럼 화면을 그린 결과(엔진)에서 `read_terminal_screen`을 읽을 예정입니다.
+- 기본(inbox) ConPTY의 출력: 번들 ConPTY를 시작하지 못해 기본 ConPTY로 돌아가면, cmd 출력의 줄바꿈이 커서 위치 지정(`\e[4;1H` 같은 CUP)으로 바뀌어 오므로 이스케이프를 지운 출력(`read_terminal_output`, `run_command`의 `output`, 창 없는 관리자의 화면)에서 출력과 다음 프롬프트가 한 줄로 붙습니다(VM에서 확인). 번들 ConPTY는 줄바꿈을 씁니다. GUI 세션 관리자(`SessionManager`)는 macOS 앱처럼 엔진이 그린 화면에서 `read_terminal_screen`을 읽으므로 화면에서는 줄이 나뉩니다(VM에서 확인). 출력 쪽(`read_terminal_output`, `run_command`의 `output`)은 그대로입니다.
 - 정규식 문법(ICU와 .NET, 33개 구문을 양쪽에서 실행해 비교):
   - .NET이 거부하는 ICU 문법은 위 6에 따라 "일치"로 처리됩니다. 소유 수량자(`a++`), `\h`, `\R`, `\Q…\E`, `\x{41}`, `\p{Alphabetic}`, `\N{…}`, `(?w)`, `\X`가 해당합니다. macOS에서 이런 차단 패턴을 쓴 `workspace.json`을 Windows에서 열면 모든 MCP 명령이 막히고 사유에 그 패턴이 나옵니다.
   - 양쪽 모두 받지만 뜻이 다른 것: `[[:alpha:]]`(.NET에서는 POSIX 문자 클래스가 아님), `(?i)straße`가 `STRASSE`와 일치(ICU만), `[a-z-[aeiou]]`(.NET은 차집합), `\0101`(ICU는 8진수), `a{,3}`(ICU는 오류, .NET은 글자 그대로), `.`이 `\r`·U+2028과 일치(.NET만, 일치가 늘어나는 쪽). 줄 끝 처리 차이는 위 9로 맞췄습니다.
@@ -415,8 +449,7 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
    - `MCPHTTPServer`에는 UI 스레드의 스케줄러(`TaskScheduler.FromCurrentSynchronizationContext()`)를 넘기고, 승인 결정(`ApproveOnce`/`Reject`)도 UI 스레드에서 합니다(34). `StateChanged`는 `Dispatcher`로 넘깁니다(30). `MCPAuthStore.LoadOrCreate`가 던지는 예외는 서버를 켜지 않고 사용자에게 알립니다(32).
    - 승인 시간 초과는 타이머 스레드에서 `ApprovalResolved`와 `Changed`를 냅니다. 처리기가 WPF 객체를 직접 건드리면 예외가 처리되지 않아 앱이 끝나므로, 처리기는 `Dispatcher`로 넘겨야 합니다.
    - `Evaluate`에는 전체 시간 제한이 없습니다. 라우터는 `Task.Run`으로 부르고(23), UI에서 직접 부를 때도 UI 스레드 밖에서 부릅니다.
-   - GUI 세션 관리자는 `ITerminalSessionManager`를 구현합니다. `LocalTerminalSession`을 잠금 안에서 `Dispose`하지 않습니다(`HeadlessSessionManager`처럼 잠금 안에서 떼어 내고 밖에서 정리). 정리는 읽기 스레드를 기다리고, 읽기 스레드의 출력 처리기가 같은 잠금을 잡을 수 있기 때문입니다. 시작 명령은 `ConsoleLineEnds`로 줄 끝을 바꿔 보냅니다(20).
-   - GUI 세션 관리자는 `FocusedSessionId`(선택된 탭의 포커스 창)와 `WorkingDirectory`(`ProcessWorkingDirectory`, 37)를 구현합니다.
+   - GUI 세션 관리자(6a)는 UI 스레드에서 만들고 UI 스레드에서만 부릅니다(44). 코디네이터는 `FocusedSessionProvider`로 선택된 탭의 포커스 창을 알려 주고, `OpenTabRequested`·`CloseSessionRequested`·`SessionFocused`·`UserKeystroke`(브로드캐스트 입력)를 받아 탭과 분할 창에 반영합니다.
    - MCP 클라이언트 설정에 넣는 `command`는 설치된 `zdmcpterm-mcp.exe`의 경로입니다(33). 브리지를 앱과 함께 배포하는 위치와 Focus Context 명령을 찾는 방법(39)은 패키징에서 정합니다.
 2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).

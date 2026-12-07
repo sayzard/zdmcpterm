@@ -191,6 +191,7 @@
 "search.close.help" = "찾기 막대 닫기 (Esc)";
 "pty.notice.reconnecting" = "재연결하는 중...";
 "pty.notice.disconnected" = "연결이 종료되었습니다 (종료 코드 %d) — 하단 재연결 버튼 또는 ⌘R로 다시 연결할 수 있습니다";
+"pty.notice.disconnected_windows" = "연결이 종료되었습니다 (종료 코드 %d) — 하단 재연결 버튼 또는 Ctrl+Shift+R로 다시 연결할 수 있습니다";
 "broadcast.title" = "그룹 브로드캐스트";
 "broadcast.target_group" = "대상 그룹";
 "broadcast.active_targets" = "활성 %d/%d";

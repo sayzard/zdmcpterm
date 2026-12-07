@@ -111,7 +111,7 @@ public sealed class LocalizationTests
     [Fact]
     public void ReadsTheStringsFileEscapesAsFoundationDoes()
     {
-        Assert.Equal(521, L10n.Table("en").Count);
+        Assert.Equal(522, L10n.Table("en").Count);
         Assert.Equal(@"e.g., \bdeploy\b" + "\n" + @"e.g., \bterraform\s+apply\b", L10n.Table("en")["mcp_settings.custom_confirm_placeholder"]);
         Assert.Equal(@"e.g., \brm\s+-rf\s+/" + "\n" + @"e.g., \bDROP\s+DATABASE\b", L10n.Table("en")["mcp_settings.blocked_placeholder"]);
 

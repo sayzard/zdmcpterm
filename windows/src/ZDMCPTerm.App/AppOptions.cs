@@ -6,16 +6,22 @@ namespace ZDMCPTerm.App;
 /// Command-line options of the GUI spike.
 /// </summary>
 /// <remarks>
-/// <c>--command "&lt;command line&gt;"</c> the program to run (default: PowerShell 7 if installed, else Windows PowerShell);
+/// <c>--shell &lt;program&gt;</c> the session's shell, one program path (default: PowerShell 7 if installed, else Windows
+/// PowerShell); <c>--startup "&lt;command&gt;"</c> a command typed into it once it starts, as a profile's startup command;
 /// <c>--font &lt;family&gt;</c>, <c>--font-size &lt;dip&gt;</c>; <c>--size &lt;width&gt;x&lt;height&gt;</c> the window in DIPs;
 /// <c>--log &lt;path&gt;</c> render timings; <c>--trace</c> also keyboard and IME events;
 /// <c>--exit-on-end</c> close when the program exits (benchmarks);
-/// <c>--headless &lt;cols&gt;x&lt;rows&gt;</c> run the program in the terminal engine with no window and log how long it took;
+/// <c>--headless &lt;cols&gt;x&lt;rows&gt;</c> run <c>--command "&lt;command line&gt;"</c> (default: the default shell) in the
+/// terminal engine with no window and log how long it took;
 /// <c>--text-rendering auto|aliased|grayscale|cleartype</c>, <c>--text-hinting auto|fixed|animated</c> WPF text options, for
 /// comparing render-thread cost.
 /// </remarks>
 internal sealed record AppOptions
 {
+    /// <summary>The window's shell; <c>null</c> for the default one.</summary>
+    public string? Shell { get; init; }
+    public string? StartupCommand { get; init; }
+    /// <summary>What <c>--headless</c> runs.</summary>
     public string CommandLine { get; init; } = DefaultShell();
     public string? FontFamily { get; init; }
     public double FontSize { get; init; } = 14;
@@ -43,6 +49,8 @@ internal sealed record AppOptions
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
             options = args[i] switch
             {
+                "--shell" => options with { Shell = Next() },
+                "--startup" => options with { StartupCommand = Next() },
                 "--command" => options with { CommandLine = Next() },
                 "--font" => options with { FontFamily = Next() },
                 "--font-size" => options with { FontSize = double.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) },
