@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -20,18 +21,24 @@ internal sealed class TabStrip : DockPanel
 {
     private const string TabFormat = "zdmcpterm-tab";
     private readonly AppCoordinator _coordinator;
+    private readonly Action<string> _trace;
     private readonly StackPanel _group = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, 4, 0) };
     private Point? _dragStart;
     private ContextMenu? _openMenu;
     private bool _stale;
+    private string? _traced;
 
-    public TabStrip(AppCoordinator coordinator)
+    /// <param name="newTerminal">The + button: the terminal editor for the shown group (the macOS toolbar's +).</param>
+    /// <param name="trace">Gets the tabs' titles when they change (<c>tabbar 1*"spike" 2"web"</c>).</param>
+    public TabStrip(AppCoordinator coordinator, Action newTerminal, Action<string> trace)
     {
         _coordinator = coordinator;
+        _trace = trace;
         Height = 34;
         Background = Palette.Window;
-        var add = PaneView.IconButton("+", L10n.Tr("menu.new_local_tab") + " (Ctrl+Shift+T)", coordinator.QuickNewLocalTerminal);
+        var add = PaneView.IconButton("+", Shortcuts.ForWindows(L10n.Tr("toolbar.new_terminal.help")), newTerminal);
+        AutomationProperties.SetAutomationId(add, "tabbar-new-terminal");
         add.Width = 30;
         add.FontSize = 16;
         SetDock(add, Dock.Right);
@@ -69,10 +76,18 @@ internal sealed class TabStrip : DockPanel
         }
         _tabs.Children.Clear();
         var selected = _coordinator.SelectedTab?.Id;
-        foreach (var tab in _coordinator.ActiveGroupTabs) _tabs.Children.Add(Item(tab, tab.Id == selected));
+        var tabs = _coordinator.ActiveGroupTabs;
+        for (var i = 0; i < tabs.Count; i++) _tabs.Children.Add(Item(tabs[i], tabs[i].Id == selected, i + 1));
+        var traced = string.Join(" ", tabs.Select((tab, i) => $"{i + 1}{(tab.Id == selected ? "*" : "")}\"{_coordinator.TabTitle(tab)}\""));
+        if (traced != _traced)
+        {
+            _traced = traced;
+            _trace($"tabbar {traced}");
+        }
     }
 
-    private Border Item(WorkspaceTab tab, bool isSelected)
+    /// <param name="number">The tab's place, which names it for UI Automation (<c>tab-2</c>).</param>
+    private Border Item(WorkspaceTab tab, bool isSelected, int number)
     {
         var controller = tab.FocusedSessionId is { } sessionId ? _coordinator.Sessions.Controller(sessionId) : null;
         var status = controller?.Status ?? new TerminalSessionStatus.Idle();
@@ -102,7 +117,7 @@ internal sealed class TabStrip : DockPanel
         close.Opacity = isSelected ? 1 : 0.5;
         row.Children.Add(close);
 
-        var item = new Border
+        var item = new AutomationBorder
         {
             Child = row,
             Padding = new Thickness(10, 3, 6, 3),
@@ -112,6 +127,8 @@ internal sealed class TabStrip : DockPanel
             AllowDrop = true,
             ContextMenu = Menu(tab, controller),
         };
+        AutomationProperties.SetAutomationId(item, $"tab-{number}");
+        AutomationProperties.SetAutomationId(close, $"tab-{number}-close");
         item.MouseLeftButtonDown += (_, e) =>
         {
             _dragStart = e.GetPosition(this);
@@ -139,12 +156,12 @@ internal sealed class TabStrip : DockPanel
     {
         var profile = tab.FocusedSessionId is { } sessionId ? _coordinator.ProfileForSession(sessionId) : null;
         var menu = new ContextMenu();
-        menu.Items.Add(MenuItem(L10n.Tr("ctx.open_new_tab"), profile is not null, () => _coordinator.OpenProfileInTab(profile!, forceNew: true)));
-        menu.Items.Add(MenuItem(L10n.Tr("ctx.split_right"), profile is not null, () => SplitTab(tab, profile!, SplitAxis.Horizontal)));
-        menu.Items.Add(MenuItem(L10n.Tr("ctx.split_down"), profile is not null, () => SplitTab(tab, profile!, SplitAxis.Vertical)));
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.open_new_tab"), "tab-menu-new-tab", profile is not null, () => _coordinator.OpenProfileInTab(profile!, forceNew: true)));
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.split_right"), "tab-menu-split-right", profile is not null, () => SplitTab(tab, profile!, SplitAxis.Horizontal)));
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.split_down"), "tab-menu-split-down", profile is not null, () => SplitTab(tab, profile!, SplitAxis.Vertical)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(MenuItem(L10n.Tr("ctx.rename_tab"), controller is not null, () => Rename(controller!)));
-        menu.Items.Add(MenuItem(L10n.Tr("ctx.copy_session_id"), tab.FocusedSessionId is not null,
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.rename_tab"), "tab-menu-rename", controller is not null, () => Rename(controller!)));
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.copy_session_id"), "tab-menu-copy-id", tab.FocusedSessionId is not null,
             () => Clipboard.SetText(tab.FocusedSessionId!.Value.ToString("D").ToUpperInvariant())));
         menu.Opened += (_, _) => _openMenu = menu;
         menu.Closed += (_, _) =>
@@ -169,9 +186,11 @@ internal sealed class TabStrip : DockPanel
         if (dialog.ShowDialog() == true) _coordinator.RenameSession(controller.SessionId, dialog.Value);
     }
 
-    private static MenuItem MenuItem(string header, bool enabled, Action click)
+    /// <param name="automationId">For the window check, which picks menu items with UI Automation.</param>
+    internal static MenuItem MenuItem(string header, string automationId, bool enabled, Action click)
     {
         var item = new MenuItem { Header = header, IsEnabled = enabled };
+        AutomationProperties.SetAutomationId(item, automationId);
         item.Click += (_, _) => click();
         return item;
     }
@@ -190,7 +209,9 @@ internal sealed class RenameDialog : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         _text = new TextBox { Text = current, Width = 320, Margin = new Thickness(0, 8, 0, 12) };
+        AutomationProperties.SetAutomationId(_text, "rename-text");
         var ok = new Button { Content = L10n.Tr("tab.rename.confirm"), IsDefault = true, MinWidth = 80, Margin = new Thickness(0, 0, 8, 0) };
+        AutomationProperties.SetAutomationId(ok, "rename-ok");
         ok.Click += (_, _) => DialogResult = true;
         var cancel = new Button { Content = L10n.Tr("common.cancel"), IsCancel = true, MinWidth = 80 };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };

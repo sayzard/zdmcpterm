@@ -48,6 +48,10 @@ internal sealed class MainWindow : Window
     private readonly AppCoordinator _coordinator;
     private readonly MCPCoordinator _mcp;
     private readonly TabStrip _tabStrip;
+    private readonly Sidebar _sidebar;
+    private readonly ColumnDefinition _sidebarColumn = new() { Width = new GridLength(268), MinWidth = 230, MaxWidth = 360 };
+    private readonly GridSplitter _splitter;
+    private readonly EditorCommands _editors;
     private readonly McpBar _mcpBar;
     private readonly ApprovalOverlay _approvals;
     private readonly ActivityDrawer _activity;
@@ -71,6 +75,8 @@ internal sealed class MainWindow : Window
     private bool _mcpClosed;
     private bool _mcpAnswering;
     private bool _closed;
+    private double _sidebarWidth = 268;
+    private Action? _refreshEmptyView;
 
     public MainWindow(AppOptions options)
     {
@@ -95,12 +101,27 @@ internal sealed class MainWindow : Window
         _mcp.Changed += OnMCPChanged;
         _mcp.AttentionRequested += OnAttentionRequested;
 
-        _tabStrip = new TabStrip(_coordinator);
+        var editors = new EditorCommands(
+            groupId => OpenProfileEditor(() => ProfileDraft.ForNew(store, groupId ?? _coordinator.ActiveGroupId)),
+            profile => OpenProfileEditor(() => store.ProfileById(profile.Id) is { } current ? ProfileDraft.ForEdit(current) : null),
+            () => OpenGroupEditor(GroupDraft.ForNew),
+            group => OpenGroupEditor(() => store.GroupById(group.Id) is { } current ? GroupDraft.ForEdit(current) : null));
+        _editors = editors;
+        _tabStrip = new TabStrip(_coordinator, () => editors.NewTerminal(null), Trace);
+        _sidebar = new Sidebar(_coordinator, _mcp, editors, OpenMCPSettings, Trace);
+        store.Changed += OnStoreChanged;
         _mcpBar = new McpBar(ToggleActivity, OpenMCPSettings);
         _approvals = new ApprovalOverlay(_mcp, () => store.SecurityPolicy.TemporaryApprovalMinutes, Trace);
         _activity = new ActivityDrawer(_mcp, ToggleActivity, OpenMCPSettings);
         _emptyView = EmptyView();
         var top = new DockPanel { Background = Palette.Window };
+        var toggle = PaneView.IconButton(SidebarGlyphs.Toggle, Shortcuts.SidebarToggleKeys, ToggleSidebar);
+        toggle.FontFamily = McpLook.Icons;
+        toggle.FontSize = 13;
+        toggle.Width = 32;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(toggle, "sidebar-toggle");
+        DockPanel.SetDock(toggle, Dock.Left);
+        top.Children.Add(toggle);
         DockPanel.SetDock(_mcpBar, Dock.Right);
         top.Children.Add(_mcpBar);
         top.Children.Add(_tabStrip);
@@ -115,10 +136,31 @@ internal sealed class MainWindow : Window
         DockPanel.SetDock(drawerLine, Dock.Right);
         body.Children.Add(drawerLine);
         body.Children.Add(terminals);
-        var layout = new DockPanel();
+        var main = new DockPanel();
         DockPanel.SetDock(top, Dock.Top);
-        layout.Children.Add(top);
-        layout.Children.Add(body);
+        main.Children.Add(top);
+        main.Children.Add(body);
+        // The sidebar's width is the user's, between macOS's 230 and 360 (268 at first).
+        _splitter = new GridSplitter
+        {
+            Width = 5,
+            Background = Palette.Separator,
+            BorderBrush = Palette.Window,
+            BorderThickness = new Thickness(2, 0, 2, 0),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+            Focusable = false,
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_splitter, "sidebar-splitter");
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(_sidebarColumn);
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 300 });
+        Grid.SetColumn(_splitter, 1);
+        Grid.SetColumn(main, 2);
+        layout.Children.Add(_sidebar);
+        layout.Children.Add(_splitter);
+        layout.Children.Add(main);
         Content = layout;
         PreviewKeyDown += OnPreviewKeyDown;
         Closed += OnClosed;
@@ -222,6 +264,8 @@ internal sealed class MainWindow : Window
     private void RefreshStrip()
     {
         _tabStrip.Rebuild();
+        _sidebar.Refresh();
+        _refreshEmptyView?.Invoke();
         var tab = _coordinator.SelectedTab;
         Title = tab is null ? AppTitle : $"{_coordinator.TabTitle(tab)} - {AppTitle}";
     }
@@ -378,6 +422,7 @@ internal sealed class MainWindow : Window
         }
         _mcpBar.Refresh(_mcp.State, _mcp.Approvals.PendingRequests.Count);
         _activity.Refresh();
+        _sidebar.Refresh();
         // A card that went may have had the focus (its text was selected): the terminal takes it back.
         if (_approvals.Refresh()) ScheduleFocus();
     }
@@ -407,6 +452,55 @@ internal sealed class MainWindow : Window
         ScheduleFocus();
     });
 
+    // ---- Sidebar and editors ----
+
+    /// <summary>Raised on the thread that changed the store, which need not be this one.</summary>
+    private void OnStoreChanged() => Dispatcher.BeginInvoke(ScheduleRefresh);
+
+    /// <summary>Hides the sidebar or shows it again at the width it had; the keys go back to the terminal if the
+    /// search box had them.</summary>
+    private void ToggleSidebar()
+    {
+        var show = _sidebar.Visibility != Visibility.Visible;
+        if (show)
+        {
+            _sidebar.Visibility = Visibility.Visible;
+            _splitter.Visibility = Visibility.Visible;
+            _sidebarColumn.MinWidth = 230;
+            _sidebarColumn.Width = new GridLength(_sidebarWidth);
+        }
+        else
+        {
+            _sidebarWidth = _sidebarColumn.ActualWidth > 0 ? _sidebarColumn.ActualWidth : _sidebarWidth;
+            _sidebar.Visibility = Visibility.Collapsed;
+            _splitter.Visibility = Visibility.Collapsed;
+            _sidebarColumn.MinWidth = 0;
+            _sidebarColumn.Width = new GridLength(0);
+        }
+        Trace($"sidebar {(show ? "shown" : "hidden")}");
+        ScheduleFocus();
+    }
+
+    /// <summary>
+    /// Opens the terminal editor from the window's loop (not inside a click or a menu), one editor at a time. The
+    /// draft is made then, from the workspace as it is; null (the terminal went) opens nothing.
+    /// </summary>
+    private void OpenProfileEditor(Func<ProfileDraft?> draft) => OpenEditor("profile", () =>
+        draft() is { } made ? new ProfileEditor(_coordinator, made) : null);
+
+    private void OpenGroupEditor(Func<GroupDraft?> draft) => OpenEditor("group", () =>
+        draft() is { } made ? new GroupEditor(_coordinator.Store, made) : null);
+
+    private void OpenEditor(string name, Func<Window?> make) => Dispatcher.BeginInvoke(() =>
+    {
+        if (_closed || OwnedWindows.Count > 0 || make() is not { } editor) return;
+        editor.Owner = this;
+        Trace($"{name} editor open");
+        var saved = editor.ShowDialog() == true;
+        Trace($"{name} editor {(saved ? "saved" : "cancelled")}");
+        ScheduleFocus();
+    });
+
     /// <summary>Where MCP clients find the stdio bridge: beside the app, where packaging puts it
     /// (docs/WINDOWS_PORT.ko.md, 33).</summary>
     private static string HelperPath => System.IO.Path.Combine(AppContext.BaseDirectory, "zdmcpterm-mcp.exe");
@@ -415,7 +509,8 @@ internal sealed class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Shortcuts.TryRun(e, _coordinator, ToggleActivity, OpenMCPSettings, out var name)) Trace($"shortcut {name}");
+        var commands = new WindowCommands(ToggleActivity, OpenMCPSettings, () => _editors.NewTerminal(null), _editors.NewGroup, ToggleSidebar);
+        if (Shortcuts.TryRun(e, _coordinator, commands, out var name)) Trace($"shortcut {name}");
     }
 
     private void ShowAlert(string message)
@@ -482,6 +577,8 @@ internal sealed class MainWindow : Window
         foreach (var (controller, handler, _, _) in _watched.Values) controller.Changed -= handler;
         _watched.Clear();
         _sessions.SessionsChanged -= WatchSessions;
+        _coordinator.Store.Changed -= OnStoreChanged;
+        _sidebar.Stop();
         // Done in OnClosing already, unless the window closed without it.
         CloseMCP();
         _coordinator.Dispose();
@@ -490,26 +587,48 @@ internal sealed class MainWindow : Window
         _sessions.Dispose();
     }
 
+    /// <summary>
+    /// No tab in the shown group (macOS <c>emptyWorkspaceView</c>): open the group's terminals, a new terminal, and
+    /// Windows' new local tab. The SSH and inventory imports come with slice 6f.
+    /// </summary>
     private UIElement EmptyView()
     {
-        var newTab = new Button
+        Button Action(string text, string automationId, Action click)
         {
-            Content = $"{L10n.Tr("menu.new_local_tab")} (Ctrl+Shift+T)",
-            Focusable = false,
-            Padding = new Thickness(14, 5, 14, 5),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        newTab.Click += (_, _) => _coordinator.QuickNewLocalTerminal();
+            var button = new Button { Content = text, Focusable = false, Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(5, 0, 5, 0) };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(button, automationId);
+            button.Click += (_, _) => click();
+            return button;
+        }
+        var openAll = Action("", "empty-open-all", () =>
+        {
+            if (_coordinator.ActiveGroup is { } group) _coordinator.OpenAllInGroup(group);
+        });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        buttons.Children.Add(openAll);
+        buttons.Children.Add(Action(Shortcuts.ForWindows(L10n.Tr("main.empty.new_terminal")), "empty-new-terminal", () => _editors.NewTerminal(null)));
+        buttons.Children.Add(Action($"{L10n.Tr("menu.new_local_tab")} (Ctrl+Shift+T)", "empty-new-local-tab", _coordinator.QuickNewLocalTerminal));
+        var icon = new TextBlock { FontFamily = McpLook.Icons, FontSize = 40, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
         var title = new TextBlock { FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Palette.Primary, HorizontalAlignment = HorizontalAlignment.Center };
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        panel.Children.Add(icon);
         panel.Children.Add(title);
         panel.Children.Add(new TextBlock { Text = L10n.Tr("main.empty.subtitle"), Foreground = Palette.Secondary, Margin = new Thickness(0, 6, 0, 14), HorizontalAlignment = HorizontalAlignment.Center });
-        panel.Children.Add(newTab);
+        panel.Children.Add(buttons);
         var view = new Border { Background = Palette.Window, Child = panel };
-        // The title names the shown group, which changes while the view is up.
-        view.IsVisibleChanged += (_, _) => title.Text = _coordinator.ActiveGroup is { } group
-            ? L10n.Tr("main.empty.group_title", group.Name)
-            : L10n.Tr("main.empty.title");
+        // The shown group and its terminals change while the view is up.
+        _refreshEmptyView = () =>
+        {
+            if (!view.IsVisible) return;
+            var group = _coordinator.ActiveGroup;
+            var count = group is null ? 0 : _coordinator.Store.ProfilesIn(group.Id).Count;
+            icon.Text = group is null ? GroupIcons.Glyph("terminal.fill") : GroupIcons.Glyph(group.IconName);
+            icon.Foreground = group is null ? Palette.Secondary : Palette.FromHex(group.AccentColor);
+            title.Text = group is null ? L10n.Tr("main.empty.title") : L10n.Tr("main.empty.group_title", group.Name);
+            openAll.Content = group is null ? "" : L10n.Tr("main.empty.open_all", group.Name, count);
+            openAll.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        };
+        view.IsVisibleChanged += (_, _) => _refreshEmptyView();
         return view;
     }
 

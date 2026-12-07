@@ -7,8 +7,9 @@
 #
 # Screenshots that need a look (the disconnected banner, the screen after a clear and a resize, an approval card)
 # go to --shots (default: a new temporary folder). Buttons that take no focus (the approval cards, the MCP bar,
-# the MCP settings) are pressed with UI Automation (KeyDriver invoke:); MCP requests come from PowerShell in the VM.
-# What only a mouse does stays a manual check.
+# the MCP settings) are pressed and dialogs filled in with UI Automation (KeyDriver invoke:, set:, select:); menus
+# are opened and tabs dragged with mouse input that KeyDriver sends only over the app's own windows (rclick:,
+# drag:). MCP requests come from PowerShell in the VM.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -34,7 +35,6 @@ RUNS=C:/dev/zdmcpterm-ui/check-$(date +%Y%m%d-%H%M%S)
 shots=${shots:-$(mktemp -d)}
 mkdir -p "$shots"
 log=$(mktemp)
-trap 'rm -f "$log"' EXIT
 failures=0
 mark=0
 run=
@@ -65,6 +65,15 @@ app_tree() {
         \$seen -join ','
     "
 }
+
+# On exit, also after a failed step that left a dialog or a menu up, ends what is left of the app.
+cleanup() {
+    rm -f "$log"
+    local left
+    left=$(app_tree)
+    if [ -n "$left" ]; then vm_ps "Stop-Process -Id $left -Force -ErrorAction SilentlyContinue" > /dev/null; fi
+}
+trap cleanup EXIT
 
 alive() {
     if [ -z "$1" ]; then echo "none"; return; fi
@@ -129,6 +138,23 @@ shape() {
     echo "$text"
 }
 tab_count() { tabs | grep -oE '(^| )[0-9]+\*?\(' | wc -l | tr -d ' '; }
+# The sidebar's last line: "query" Local* 1/2 [local-main spike*] | SSH 0/0 [] (the trace's marks, Sidebar.cs).
+sidebar() { grep -aE '\[ui\] sidebar "' "$log" | tail -n 1 | sed -E 's/.*\[ui\] sidebar //'; }
+# Runs the steps and checks the sidebar line they lead to (waiting up to 10 s for exactly that line).
+sidebar_after() {
+    local what=$1 expected=$2
+    shift 2
+    step
+    drive "$@" || true
+    local deadline=$((SECONDS + 10))
+    while :; do
+        fetch
+        if new_lines | sed -n 's/.*\[ui\] sidebar //p' | grep -qxF -- "$expected"; then break; fi
+        if [ $SECONDS -ge $deadline ]; then break; fi
+        sleep 1
+    done
+    expect "$what" "$(sidebar)" "$expected"
+}
 selected_tab() { tabs | grep -oE '[0-9]+\*\(' | tr -d '*('; }
 
 # Runs a shortcut and waits for the tree it changes.
@@ -299,6 +325,20 @@ step
 drive key:Escape "text:echo BEFORE-CLEAR" key:Enter wait:500 chord:Ctrl+Shift+K wait:800 "text:echo AFTER-CLEAR" key:Enter wait:500 size:1000x700 wait:1500 || true
 shot clear-cmd "cmd after Ctrl+Shift+K, a command and a resize: cmd has no clear key, ^L shows in the line (47)"
 
+# ---- The tab's menu and dragging a tab (mouse input over the app's own window) ----
+# Wide enough again for the three tabs beside the sidebar: the driver presses only where an element is shown.
+step
+drive size:1650x1000 wait:800 || true
+step
+drive rclick:tab-2 invoke:tab-menu-rename set:rename-text=renamed-B invoke:rename-ok || true
+if wait_for '\[ui\] tabbar .*2"renamed-B"' 10; then ok "tab menu: rename tab 2"; else fail "tab menu: rename" "$(new_lines | grep -a '\[ui\] tabbar' | tail -1)"; fi
+step
+drive 'drag:tab-3>tab-1' wait:1000 || true
+# The press selects tab 3 first; the drop moves it and the tree is logged again.
+wait_for '\[ui\] group=.* tabs=\[1\*' 10 || true
+expect "drag tab 3 before tab 1" "$(shape)" "1*(E*) 2((v C/D*)) 3(B*)"
+marker ps MKE3
+
 # ---- Closing the window ----
 processes=$(app_tree)
 step
@@ -307,6 +347,100 @@ if wait_for 'closed:' 10; then ok "Alt+F4: the window logged closed"; else fail 
 sleep 2
 left=$(alive "$processes")
 expect "Alt+F4: processes left of $(tr ',' '\n' <<< "$processes" | wc -l | tr -d ' ')" "$left" 0
+
+# ---- The sidebar: the editors, the menus, dragging, the search ----
+# Its own workspace: Local (local-main, and spike with cmd), SSH. Mouse input only where an element is shown.
+launch sidebar --shell cmd.exe
+wait_for '\[ui\] focus ' 20 || true
+step
+drive size:1650x1000 wait:800 || true
+expect "sidebar: at start" "$(sidebar)" '"" Local* 1/2 [local-main spike*] | SSH 0/0 []'
+
+# A new group from its shortcut; the presets are picked with UI Automation's toggle.
+step
+drive chord:Ctrl+Alt+Shift+G || true
+if wait_for '\[ui\] group editor open' 10; then ok "new group (Ctrl+Alt+Shift+G): the editor opened"; else fail "Ctrl+Alt+Shift+G" "no editor"; fi
+drive set:group-name=Servers toggle:group-icon-4=on toggle:group-color-3=on wait:300 || true
+shot editor-group "the group editor: Servers, the fourth icon and the third color picked"
+sidebar_after "new group: saved" '"" Local* 1/2 [local-main spike*] | SSH 0/0 [] | Servers 0/0 []' invoke:group-save
+picked=$(vm_ps "(Get-Content -Raw '$run/workspace.json' | ConvertFrom-Json).groups | Where-Object name -eq 'Servers' | ForEach-Object { \$_.iconName + ' ' + \$_.accentColor }")
+expect "new group: icon and color" "$picked" "terminal.fill #F59E0B"
+
+# A click on the header selects the group and shows its buttons; + opens the terminal editor for it.
+step
+drive click:group-Servers wait:400 invoke:group-Servers-add || true
+if wait_for '\[ui\] profile editor open' 10; then ok "group + button: the terminal editor opened"; else fail "group + button" "no editor"; fi
+drive set:profile-name=web set:profile-shell=cmd.exe wait:300 || true
+shot editor-profile "the terminal editor: web in Servers, cmd.exe"
+sidebar_after "new terminal: saved and opened" '"" Local 1/2 [local-main spike] | SSH 0/0 [] | Servers* 1/1 [web*]' invoke:profile-save
+marker cmd MKW1
+
+# The row's menu: edit (the keys come back to the terminal after the editor), MCP access, move to a group.
+step
+drive rclick:row-web invoke:row-menu-edit || true
+if wait_for '\[ui\] profile editor open' 10; then ok "row menu: edit"; else fail "row menu: edit" "no editor"; fi
+sidebar_after "edit: renamed" '"" Local 1/2 [local-main spike] | SSH 0/0 [] | Servers* 1/1 [web-2*]' set:profile-name=web-2 invoke:profile-save
+marker cmd MKW2
+sidebar_after "row menu: MCP read-only" '"" Local 1/2 [local-main spike] | SSH 0/0 [] | Servers* 1/1 [web-2*!ro]' \
+    rclick:row-web-2 expand:row-menu-mcp-access invoke:row-menu-mcp-readonly
+sidebar_after "group menu: MCP always ask" '"" Local 1/2 [local-main spike] | SSH!ask 0/0 [] | Servers* 1/1 [web-2*!ro]' \
+    rclick:group-SSH expand:group-menu-mcp-access invoke:group-menu-mcp-ask
+# A terminal moved to another group takes its tab along; the selected group stays (as on macOS), now without tabs.
+sidebar_after "row menu: move to Local" '"" Local 2/3 [local-main spike web-2!ro] | SSH!ask 0/0 [] | Servers* 0/0 []' \
+    rclick:row-web-2 expand:row-menu-move-to invoke:row-menu-move-to-Local
+
+# Dragging: a row onto the top half of another, a row onto a header, a header onto another.
+sidebar_after "drag a row above another" '"" Local 2/3 [web-2!ro local-main spike] | SSH!ask 0/0 [] | Servers* 0/0 []' \
+    'drag:row-web-2>row-local-main@0.25' wait:800
+sidebar_after "drag a row onto a group" '"" Local 1/2 [web-2!ro local-main] | SSH!ask 0/0 [] | Servers* 1/1 [spike*]' \
+    'drag:row-spike>group-Servers' wait:800
+sidebar_after "drag a group above another" '"" Servers* 1/1 [spike*] | Local 1/2 [web-2!ro local-main] | SSH!ask 0/0 []' \
+    'drag:group-Servers>group-Local' wait:800
+shot sidebar "the sidebar: Servers, Local with web-2 read-only, SSH always ask"
+
+# The chevron selects the group and folds it.
+sidebar_after "collapse Local" '"" Servers 1/1 [spike] | Local*- 1/2 | SSH!ask 0/0 []' invoke:group-Local-toggle
+sidebar_after "expand Local" '"" Servers 1/1 [spike] | Local* 1/2 [web-2*!ro local-main] | SSH!ask 0/0 []' invoke:group-Local-toggle
+
+# The search box: typed text and a Hangul syllable filter the list and reach no terminal; the sidebar's shortcut
+# works from the box and gives the keys back to the terminal.
+sidebar_after "search: web" '"web" Local* 1/1 [web-2*!ro]' focus:sidebar-search text:web
+sidebar_after "search: cleared" '"" Servers 1/1 [spike] | Local* 1/2 [web-2*!ro local-main] | SSH!ask 0/0 []' invoke:sidebar-search-clear
+sidebar_after "search: Hangul" '"글" ' focus:sidebar-search hangul:on keys:rmf wait:300 hangul:off wait:300
+step
+drive chord:Ctrl+Alt+Shift+S wait:500 || true
+if wait_for '\[ui\] sidebar hidden' 10; then ok "Ctrl+Alt+Shift+S from the search box: hidden"; else fail "Ctrl+Alt+Shift+S" "not hidden"; fi
+step
+drive chord:Ctrl+Alt+Shift+S wait:500 || true
+if wait_for '\[ui\] sidebar shown' 10; then ok "Ctrl+Alt+Shift+S: shown again"; else fail "Ctrl+Alt+Shift+S" "not shown"; fi
+sidebar_after "search: cleared again" '"" Servers 1/1 [spike] | Local* 1/2 [web-2*!ro local-main] | SSH!ask 0/0 []' invoke:sidebar-search-clear
+marker cmd MKW3
+
+# Deleting a group; closing a group's terminals, then the empty view's Open all.
+sidebar_after "group menu: delete SSH" '"" Servers 1/1 [spike] | Local* 1/2 [web-2*!ro local-main]' rclick:group-SSH invoke:group-menu-delete
+sidebar_after "group menu: close all" '"" Servers 1/1 [spike] | Local* 0/2 [web-2!ro local-main]' rclick:group-Local invoke:group-menu-close-all
+step
+drive invoke:empty-open-all || true
+wait_for '\[ui\] sidebar ".* Local\* 2/2' 15 || true
+if [[ $(sidebar) == *"Local* 2/2"* ]]; then ok "empty view: Open all"; else fail "empty view: Open all" "$(sidebar)"; fi
+sidebar_after "row click: web-2 focused" '"" Servers 1/1 [spike] | Local* 2/2 [web-2*!ro local-main]' click:row-web-2 wait:500
+
+# The new-terminal shortcut, cancelled; the group order shortcuts.
+step
+drive chord:Ctrl+Shift+N || true
+if wait_for '\[ui\] profile editor open' 10; then ok "new terminal (Ctrl+Shift+N): the editor opened"; else fail "Ctrl+Shift+N" "no editor"; fi
+drive invoke:profile-cancel || true
+if wait_for '\[ui\] profile editor cancelled' 10; then ok "new terminal: cancelled"; else fail "new terminal: cancel" "no cancelled line"; fi
+marker cmd MKW4
+sidebar_after "move group up (Ctrl+Alt+Shift+Up)" '"" Local* 2/2 [web-2*!ro local-main] | Servers 1/1 [spike]' chord:Ctrl+Alt+Shift+Up wait:500
+sidebar_after "move group down (Ctrl+Alt+Shift+Down)" '"" Servers 1/1 [spike] | Local* 2/2 [web-2*!ro local-main]' chord:Ctrl+Alt+Shift+Down wait:500
+
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+if wait_for 'closed:' 10; then ok "sidebar run: closed"; else fail "sidebar run: Alt+F4" "no closed line"; fi
+sleep 2
+expect "sidebar run: processes left" "$(alive "$processes")" 0
 
 # ---- A first terminal that cannot start ----
 launch nosuch --shell nosuch.exe

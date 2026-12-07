@@ -5,19 +5,28 @@ using ZDMCPTerm.Core.State;
 
 namespace ZDMCPTerm.App.Workspace;
 
+/// <summary>What the window's shortcuts run besides the coordinator's commands.</summary>
+internal sealed record WindowCommands(Action ToggleActivity, Action OpenMCPSettings, Action NewTerminal, Action NewGroup, Action ToggleSidebar);
+
 /// <summary>
-/// The window's shortcuts: the macOS menu's key equivalents for tabs and panes (docs/WINDOWS_PORT.ko.md, UI 6c).
+/// The window's shortcuts: the macOS menu's key equivalents for tabs, panes and groups (docs/WINDOWS_PORT.ko.md, UI
+/// 6c and 6e).
 /// ⌘ becomes Ctrl+Shift, so plain Ctrl and Alt combinations stay with the terminal. The exceptions are tab
 /// switching's Windows keys, Ctrl+Tab and Ctrl+Alt+digit (Ctrl+Shift+digit can belong to the input language
 /// switcher); Ctrl+PageUp/PageDown stay with programs that switch their own tabs with them.
 /// Ctrl+Shift+C and Ctrl+Shift+V are kept free for copy and paste. A macOS shortcut with Shift or Option besides ⌘
-/// takes Ctrl+Alt+Shift: split down, the MCP activity log (⌘⇧M) and the MCP settings (⌘⌥,).
+/// takes Ctrl+Alt+Shift: split down, the MCP activity log (⌘⇧M), the MCP settings (⌘⌥,), a new group (⌘⇧G), moving
+/// the shown group (⌘⌥↑/↓), and the sidebar (only a toolbar button on macOS). A new terminal (⌘T, the editor) is
+/// Ctrl+Shift+N, since Ctrl+Shift+T is already the new local tab (⌘⇧T).
 /// </summary>
 internal static class Shortcuts
 {
-    /// <summary>Runs the shortcut <paramref name="e"/> is, if any; the MCP ones run the window's
-    /// <paramref name="toggleActivity"/> and <paramref name="openMCPSettings"/>.</summary>
-    public static bool TryRun(KeyEventArgs e, AppCoordinator coordinator, Action toggleActivity, Action openMCPSettings, out string? name)
+    /// <summary>The sidebar button's tip.</summary>
+    public const string SidebarToggleKeys = "Ctrl+Alt+Shift+S";
+
+    /// <summary>Runs the shortcut <paramref name="e"/> is, if any, also while a field of the window has the keys, as
+    /// macOS menu shortcuts do.</summary>
+    public static bool TryRun(KeyEventArgs e, AppCoordinator coordinator, WindowCommands window, out string? name)
     {
         // A key the IME is composing with still names a shortcut (Ctrl+Shift+D in Hangul mode).
         var key = e.Key switch
@@ -35,6 +44,7 @@ internal static class Shortcuts
             CtrlShift => key switch
             {
                 Key.T => ("new-local-tab", coordinator.QuickNewLocalTerminal),
+                Key.N => ("new-terminal", window.NewTerminal),
                 Key.W => ("close-pane", coordinator.CloseFocusedPane),
                 Key.R => ("reconnect", coordinator.ReconnectFocusedSession),
                 Key.D => ("split-right", () => coordinator.SplitFocusedPane(SplitAxis.Horizontal)),
@@ -53,8 +63,12 @@ internal static class Shortcuts
             CtrlAltShift when !KeyMapper.AltGrTypes(key, shift: true) => key switch
             {
                 Key.D => ("split-down", () => coordinator.SplitFocusedPane(SplitAxis.Vertical)),
-                Key.M => ("activity-log", toggleActivity),
-                Key.OemComma => ("mcp-settings", openMCPSettings),
+                Key.M => ("activity-log", window.ToggleActivity),
+                Key.OemComma => ("mcp-settings", window.OpenMCPSettings),
+                Key.G => ("new-group", window.NewGroup),
+                Key.Up => ("move-group-up", () => coordinator.MoveSelectedGroup(-1)),
+                Key.Down => ("move-group-down", () => coordinator.MoveSelectedGroup(1)),
+                Key.S => ("toggle-sidebar", window.ToggleSidebar),
                 _ => null,
             },
             CtrlAlt when key is >= Key.D1 and <= Key.D9 && !KeyMapper.AltGrTypes(key, shift: false) =>
@@ -74,5 +88,8 @@ internal static class Shortcuts
         .Replace("⌘⇧M", "Ctrl+Alt+Shift+M", StringComparison.Ordinal)
         .Replace("⌘D", "Ctrl+Shift+D", StringComparison.Ordinal)
         .Replace("⌘W", "Ctrl+Shift+W", StringComparison.Ordinal)
-        .Replace("⌘R", "Ctrl+Shift+R", StringComparison.Ordinal);
+        .Replace("⌘R", "Ctrl+Shift+R", StringComparison.Ordinal)
+        .Replace("⌘T", "Ctrl+Shift+N", StringComparison.Ordinal)
+        .Replace("⌘⌥↑", "Ctrl+Alt+Shift+Up", StringComparison.Ordinal)
+        .Replace("⌘⌥↓", "Ctrl+Alt+Shift+Down", StringComparison.Ordinal);
 }
