@@ -30,7 +30,7 @@ internal sealed class MainWindow : Window
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         });
         _stats.Write($"start: {options.CommandLine}; font {fonts.FamilyName} {options.FontSize} dip, cell {fonts.CellWidth:F2}x{fonts.CellHeight:F2}, "
-            + $"bundled ConPTY {session.Process.UsesBundledConPty}");
+            + $"bundled ConPTY {session.Process.UsesBundledConPty}, WPF render tier {RenderCapability.Tier >> 16}");
 
         _view = new TerminalView(session, options.FontFamily, options.FontSize, _stats) { Trace = options.Trace };
         _view.TitleChanged += title => Title = string.IsNullOrWhiteSpace(title) ? AppTitle : title;
