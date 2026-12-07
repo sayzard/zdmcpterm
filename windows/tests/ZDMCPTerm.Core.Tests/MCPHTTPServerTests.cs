@@ -9,6 +9,7 @@ using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.MCP;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.Storage;
+using ZDMCPTerm.Core.Terminal;
 using ZDMCPTerm.Core.Text;
 
 namespace ZDMCPTerm.Core.Tests;
@@ -125,6 +126,61 @@ public sealed class MCPHTTPServerTests : IDisposable
         Assert.Equal(2, states.Count);
         Assert.IsType<MCPHTTPServerState.Failed>(states[1]);
         Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(await HTTPWire.ExchangeAsync(port, Health(port))));
+    }
+
+    /// <summary>
+    /// The app listens on a fixed port and its server can be switched off and on, so a restart on the same port must
+    /// work while connections of the last run are left: one closed by the server (waiting out TIME_WAIT on its side),
+    /// one answered but not closed by the client, and one still waiting for approval.
+    /// </summary>
+    [Theory]
+    [InlineData("answered")]
+    [InlineData("unclosed")]
+    [InlineData("waiting")]
+    public async Task RestartsOnTheSamePortWithConnectionsLeft(string left)
+    {
+        _harness.Mode = MCPSecurityMode.Strict;
+        var requested = new List<Guid>();
+        _harness.Approvals.ApprovalRequested += request =>
+        {
+            lock (requested) requested.Add(request.Id);
+        };
+        var sessionId = _harness.Sessions.OpenSession(_harness.Store.ProfileNamed("local-main")!, focusTab: false, forceNew: false);
+        var port = Start();
+        Socket? unclosed = null;
+        Task<byte[]>? waiting = null;
+        switch (left)
+        {
+            case "answered":
+                Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(await HTTPWire.ExchangeAsync(port, Health(port))));
+                await Eventually(() => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections()
+                    .Any(connection => connection.LocalEndPoint.Port == port && connection.State == TcpState.TimeWait), "TIME_WAIT");
+                break;
+            case "unclosed":
+                unclosed = await HTTPWire.ConnectAsync(port);
+                await HTTPWire.SendAsync(unclosed, Health(port));
+                Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(await HTTPWire.ReceiveAsync(unclosed)));
+                break;
+            default:
+                waiting = HTTPWire.ExchangeAsync(port, HTTPWire.Post(port,
+                    ToolCall("send_input", new JSONObject { ["session_id"] = SwiftText.UuidString(sessionId), ["text"] = "ls", ["key"] = "enter" })));
+                await Eventually(() =>
+                {
+                    lock (requested) return requested.Count == 1;
+                }, "the approval request");
+                break;
+        }
+
+        _server.Start(port);
+
+        Assert.Equal(new MCPHTTPServerState.Running(port), _server.State);
+        Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(await HTTPWire.ExchangeAsync(port, Health(port))));
+        unclosed?.Dispose();
+        if (waiting is not null)
+        {
+            await OnMainActor(() => _harness.Approvals.ApproveOnce(requested[0]));
+            Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(await waiting));
+        }
     }
 
     // Limits
@@ -349,5 +405,46 @@ public sealed class MCPHTTPServerTests : IDisposable
 
         _server.UpdateAuth("", requireAuthToken: true);
         Assert.StartsWith("HTTP/1.1 401", HTTPWire.Status(await HTTPWire.ExchangeAsync(port, HTTPWire.Post(port, Ping, token: ""))));
+    }
+
+    /// <summary>A router call that throws is answered as a JSON-RPC internal error, and the server goes on.</summary>
+    [Fact]
+    public async Task AnswersARouterExceptionAsAnInternalError()
+    {
+        using var harness = new RouterHarness(new FailingSessionManager());
+        using var server = new MCPHTTPServer(harness.Router, Token);
+        server.Start(0);
+        var port = server.BoundPort;
+
+        var answer = await HTTPWire.ExchangeAsync(port, HTTPWire.Post(port, ToolCall("list_terminals", new JSONObject(), id: 7)));
+
+        Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(answer));
+        Assert.Equal("""{"error":{"code":-32603,"message":"Internal error: session manager failed"},"id":7,"jsonrpc":"2.0"}""",
+            HTTPWire.Body(answer));
+        Assert.Equal("""{"id":1,"jsonrpc":"2.0","result":{}}""", HTTPWire.Body(await HTTPWire.ExchangeAsync(port, HTTPWire.Post(port, Ping))));
+    }
+
+    private sealed class FailingSessionManager : ITerminalSessionManager
+    {
+        private static InvalidOperationException Failure() => new("session manager failed");
+
+        public TerminalRuntimeInfo RuntimeInfo(Guid profileId) => throw Failure();
+        public IReadOnlyList<LiveSessionSummary> LiveSessions(Guid profileId) => throw Failure();
+        public IReadOnlyList<LiveSessionSummary> AllLiveSessions() => throw Failure();
+        public LiveSessionSummary? LiveSession(Guid sessionId) => throw Failure();
+        public Guid OpenSession(TerminalProfile profile, bool focusTab, bool forceNew) => throw Failure();
+
+        public Task<SessionReconnectResult> ReconnectSessionAsync(Guid? sessionId, TerminalProfile profile, bool focusTab, bool force,
+            bool waitUntilConnected, double initialDelaySeconds, double timeoutSeconds, double retryIntervalSeconds) => throw Failure();
+
+        public void CloseSession(Guid sessionId) => throw Failure();
+        public void CloseSessions(Guid profileId) => throw Failure();
+        public void SendInput(Guid sessionId, byte[] data) => throw Failure();
+
+        public Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds) =>
+            throw Failure();
+
+        public TerminalScreenSnapshot ReadScreen(Guid sessionId, int maxLines, bool includeANSI) => throw Failure();
+        public OutputReadResult ReadOutput(Guid sessionId, ulong sinceSeq, bool stripANSI) => throw Failure();
     }
 }

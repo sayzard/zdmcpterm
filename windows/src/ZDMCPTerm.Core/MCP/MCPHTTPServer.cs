@@ -337,8 +337,18 @@ public sealed class MCPHTTPServer : IDisposable
         if (call.Method == "initialize") headers["Mcp-Session-Id"] = SwiftText.UuidString(Guid.NewGuid());
         else if (request.Headers.TryGetValue("mcp-session-id", out var sessionId)) headers["Mcp-Session-Id"] = sessionId;
 
-        var response = await Task.Factory.StartNew(
-            () => _router.HandleAsync(call), CancellationToken.None, TaskCreationOptions.DenyChildAttach, _routerScheduler).Unwrap();
+        JSONRPCResponse? response;
+        try
+        {
+            response = await Task.Factory.StartNew(
+                () => _router.HandleAsync(call), CancellationToken.None, TaskCreationOptions.DenyChildAttach, _routerScheduler).Unwrap();
+        }
+        catch (Exception error)
+        {
+            // The macOS handlers cannot throw. Here one that does (a program that fails to start, a file that cannot
+            // be written) is answered as a JSON-RPC internal error rather than with a closed connection.
+            response = new JSONRPCResponse(call.Id, new JSONRPCErrorObject(-32603, $"Internal error: {error.Message}"));
+        }
         if (response is null) await RespondAsync(client, 202, "Accepted", headers, []);
         else await RespondAsync(client, 200, "OK", headers, Encoding.UTF8.GetBytes(response.ToJson()));
     }
