@@ -1,4 +1,5 @@
 using ZDMCPTerm.Core.Json;
+using ZDMCPTerm.Core.MCP;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.SSH;
 using ZDMCPTerm.Core.Storage;
@@ -6,8 +7,9 @@ using ZDMCPTerm.Core.Storage;
 namespace ZDMCPTerm.Core.Tests;
 
 /// <summary>
-/// Port of <c>Tests/ZDMCPTermCoreTests/WorkspaceStoreTests.swift</c> (the MCP export/import tool test comes with the
-/// MCP router), then the Windows port's own behavior: unreadable files kept, case-only duplicates, events.
+/// Port of <c>Tests/ZDMCPTermCoreTests/WorkspaceStoreTests.swift</c>, then the Windows port's own behavior: unreadable
+/// files kept, case-only duplicates, events. The MCP export/import tool test needs no running program, so it uses the
+/// echoing session stand-in.
 /// </summary>
 public sealed class WorkspaceStoreTests : IDisposable
 {
@@ -369,5 +371,123 @@ public sealed class WorkspaceStoreTests : IDisposable
         store.ImportSSHHosts([new SSHConfigHostEntry { Alias = "new-host" }, new SSHConfigHostEntry { Alias = "a/b" }], group.Id);
         Assert.Equal(1, changed);
         Assert.NotNull(store.ProfileNamed("a-b"));
+    }
+
+    [Fact]
+    public async Task McpExportAndImportToolsEnforceApprovalAndSecurityValidation()
+    {
+        using var harness = new RouterHarness();
+        var store = harness.Store;
+        harness.Mode = MCPSecurityMode.Smart;
+
+        // 1. Export a snapshot over MCP and list it.
+        var exportResult = await harness.CallAsync("export_terminals", new JSONObject
+        {
+            ["snapshot_name"] = "mcp-snap-1",
+            ["include_json"] = true,
+        });
+        Assert.False(exportResult.IsError, exportResult.Text);
+        Assert.Contains("mcp-snap-1.json", exportResult.Text);
+
+        var listResult = await harness.CallAsync("list_terminal_snapshots");
+        Assert.False(listResult.IsError);
+        Assert.Contains("mcp-snap-1", listResult.Text);
+
+        // 2. Imported JSON with dangerous extra ssh arguments (-oProxyCommand=...) fails before anyone is asked.
+        var approvalCount = 0;
+        harness.Approvals.ApprovalRequested += request =>
+        {
+            approvalCount++;
+            harness.Approvals.ApproveOnce(request.Id);
+        };
+
+        const string evilJson = """
+            {
+              "groups": [
+                {
+                  "name": "EvilGroup",
+                  "terminals": [
+                    {
+                      "uniqueName": "evil-box",
+                      "kind": "ssh",
+                      "ssh": {
+                        "host": "10.0.0.5",
+                        "port": 22,
+                        "extraArgs": ["-oProxyCommand=sh -c id"],
+                        "useSSHConfigAlias": false
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+        var evilImport = await harness.CallAsync("import_terminals", new JSONObject { ["json"] = evilJson });
+        Assert.True(evilImport.IsError);
+        Assert.Contains("INVALID_SSH_CONFIG", evilImport.Text);
+        Assert.Equal(0, approvalCount);
+
+        // 3. A valid import asks once in smart mode, then applies.
+        const string validJson = """
+            {
+              "groups": [
+                {
+                  "name": "Site-A",
+                  "iconName": "server.rack",
+                  "accentColor": "#5E9EFF",
+                  "terminals": [
+                    {
+                      "uniqueName": "site-a-db",
+                      "kind": "ssh",
+                      "ssh": {
+                        "host": "192.168.50.10",
+                        "port": 22,
+                        "username": "admin",
+                        "extraArgs": [],
+                        "useSSHConfigAlias": false
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+        var validImport = await harness.CallAsync("import_terminals", new JSONObject
+        {
+            ["json"] = validJson,
+            ["mode"] = "merge_update",
+        });
+        Assert.False(validImport.IsError, validImport.Text);
+        Assert.Equal(1, approvalCount);
+        Assert.NotNull(store.GroupNamed("Site-A"));
+        Assert.Equal("192.168.50.10", store.ProfileNamed("site-a-db")?.Ssh?.Host);
+
+        // 4. An import that would overwrite a read-only terminal is refused.
+        var readOnly = store.ProfileNamed("site-a-db")! with { McpAccess = MCPAccessLevel.ReadOnly };
+        store.UpdateProfile(readOnly);
+        var overwriteReadOnly = await harness.CallAsync("import_terminals", new JSONObject
+        {
+            ["json"] = validJson,
+            ["mode"] = "merge_update",
+        });
+        Assert.True(overwriteReadOnly.IsError);
+        Assert.Contains("MCP_ACCESS_DENIED", overwriteReadOnly.Text);
+
+        // 5. So is a reset while a read-only terminal exists.
+        var blockedReset = await harness.CallAsync("reset_terminals");
+        Assert.True(blockedReset.IsError);
+        Assert.Contains("MCP_ACCESS_DENIED", blockedReset.Text);
+
+        // Without it, a reset still asks even in auto-approve mode, saves a backup, and leaves Local (local-main) + SSH.
+        harness.Mode = MCPSecurityMode.AutoApprove;
+        store.UpdateProfile(readOnly with { McpAccess = MCPAccessLevel.InheritPolicy });
+        var approvalsBefore = approvalCount;
+        var resetResult = await harness.CallAsync("reset_terminals", new JSONObject { ["save_backup"] = true });
+        Assert.False(resetResult.IsError, resetResult.Text);
+        Assert.Equal(approvalsBefore + 1, approvalCount);
+        Assert.Equal(["Local", "SSH"], store.Groups.Select(g => g.Name));
+        Assert.Equal(["local-main"], store.Profiles.Select(p => p.UniqueName));
+        Assert.Equal(TerminalKind.Local, store.Profiles[0].Kind);
+        Assert.Contains(store.ListSnapshots(), snapshot => snapshot.Name.StartsWith("before-reset-", StringComparison.Ordinal));
     }
 }

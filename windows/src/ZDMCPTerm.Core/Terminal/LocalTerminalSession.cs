@@ -11,8 +11,17 @@ namespace ZDMCPTerm.Core.Terminal;
 [SupportedOSPlatform("windows")]
 public sealed class LocalTerminalSession : IDisposable
 {
-    public LocalTerminalSession(ConPtyStartInfo info, nuint maxScrollbackLines = 10_000)
+    /// <param name="outputBuffer">
+    /// Where the output goes; a session that restarts its program passes the same buffer so sequence numbers carry on.
+    /// </param>
+    /// <param name="onOutput">Sees every chunk of output after the buffer has it, on the reader thread.</param>
+    public LocalTerminalSession(
+        ConPtyStartInfo info,
+        nuint maxScrollbackLines = 10_000,
+        OutputRingBuffer? outputBuffer = null,
+        PtyOutputHandler? onOutput = null)
     {
+        OutputBuffer = outputBuffer ?? new OutputRingBuffer();
         Engine = new TerminalEngine(info.Cols, info.Rows, maxScrollbackLines) { LegacyKeysOnly = true };
         Process = new ConPtyProcess(info);
         // Write only queues, so answering from inside Feed (on the reader thread) cannot block it.
@@ -20,6 +29,7 @@ public sealed class LocalTerminalSession : IDisposable
         Process.Output += data =>
         {
             OutputBuffer.Append(data);
+            onOutput?.Invoke(data);
             Engine.Feed(data);
             OutputReceived?.Invoke();
         };
@@ -40,7 +50,7 @@ public sealed class LocalTerminalSession : IDisposable
     public ConPtyProcess Process { get; }
 
     /// <summary>Everything the program wrote, as the pseudoconsole sent it: what MCP reads, as on macOS.</summary>
-    public OutputRingBuffer OutputBuffer { get; } = new();
+    public OutputRingBuffer OutputBuffer { get; }
 
     /// <summary>The engine has new content to draw. Raised on the reader thread.</summary>
     public event Action? OutputReceived;

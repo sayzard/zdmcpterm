@@ -260,20 +260,19 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | 2 | L10n, 모델, 이름 검증, 원자적 쓰기, `WorkspaceStore`, 내보내기/가져오기 | 완료 |
 | 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 완료 |
 | 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 완료 |
-| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 진행 중: 와이어 형식과 도구 목록 완료 |
+| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 진행 중: 와이어 형식, 도구 목록, 라우터와 창 없는 세션 관리자 완료. HTTP 서버와 인증, Focus Context 남음 |
 
 ### 테스트 대응표
 
 | Swift 스위트 | Swift | C# | 비고 |
 | :--- | ---: | ---: | :--- |
 | CrossPlatformFixtureTests | 9 | 9 | C#은 macOS 파일 읽기, Windows 파일 고정, 위험 판정표 672행 재현. 추가 14건: 키 순서, 출력 형식, 입력 인코딩, 소문자 UUID, Swift가 거부하는 값 10종 |
-| WorkspaceStoreTests | 8 | 7 | `mcpExportAndImportTools…`는 5단계(MCP 라우터 필요). 추가 7건: 아래 차이점 1·2·5, BOM이 있는 파일 |
+| WorkspaceStoreTests | 8 | 8 | `mcpExportAndImportTools…`는 프로그램을 실행하지 않으므로 메모리 속 세션(`EchoSessionManager`)으로 돌림. 추가 7건: 아래 차이점 1·2·5, BOM이 있는 파일 |
 | SplitLayoutTests | 1 | 1 | 추가 1건: 이웃 이동, 탭의 세션 대체 |
 | LocalizationTests | 3 | 3 | 추가 2건: `.strings` 이스케이프, 모든 형식 지정자 처리 |
 | (Windows 전용) WindowsPathRulesTests | – | 5 + 24 | 사실 5건과 이론 행 24개: 보호 경로 표기, 하드/심볼릭 링크, 스냅샷 이름 규칙 |
 | SecurityPolicyTests | 6 | 6 | 추가 5건: 승인과 시간 초과가 겹쳐도 한 번만 결정, 이벤트 처리기 안에서 바로 응답, 시간 초과 뒤 응답 무시, 임시 승인 만료, 활동 기록 300개 |
-| SpecialKeyTests | 4 | 2 | 라우터를 거치는 2건은 5단계. 추가 4건: `ToString`에 값 없음, 긴 비밀값부터 가리기, 슬롯 범위와 1회 허가 소모, 남은 시간 표시 |
-| SecurityHardeningTests | 3 | – | 5단계(HTTP 서버, `MCPAuthStore`, 라우터 필요) |
+| SpecialKeyTests | 4 | 4 | 라우터를 거치는 2건은 Windows에서 실제 cmd.exe(macOS는 `/bin/sh`)로, 다른 OS에서는 입력을 되돌려 주는 메모리 속 세션으로 돌림. 추가 4건: `ToString`에 값 없음, 긴 비밀값부터 가리기, 슬롯 범위와 1회 허가 소모, 남은 시간 표시 |
 | (Windows 전용) WindowsCommandRiskTests | – | 7 + 110 | 사실 7건과 이론 행 110개: PowerShell/cmd 위험 명령 63(줄 이음 5, 따옴표 안 구분자 5 포함), 평범한 명령 33, POSIX와 중복 없음 7(`-Rf`, `-fR`, `\` 줄 이음 포함), 줄바꿈 뒤 `sudo` 3, `\r` 줄바꿈 4, 검사하지 못한 패턴 3, 줄 이음과 차단 패턴, 빈 패턴, 패턴 컴파일, macOS 픽스처 패턴 |
 | TerminalTextFixtureTests | 1 | 5 | Swift가 입력 97개에 대한 macOS 출력을 `Tests/Fixtures/terminal/text-macos.json`에 고정하고 C#이 재현: 이스케이프 제거 31(깨진 시퀀스, 백스페이스와 결합 문자), 출력 바이트 조각 11(조각 사이에서 잘린 UTF-8), SSH 설정 14(Foundation 줄바꿈, 정준 등가 별칭, Swift 정수 해석), 연결 상태 감지 18, 세션 제목 23 |
 | SSHConfigParserTests | 5 | 5 | 추가 2건: BOM·잘못된 UTF-8·폴더·없는 파일 읽기, Windows 경로 `Include`(Windows 전용) |
@@ -283,10 +282,14 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | (Windows 전용) LaunchSpecTests, ExecutablePathSearchTests | – | 8 + 1 | 셸 경로 결정과 거부, 표준 셸 신뢰, System32 OpenSSH, 환경 변수 이름, `~` 확장, 옵션으로 읽히는 값 제거, `ConPtyStartInfo.ForLaunch`, 현재 폴더와 상대 PATH 항목 무시(PATH를 바꾸므로 병렬 실행 안 함) |
 | (Windows 전용) SshPseudoconsoleTests | – | 이론 행 2개 | 실행 사양 → ConPTY(번들/기본, 30열) → 실제 `ssh.exe` → 출력 버퍼 → 감지기. 아래 "SSH 출력과 줄 접힘" 참고 |
 | MCPWireFixtureTests | 1 | 5 | Swift가 JSON 값 58개와 요청 24개의 해석, 값 40개의 출력(라우터의 들여쓴 형식, 서버의 압축 형식), 응답 4개, 도구 21개와 리소스 목록을 `Tests/Fixtures/mcp/wire-macos.json`에 고정하고 C#이 재현. 도구 설명은 아래 18만 다름 |
-| MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
+| (Windows 포트) MCPToolRouterTests | – | 15 + 24 | 사실 15건과 이론 행 24개: 알림·`initialize`·`ping`·없는 메서드, 도구 21개, 리소스 목록의 이름 인코딩(Foundation `urlPathAllowed`)과 읽기 오류, 퍼센트 디코딩, 분할 창 세션을 이름으로 고르지 않음, 세션 id 접두어, 승인 화면에 지금까지 친 한 줄 전체가 보임, 줄바꿈 전송(아래 20), 끊긴 세션의 종료 코드, 브로드캐스트 제외와 읽기 전용, 포커스 세션의 작업 폴더, 목록 필터, 범위 밖 `ssh_port` |
+| (Windows 포트) TerminalControlKeyTests | – | 이론 행 44개 | `send_input`의 `key` 이름. 결합 문자와 켈빈 기호 같은 경계는 Swift로 확인한 값 |
+| (Windows 전용) HeadlessSessionManagerTests | – | 6 + 4 | 실제 cmd/Windows PowerShell(번들/기본 ConPTY)로 명령 실행과 출력, 줄 끝은 CR에서만(아래 20), 종료 코드와 다시 열기, 재연결, 시작하지 못하는 프로그램(아래 19) |
+| SecurityHardeningTests | 3 | – | 5단계 남은 부분(HTTP 서버, `MCPAuthStore`) |
+| MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 남은 부분 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-08): C# 296개 — Mac 275 통과 / 21 건너뜀(Windows 전용), VM 관리자 권한 296 통과, VM 일반 권한 294 통과 / 2 건너뜀(심볼릭 링크 생성에 개발자 모드나 관리자 권한 필요). Swift 66개 전체 통과. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
+결과(2026-12-08, 라우터 단계): C# 397개 — Mac 366 통과 / 31 건너뜀(Windows 전용), VM 관리자 권한 397 통과, VM 일반 권한 395 통과 / 2 건너뜀(심볼릭 링크 생성에 개발자 모드나 관리자 권한 필요). Swift 67개 전체 통과(이 단계에서 Swift 쪽은 바뀌지 않음). 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
 
 픽스처는 `ZD_WRITE_FIXTURES=1 swift test --filter TerminalTextFixtureTests`로 다시 씁니다. 평소에는 Swift 테스트가 파일과 현재 macOS 출력이 같은지 확인하므로, macOS 쪽 동작이 바뀌면 Swift 테스트가 먼저 실패합니다.
 
@@ -332,24 +335,34 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 16. 작업 폴더 조회: macOS의 `ProcessWorkingDirectory`(`proc_pidinfo`로 셸의 현재 폴더 읽기)는 옮기지 않았습니다. PowerShell의 `Set-Location`은 프로세스의 현재 폴더를 바꾸지 않으므로 같은 방법이 맞지 않습니다. Windows는 셸 통합(OSC 7, OSC 9;9)으로 받을 계획이며, 5단계의 Focus Context는 현재 폴더가 없을 수 있다고 보고 만듭니다.
 17. MCP 요청의 숫자: macOS는 정수 인자를 `Int(double)`로 바꾸므로 64비트를 넘는 값(`"lines": 1e300`)에서 앱이 멈춥니다. Windows는 이런 값을 정수가 아닌 것으로 봅니다(`JSONValue.IntValue`가 null). 해석 규칙 나머지는 macOS와 같습니다(`1.0`과 `1e2`는 정수, 끝 쉼표 허용, 중복 키는 첫 값).
 18. 도구 설명: `create_terminal`의 `shell` 설명만 Windows 기본 셸(PowerShell 7, 없으면 Windows PowerShell)과 이름 찾기 규칙(12)으로 바꿨습니다(`MCPToolRegistry.WindowsDescriptions`). 나머지 도구 이름, 설명, 스키마는 macOS와 같습니다.
+19. 시작하지 못하는 프로그램: macOS에서 가져온 프로필의 `/bin/zsh`나 없는 작업 폴더처럼 프로그램을 시작할 수 없으면, 세션 관리자는 `TerminalSessionError.FailedToStart`를 던지고 MCP는 "Failed to start terminal session: …" 오류를 돌려줍니다. 새로 열던 세션은 남기지 않습니다. 끝난 세션을 다시 시작하다 실패하면 그 세션은 종료 코드 없는 "끊김" 상태로 남습니다. macOS 헤드리스 관리자는 다시 시작에 실패해도 세션을 "실행 중"으로 둡니다.
+20. `send_input`의 줄바꿈: macOS는 터미널 드라이버가 `\r`과 `\n` 모두에서 줄을 끝내므로 `"ls\n"`도 실행됩니다. ConPTY 안의 cmd와 PowerShell은 `\r`에서만 줄을 끝내고, `\n`을 받으면 그 줄을 입력한 채로 둡니다(VM에서 확인, Enter를 보내면 그때 실행). 그래서 Windows에서는 `text`의 `\r\n`과 `\n`을 `\r`로 바꿔 보냅니다(`MCPToolRouter.LineFeedsAsEnter`, 터미널이 붙여넣기에서 하는 변환과 같음). `key: "lf"`로 보낸 LF는 그대로 보냅니다. 승인 화면에 보이는 입력과 위험 판정에는 바꾸기 전 문자열을 씁니다.
+21. 내보내기 경로: Windows가 경로로 만들 수 없는 `path`(잘못된 문자 등)는 `INVALID_PATH: '…' is not a usable file path.`로 거부합니다. macOS에는 이런 경우가 없습니다.
+22. `ssh_port`: Swift `Int`는 64비트라서 `99999999999`도 그대로 범위 검사에서 거부됩니다. C# 모델의 포트는 32비트이므로 넘치는 값은 0으로 보고 같은 범위 오류(`INVALID_SSH_CONFIG: 'ssh_port' must be between 1 and 65535.`)를 냅니다.
+23. 라우터 스레드: macOS 라우터는 메인 액터에서 돕니다. Windows 라우터는 요청이 동시에 들어올 수 있다고 보고, 입력 중인 줄 버퍼를 잠금으로 보호하며, 위험 판정(`CommandRiskClassifier.Evaluate`, 최악의 경우 패턴 34개 × 형태 3개 × 250ms)은 `Task.Run`으로 UI 스레드 밖에서 부릅니다.
+24. `read_focused_terminal`의 `working_directory`: 16에 따라 아직 항상 `null`입니다(세션 관리자의 `WorkingDirectory` 기본 구현).
 
-1~3, 6, 8, 9의 줄 이음은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 두 가지가 있습니다.
+1~3, 6, 8, 9의 줄 이음은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 네 가지가 있습니다.
 - `rm -r -f`처럼 플래그를 나눠 쓰면 놓칩니다(Swift에서 확인). Windows에서는 PowerShell 재귀 삭제 패턴(`rm … -r`)이 잡습니다.
 - 사용자 정규식에 시간 제한이 없어, 오래 걸리는 패턴이 메인 스레드를 멈출 수 있습니다.
+- `send_input`이 줄 끝을 알아보는 방법: 라우터는 `text`에 `\r`이나 `\n` 문자가 있으면 입력 중인 줄이 끝났다고 봅니다. Swift에서 `"\r\n"`은 문자 하나이고 `\r`도 `\n`도 아니므로, `"ls\r\n"`으로 끝낸 줄은 끝난 것으로 보지 않습니다(Swift에서 확인). 그래서 다음 `send_input`의 승인 화면과 위험 판정에 앞 줄이 붙어 나옵니다. Windows도 같은 판정을 따릅니다(`MCPToolRouterTests.ApprovalsSeeTheWholeLineTypedSoFar`).
+- 재연결: 세션이 없는 프로필을 `wait_until_connected`로 재연결하면, 새 세션을 열고 그 세션이 아직 연결 중(SSH)이면 재시도 반복문이 프로그램을 한 번 더 시작합니다. Windows도 같게 두었습니다.
 
 ### 알려진 차이 (고치지 않음)
 
 - 정수: Swift `Int`는 64비트, C# 모델은 `int`(32비트)입니다. `sortOrder` 등에 ±2³¹을 넘는 값이 있는 파일은 Windows에서 읽지 못합니다. 앱이 그런 값을 쓰지 않습니다.
 - 기본값이 있는 설정 키(`securityPolicy`, `appearance`의 항목)에 `null`이 있으면 Swift는 기본값을 쓰고 C#은 파일 읽기에 실패합니다. 두 앱 모두 `null`을 쓰지 않으므로(값이 없으면 키를 생략) 손으로 고친 파일에서만 생깁니다.
+- 기본(inbox) ConPTY의 출력: 번들 ConPTY를 시작하지 못해 기본 ConPTY로 돌아가면, cmd가 줄바꿈 대신 커서 이동을 보내는 경우가 있어 이스케이프를 지운 출력(`read_terminal_output`, `run_command`의 `output`, 창 없는 관리자의 화면)에서 출력과 다음 프롬프트가 한 줄로 붙습니다(VM에서 확인). 번들 ConPTY는 줄바꿈을 씁니다. GUI의 세션 관리자는 macOS 앱처럼 화면을 그린 결과(엔진)에서 `read_terminal_screen`을 읽을 예정입니다.
 - 정규식 문법(ICU와 .NET, 33개 구문을 양쪽에서 실행해 비교):
   - .NET이 거부하는 ICU 문법은 위 6에 따라 "일치"로 처리됩니다. 소유 수량자(`a++`), `\h`, `\R`, `\Q…\E`, `\x{41}`, `\p{Alphabetic}`, `\N{…}`, `(?w)`, `\X`가 해당합니다. macOS에서 이런 차단 패턴을 쓴 `workspace.json`을 Windows에서 열면 모든 MCP 명령이 막히고 사유에 그 패턴이 나옵니다.
   - 양쪽 모두 받지만 뜻이 다른 것: `[[:alpha:]]`(.NET에서는 POSIX 문자 클래스가 아님), `(?i)straße`가 `STRASSE`와 일치(ICU만), `[a-z-[aeiou]]`(.NET은 차집합), `\0101`(ICU는 8진수), `a{,3}`(ICU는 오류, .NET은 글자 그대로), `.`이 `\r`·U+2028과 일치(.NET만, 일치가 늘어나는 쪽). 줄 끝 처리 차이는 위 9로 맞췄습니다.
 
 ## 9. 다음 단계
 
-1. Core 포팅 5단계(8절): MCP 서버와 라우터. 라우터가 쓰는 `TerminalControlKey`와 세션 관리자 프로토콜도 이때 옮깁니다. MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
+1. Core 포팅 5단계(8절)의 남은 부분: HTTP 서버와 인증(`MCPAuthStore`, `SecurityHardeningTests` 3건, `MCPServerIntegrationTests` 5건을 창 없는 세션 관리자로), Focus Context(9건, 현재 폴더가 없을 수 있음). MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
    - 승인 시간 초과는 타이머 스레드에서 `ApprovalResolved`와 `Changed`를 냅니다. 처리기가 WPF 객체를 직접 건드리면 예외가 처리되지 않아 앱이 끝나므로, 처리기는 `Dispatcher`로 넘겨야 합니다.
-   - `Evaluate`에는 전체 시간 제한이 없습니다. 최악의 경우 패턴 34개 × 형태 3개 × 250ms이므로 UI 스레드에서 부르지 않습니다.
+   - `Evaluate`에는 전체 시간 제한이 없습니다. 라우터는 `Task.Run`으로 부르고(23), UI에서 직접 부를 때도 UI 스레드 밖에서 부릅니다.
+   - GUI 세션 관리자는 `ITerminalSessionManager`를 구현합니다. `LocalTerminalSession`을 잠금 안에서 `Dispose`하지 않습니다(`HeadlessSessionManager`처럼 잠금 안에서 떼어 내고 밖에서 정리). 정리는 읽기 스레드를 기다리고, 읽기 스레드의 출력 처리기가 같은 잠금을 잡을 수 있기 때문입니다.
 2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).

@@ -102,6 +102,22 @@ public static class SwiftText
         return info.LengthInTextElements <= count ? text : info.SubstringByTextElements(0, count);
     }
 
+    /// <summary>
+    /// Swift's <c>hasPrefix</c> for an ASCII <paramref name="prefix"/>: the text starts with it and a character
+    /// (grapheme cluster) starts right after it, so <c>"#\u0301x"</c> does not start with <c>"#"</c>.
+    /// </summary>
+    public static bool HasPrefix(string text, string prefix) =>
+        text.StartsWith(prefix, StringComparison.Ordinal)
+        && (prefix.Length == 0 || text.Length == prefix.Length
+            || StringInfo.GetNextTextElementLength(text.AsSpan(prefix.Length - 1)) == 1);
+
+    /// <summary>Swift's <c>String.suffix(n)</c>: the last <paramref name="count"/> grapheme clusters.</summary>
+    public static string Suffix(string text, int count)
+    {
+        var characters = Characters(text).ToList();
+        return characters.Count <= count ? text : string.Concat(characters.Skip(characters.Count - count));
+    }
+
     /// <summary>The grapheme clusters of <paramref name="text"/>, as Swift iterates a <c>String</c>.</summary>
     public static IEnumerable<string> Characters(string text)
     {

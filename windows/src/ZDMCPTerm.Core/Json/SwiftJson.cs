@@ -127,4 +127,7 @@ public sealed class StrictEnumConverter<TEnum> : JsonConverter<TEnum> where TEnu
 
     /// <summary>The raw string of <paramref name="value"/>.</summary>
     public static string RawValue(TEnum value) => ByValue[value];
+
+    /// <summary>The case whose raw string is exactly <paramref name="raw"/>, like Swift's <c>init?(rawValue:)</c>.</summary>
+    public static bool TryFromRawValue(string raw, out TEnum value) => ByName.TryGetValue(raw, out value);
 }
