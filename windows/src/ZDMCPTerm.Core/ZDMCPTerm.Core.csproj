@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ZDMCPTerm.Core</RootNamespace>
+    <AssemblyName>ZDMCPTerm.Core</AssemblyName>
+  </PropertyGroup>
+
+  <!-- The bundled ConPTY (conpty.dll + OpenConsole.exe); ConptyNativePlatform is set in Directory.Build.props. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.Console.ConPTY" Version="1.25.261109001" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(ZdNativeDir)ghostty-vt.dll" Condition="Exists('$(ZdNativeDir)ghostty-vt.dll')"
+          Link="ghostty-vt.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(ZdNativeDir)ghostty-vt.pdb" Condition="Exists('$(ZdNativeDir)ghostty-vt.pdb')"
+          Link="ghostty-vt.pdb" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(ZdNativeDir)libghostty-vt.dylib" Condition="Exists('$(ZdNativeDir)libghostty-vt.dylib')"
+          Link="libghostty-vt.dylib" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ZDMCPTerm.Core.Tests" />
+  </ItemGroup>
+
+</Project>

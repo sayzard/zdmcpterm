@@ -1,0 +1,39 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Version>0.1.0</Version>
+    <Product>zdmcpterm</Product>
+    <Company>zdmcpterm</Company>
+    <Copyright>MIT License</Copyright>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en;ko</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!--
+    Build for the machine's own runtime unless one is given, so NuGet copies the native
+    ConPTY files (conpty.dll, OpenConsole.exe) and our native libghostty-vt next to the exe.
+  -->
+  <PropertyGroup>
+    <ZdHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</ZdHostArch>
+    <ZdHostOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</ZdHostOS>
+    <ZdHostOS Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</ZdHostOS>
+    <ZdHostOS Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</ZdHostOS>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(ZdHostOS)-$(ZdHostArch)</RuntimeIdentifier>
+    <SelfContained Condition="'$(SelfContained)' == ''">false</SelfContained>
+    <ZdNativeDir>$(MSBuildThisFileDirectory)native\$(RuntimeIdentifier)\</ZdNativeDir>
+  </PropertyGroup>
+
+  <!--
+    Which OpenConsole.exe the Microsoft.Windows.Console.ConPTY package copies (to arm64\ or x64\ next to
+    conpty.dll). Its props read this before a project file's own properties are evaluated, so it is set here.
+    Without OpenConsole.exe, conpty.dll quietly falls back to the inbox conhost.exe.
+  -->
+  <PropertyGroup>
+    <ConptyNativePlatform Condition="'$(RuntimeIdentifier)' == 'win-arm64'">ARM64</ConptyNativePlatform>
+    <ConptyNativePlatform Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</ConptyNativePlatform>
+  </PropertyGroup>
+</Project>

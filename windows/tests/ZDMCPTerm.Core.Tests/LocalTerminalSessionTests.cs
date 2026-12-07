@@ -1,0 +1,286 @@
+using System.Diagnostics;
+using System.Net.Sockets;
+using System.Runtime.Versioning;
+using System.Text;
+using System.Text.RegularExpressions;
+using ZDMCPTerm.Core.Terminal;
+
+namespace ZDMCPTerm.Core.Tests;
+
+/// <summary>
+/// The headless Windows terminal: a real program in a pseudoconsole, read back through libghostty-vt.
+/// Skipped on other platforms.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public partial class LocalTerminalSessionTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
+    private static readonly string System32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
+    private static readonly string Cmd = Path.Combine(System32, "cmd.exe");
+    private static readonly string WindowsPowerShell = Path.Combine(System32, @"WindowsPowerShell\v1.0\powershell.exe");
+    private static readonly string Ssh = Path.Combine(System32, @"OpenSSH\ssh.exe");
+
+    private static void RequireWindows() => Assert.SkipUnless(OperatingSystem.IsWindows(), "needs Windows ConPTY");
+
+    private static ITestOutputHelper? Log => TestContext.Current.TestOutputHelper;
+
+    private static LocalTerminalSession Start(string commandLine, ConPtyFlavor flavor = ConPtyFlavor.Auto, ushort cols = 80, ushort rows = 24)
+    {
+        var session = new LocalTerminalSession(new ConPtyStartInfo(commandLine)
+        {
+            Flavor = flavor,
+            Cols = cols,
+            Rows = rows,
+            // PowerShell 7 (which may run this test) puts its own module paths here, and Windows PowerShell
+            // then fails to load PSReadLine. The app starts from Explorer and never sees this.
+            Environment = new Dictionary<string, string?> { ["PSModulePath"] = null },
+        });
+        Log?.WriteLine($"started pid {session.Process.ProcessId}, bundled ConPTY: {session.Process.UsesBundledConPty}"
+            + (session.Process.BundledFallbackReason is { } reason ? $" (fallback: {reason})" : ""));
+        return session;
+    }
+
+    private static async Task<string> WaitForScreen(LocalTerminalSession session, Func<string, bool> condition, string what)
+    {
+        var clock = Stopwatch.StartNew();
+        var screen = "";
+        while (clock.Elapsed < Timeout)
+        {
+            // Unwrapped, so a prompt that wraps at the right edge is still one line.
+            screen = session.Engine.ReadAllText(unwrap: true);
+            if (condition(screen)) return screen;
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+        Assert.Fail($"timed out waiting for {what}; the screen was:\n{screen}");
+        return screen;
+    }
+
+    private static Task<int> WaitForExit(LocalTerminalSession session) => WaitForExit(session.Process);
+
+    private static async Task<int> WaitForExit(ConPtyProcess process)
+    {
+        try
+        {
+            return await process.Completion.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail("the program did not exit");
+            throw;
+        }
+    }
+
+    private static bool HasLine(string screen, string line) =>
+        screen.Split('\n').Any(candidate => candidate.TrimEnd() == line);
+
+    [Theory]
+    [InlineData(ConPtyFlavor.Bundled)]
+    [InlineData(ConPtyFlavor.Inbox)]
+    public async Task CmdOutputReachesTheScreen(ConPtyFlavor flavor)
+    {
+        RequireWindows();
+        // Wired by hand (as LocalTerminalSession does) to tap the raw bytes from the very first one.
+        var raw = new MemoryStream();
+        using var engine = new TerminalEngine(80, 24);
+        using var process = new ConPtyProcess(new ConPtyStartInfo($"\"{Cmd}\" /d /c echo hello-conpty") { Flavor = flavor });
+        engine.ReplyToPty += reply => process.Write(reply);
+        process.Output += data =>
+        {
+            lock (raw) raw.Write(data);
+            engine.Feed(data);
+        };
+        process.Start();
+
+        Assert.Equal(0, await WaitForExit(process));
+        var screen = engine.ReadAllText();
+        Assert.True(HasLine(screen, "hello-conpty"), $"screen:\n{screen}");
+        Assert.Equal(flavor == ConPtyFlavor.Bundled, process.UsesBundledConPty);
+
+        lock (raw)
+        {
+            // What each ConPTY sends, recorded in docs/WINDOWS_PORT.ko.md.
+            Log?.WriteLine($"{flavor} raw output ({raw.Length} bytes): {Escape(raw.ToArray())}");
+        }
+    }
+
+    [Fact]
+    public async Task BundledConPtyRunsOpenConsole()
+    {
+        RequireWindows();
+        var before = Process.GetProcessesByName("OpenConsole").Select(process => process.Id).ToHashSet();
+        using var session = Start($"\"{Cmd}\" /d /k", ConPtyFlavor.Bundled);
+        await WaitForScreen(session, screen => screen.Contains('>'), "the cmd prompt");
+        var started = Process.GetProcessesByName("OpenConsole").Where(process => !before.Contains(process.Id)).ToList();
+        foreach (var process in started) Log?.WriteLine($"OpenConsole pid {process.Id}: {TryGetPath(process)}");
+        Assert.NotEmpty(started);
+        var expectedDirectory = Path.Combine(AppContext.BaseDirectory, RuntimeArchitectureFolder());
+        Assert.Contains(started, process =>
+            string.Equals(Path.GetDirectoryName(TryGetPath(process)), expectedDirectory, StringComparison.OrdinalIgnoreCase));
+        session.Send("exit\r");
+        Assert.Equal(0, await WaitForExit(session));
+    }
+
+    [Fact]
+    public async Task ReportsTheExitCode()
+    {
+        RequireWindows();
+        using var session = Start($"\"{Cmd}\" /d /c exit 7");
+        Assert.Equal(7, await WaitForExit(session));
+    }
+
+    [Fact]
+    public async Task RunsAnInteractivePowerShellCommand()
+    {
+        RequireWindows();
+        using var session = Start($"\"{WindowsPowerShell}\" -NoLogo -NoProfile");
+        await WaitForScreen(session, screen => Regex.IsMatch(screen, @"PS [A-Z]:\\[^\n]*> *$"), "the PowerShell prompt");
+
+        session.Send("Write-Output ('zd' + 'term' + 42)\r");
+        await WaitForScreen(session, screen => HasLine(screen, "zdterm42"), "the command's output");
+
+        session.Send("exit 3\r");
+        Assert.Equal(3, await WaitForExit(session));
+    }
+
+    [Fact]
+    public async Task KoreanTextRoundTripsThroughThePseudoConsole()
+    {
+        RequireWindows();
+        using var session = Start($"\"{WindowsPowerShell}\" -NoLogo -NoProfile");
+        await WaitForScreen(session, screen => Regex.IsMatch(screen, @"PS [A-Z]:\\[^\n]*> *$"), "the PowerShell prompt");
+        // Typed as UTF-8 keyboard input, echoed by PSReadLine and printed by the command.
+        session.Send("[Console]::OutputEncoding = [Text.Encoding]::UTF8; Write-Output ('한글' + '입력')\r");
+        await WaitForScreen(session, screen => HasLine(screen, "한글입력"), "the Korean output");
+        session.Send("exit\r");
+        await WaitForExit(session);
+    }
+
+    [Fact]
+    public async Task ResizeReachesTheProgram()
+    {
+        RequireWindows();
+        using var session = Start($"\"{WindowsPowerShell}\" -NoLogo -NoProfile", cols: 80, rows: 24);
+        await WaitForScreen(session, screen => Regex.IsMatch(screen, @"PS [A-Z]:\\[^\n]*> *$"), "the PowerShell prompt");
+
+        session.Resize(101, 31);
+        Assert.Equal(((ushort)101, (ushort)31), session.Engine.Size);
+        session.Send("Write-Output \"size=$([Console]::WindowWidth)x$([Console]::WindowHeight)\"\r");
+        await WaitForScreen(session, screen => HasLine(screen, "size=101x31"), "the new size");
+        session.Send("exit\r");
+        await WaitForExit(session);
+    }
+
+    [Fact]
+    public async Task KillEndsTheWholeProcessTree()
+    {
+        RequireWindows();
+        // cmd starts PowerShell, which prints its own process id and then sleeps.
+        using var session = Start($"\"{Cmd}\" /d /c \"\"{WindowsPowerShell}\" -NoLogo -NoProfile -Command \"Write-Output ('child=' + $PID); Start-Sleep 120\"\"");
+        var screen = await WaitForScreen(session, screen => ChildPid().IsMatch(screen), "the child's process id");
+        var childPid = int.Parse(ChildPid().Match(screen).Groups[1].Value);
+        using var child = Process.GetProcessById(childPid);
+
+        session.Process.Kill();
+        Assert.Equal(1, await WaitForExit(session));
+        await child.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(Timeout, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task DisposingASessionEndsItsProgram()
+    {
+        RequireWindows();
+        var session = Start($"\"{Cmd}\" /d /k");
+        await WaitForScreen(session, screen => screen.Contains('>'), "the cmd prompt");
+        using var shell = Process.GetProcessById(session.Process.ProcessId);
+        var clock = Stopwatch.StartNew();
+        session.Dispose();
+        Log?.WriteLine($"dispose took {clock.ElapsedMilliseconds} ms");
+        await shell.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(Timeout, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SshHostKeyPromptAppearsOnTheScreen()
+    {
+        RequireWindows();
+        Assert.SkipUnless(File.Exists(Ssh), $"no {Ssh}");
+        Assert.SkipUnless(CanConnect("127.0.0.1", 22), "no sshd on 127.0.0.1:22");
+
+        // A throwaway known_hosts, so the host key is always new.
+        var knownHosts = Path.Combine(Path.GetTempPath(), $"zdmcpterm-known-hosts-{Guid.NewGuid():N}");
+        try
+        {
+            var commandLine = WindowsCommandLine.Build(Ssh,
+            [
+                "-o", $"UserKnownHostsFile={knownHosts}",
+                "-o", $"GlobalKnownHostsFile={knownHosts}",
+                "-o", "StrictHostKeyChecking=ask",
+                "-o", "BatchMode=no",
+                "-p", "22",
+                $"{Environment.UserName}@127.0.0.1",
+            ]);
+            using var session = Start(commandLine);
+            var screen = await WaitForScreen(session,
+                screen => screen.Contains("Are you sure you want to continue connecting", StringComparison.Ordinal),
+                "the host key prompt");
+            Log?.WriteLine(screen);
+
+            session.Send("no\r");
+            Assert.Equal(255, await WaitForExit(session));
+            Assert.False(File.Exists(knownHosts) && File.ReadAllText(knownHosts).Contains("127.0.0.1"), "the key was saved after answering no");
+        }
+        finally
+        {
+            File.Delete(knownHosts);
+        }
+    }
+
+    private static bool CanConnect(string host, int port)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            return client.ConnectAsync(host, port).Wait(TimeSpan.FromSeconds(2)) && client.Connected;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static string? TryGetPath(Process process)
+    {
+        try
+        {
+            return process.MainModule?.FileName;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string RuntimeArchitectureFolder() =>
+        System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
+        {
+            System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
+            System.Runtime.InteropServices.Architecture.X64 => "x64",
+            var other => other.ToString().ToLowerInvariant(),
+        };
+
+    private static string Escape(byte[] bytes)
+    {
+        var builder = new StringBuilder();
+        foreach (var rune in Encoding.UTF8.GetString(bytes).EnumerateRunes())
+        {
+            if (rune.Value == 0x1b) builder.Append("\\e");
+            else if (rune.Value == '\r') builder.Append("\\r");
+            else if (rune.Value == '\n') builder.Append("\\n");
+            else if (rune.Value < 0x20 || rune.Value == 0x7f) builder.Append($"\\x{rune.Value:x2}");
+            else builder.Append(rune.ToString());
+        }
+        return builder.ToString();
+    }
+
+    [GeneratedRegex(@"child=(\d+)")]
+    private static partial Regex ChildPid();
+}
