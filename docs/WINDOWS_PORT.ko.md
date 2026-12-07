@@ -258,7 +258,7 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | 1 | 공용 JSON 픽스처 (Swift 쪽 고정) | 완료 |
 | 2 | L10n, 모델, 이름 검증, 원자적 쓰기, `WorkspaceStore`, 내보내기/가져오기 | 완료 |
 | 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 완료 |
-| 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 예정 |
+| 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 완료 |
 | 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 예정 |
 
 ### 테스트 대응표
@@ -274,11 +274,23 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | SpecialKeyTests | 4 | 2 | 라우터를 거치는 2건은 5단계. 추가 4건: `ToString`에 값 없음, 긴 비밀값부터 가리기, 슬롯 범위와 1회 허가 소모, 남은 시간 표시 |
 | SecurityHardeningTests | 3 | – | 5단계(HTTP 서버, `MCPAuthStore`, 라우터 필요) |
 | (Windows 전용) WindowsCommandRiskTests | – | 7 + 110 | 사실 7건과 이론 행 110개: PowerShell/cmd 위험 명령 63(줄 이음 5, 따옴표 안 구분자 5 포함), 평범한 명령 33, POSIX와 중복 없음 7(`-Rf`, `-fR`, `\` 줄 이음 포함), 줄바꿈 뒤 `sudo` 3, `\r` 줄바꿈 4, 검사하지 못한 패턴 3, 줄 이음과 차단 패턴, 빈 패턴, 패턴 컴파일, macOS 픽스처 패턴 |
-| SSHConfigParserTests, SessionTitleTests, OutputRingBufferTests, PastedImageStagingTests | 5, 3, 2, 6 | – | 4단계 |
+| TerminalTextFixtureTests | 1 | 5 | Swift가 입력 97개에 대한 macOS 출력을 `Tests/Fixtures/terminal/text-macos.json`에 고정하고 C#이 재현: 이스케이프 제거 31(깨진 시퀀스, 백스페이스와 결합 문자), 출력 바이트 조각 11(조각 사이에서 잘린 UTF-8), SSH 설정 14(Foundation 줄바꿈, 정준 등가 별칭, Swift 정수 해석), 연결 상태 감지 18, 세션 제목 23 |
+| SSHConfigParserTests | 5 | 5 | 추가 2건: BOM·잘못된 UTF-8·폴더·없는 파일 읽기, Windows 경로 `Include`(Windows 전용) |
+| SessionTitleTests | 3 | 3 | |
+| OutputRingBufferTests | 2 | 2 | 추가 4건: 받은 바이트 복사, 버퍼보다 큰 조각, `Clear` 뒤 순번과 시각, 마지막 줄 |
+| PastedImageStagingTests | 6 | 6 | 비공개 확인은 Windows에서 ACL(사용자, SYSTEM, Administrators만)로 합니다. 추가 4건: 기본 위치, 숨김 파일 유지, 다른 프로그램이 연 파일 건너뜀(Windows 전용), 링크는 링크만 지움 |
+| (Windows 전용) LaunchSpecTests, ExecutablePathSearchTests | – | 8 + 1 | 셸 경로 결정과 거부, 표준 셸 신뢰, System32 OpenSSH, 환경 변수 이름, `~` 확장, 옵션으로 읽히는 값 제거, `ConPtyStartInfo.ForLaunch`, 현재 폴더와 상대 PATH 항목 무시(PATH를 바꾸므로 병렬 실행 안 함) |
+| (Windows 전용) SshPseudoconsoleTests | – | 이론 행 2개 | 실행 사양 → ConPTY(번들/기본, 30열) → 실제 `ssh.exe` → 출력 버퍼 → 감지기. 아래 "SSH 출력과 줄 접힘" 참고 |
 | MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-08): C# 253개 — Mac 238 통과 / 15 건너뜀(Windows 전용), VM 252 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests`, `LocalizationTests`, `SecurityPolicyTests` 18/18 통과. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
+결과(2026-12-08): C# 295개 — Mac 275 통과 / 20 건너뜀(Windows 전용), VM 294 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift 66개 전체 통과. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
+
+픽스처는 `ZD_WRITE_FIXTURES=1 swift test --filter TerminalTextFixtureTests`로 다시 씁니다. 평소에는 Swift 테스트가 파일과 현재 macOS 출력이 같은지 확인하므로, macOS 쪽 동작이 바뀌면 Swift 테스트가 먼저 실패합니다.
+
+### SSH 출력과 줄 접힘
+
+감지기는 줄 단위로 문구를 찾으므로, ConPTY가 창 너비에서 줄을 나누면 `could not resolve hostname`이 두 줄로 갈라지고 뒷줄이 원격 셸 출력으로 잘못 판정될 수 있습니다. 30열 창에서 실제 `ssh.exe`로 확인한 결과, 번들 ConPTY와 Windows 기본 ConPTY 모두 접힌 줄을 CRLF 없이 한 줄로 보냈습니다. 그래서 감지기는 macOS와 같은 원시 출력에서 동작합니다. Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 나옵니다(한국어 Windows에서는 "알려진 호스트가 없습니다."). 감지기는 OpenSSH가 영어로 쓰는 앞부분만 봅니다.
 
 ### macOS와 일부러 다르게 한 점
 
@@ -299,6 +311,15 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
    - 줄 이음: 패턴은 줄바꿈에서 멈추므로, 긴 명령을 여러 줄로 나누면 다음 줄의 플래그를 보지 못합니다. 줄 끝의 `` ` ``(PowerShell), `^`(cmd), `\`(POSIX 셸)는 지우고 다음 줄과 합칩니다. 줄 끝의 `|`, 다음 줄 처음의 `|`도 합칩니다. 그래서 `"rm \\\n-rf /x"`는 `"rm  -rf /x"`로도 검사합니다. macOS는 bash 형태(`rm \` 다음 줄 `-rf /x`)를 놓칩니다(Swift에서 확인).
 10. 승인 대기열: 응답 대기를 등록한 뒤 `ApprovalRequested`를 내므로 처리기 안에서 바로 응답해도 됩니다(macOS는 이 경우 시간 초과까지 기다림). 승인과 시간 초과가 겹쳐도 결정은 한 번만 나고, 늦은 응답은 `false`를 돌려주며 아무것도 바꾸지 않습니다.
 11. 특수키: macOS처럼 메모리에만 둡니다(DPAPI나 자격 증명 관리자에 저장하지 않음). C# 레코드의 기본 `ToString`이 값을 출력하므로 `SpecialKeySlot`은 값을 빼고 출력합니다.
+12. 실행 파일 결정: `CreateProcess`는 이름만 받으면 앱 폴더와 현재 폴더를 PATH보다 먼저 찾으므로, 그곳에 심어 둔 `ssh.exe`나 `pwsh.exe`가 실행될 수 있습니다. 그래서 셸과 ssh는 `ExecutablePath.Resolve`로 절대 경로를 정해 넘깁니다.
+    - 이름은 System32, Windows 폴더, 절대 경로인 PATH 항목 순서로 찾고, 확장자가 없으면 `.exe`를 붙입니다. 현재 폴더와 상대 경로 PATH 항목은 보지 않습니다.
+    - 상대 경로(`.\x.exe`, `C:x.exe`)와 명령줄(`pwsh -NoLogo`)은 거부하고 터미널을 시작하지 않습니다(`FileNotFoundException`). 셸 설정은 프로그램 하나의 경로입니다.
+    - ssh는 `System32\OpenSSH\ssh.exe`를 먼저 씁니다. macOS는 `/usr/bin/ssh`로 고정입니다.
+    - 실행 사양의 환경 변수 이름은 Windows에서 대소문자를 구분하지 않습니다(`term`이 있으면 `TERM`으로 덮어씀). `ConPtyStartInfo.ForLaunch`는 사양의 환경만 넘기고 앱 프로세스의 나머지 변수는 지웁니다.
+13. 표준 셸 신뢰: macOS는 경로 문자열을 `/etc/shells` 등과 비교합니다. Windows는 `Resolve`로 실제로 실행될 파일을 정한 뒤, 관리자만 쓸 수 있는 설치 폴더의 cmd, Windows PowerShell(64/32비트), WSL, PowerShell 7, Git Bash 경로와 대소문자 무시로 비교합니다. 짧은 이름(8.3)이나 링크처럼 다른 표기는 확인을 한 번 더 받을 뿐입니다.
+14. 로컬 셸 인자: macOS는 로그인 셸(`-l`)로 시작합니다. Windows 셸에는 그런 구분이 없으므로 인자 없이 시작합니다.
+15. 붙여넣은 이미지 위치: macOS는 임시 폴더(사용자별 `$TMPDIR`)에 0600으로 씁니다. Windows의 `%TEMP%`는 공유 폴더를 가리킬 수 있으므로 `%LOCALAPPDATA%\zdmcpterm\paste`에 쓰고, 그 폴더가 물려받는 ACL(사용자, SYSTEM, Administrators)로 비공개를 지킵니다. 다른 프로그램이 연 파일은 Windows가 지우지 못하므로 정리할 때 건너뛰고 다음 정리에서 다시 시도합니다. 셸에 붙여넣을 경로 표기(`ShellEscaped`)는 POSIX 셸용만 옮겼고, cmd/PowerShell용은 붙여넣기를 UI에 연결할 때 받는 프로그램에 맞춰 정합니다.
+16. 작업 폴더 조회: macOS의 `ProcessWorkingDirectory`(`proc_pidinfo`로 셸의 현재 폴더 읽기)는 옮기지 않았습니다. PowerShell의 `Set-Location`은 프로세스의 현재 폴더를 바꾸지 않으므로 같은 방법이 맞지 않습니다. Windows는 셸 통합(OSC 7, OSC 9;9)으로 받을 계획이며, 5단계의 Focus Context는 현재 폴더가 없을 수 있다고 보고 만듭니다.
 
 1~3, 6, 8, 9의 줄 이음은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 두 가지가 있습니다.
 - `rm -r -f`처럼 플래그를 나눠 쓰면 놓칩니다(Swift에서 확인). Windows에서는 PowerShell 재귀 삭제 패턴(`rm … -r`)이 잡습니다.
@@ -314,7 +335,7 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 
 ## 9. 다음 단계
 
-1. Core 포팅 4~5단계(8절): 터미널/SSH 보조 기능 → MCP 서버와 라우터. MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
+1. Core 포팅 5단계(8절): MCP 서버와 라우터. 라우터가 쓰는 `TerminalControlKey`와 세션 관리자 프로토콜도 이때 옮깁니다. MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
    - 승인 시간 초과는 타이머 스레드에서 `ApprovalResolved`와 `Changed`를 냅니다. 처리기가 WPF 객체를 직접 건드리면 예외가 처리되지 않아 앱이 끝나므로, 처리기는 `Dispatcher`로 넘겨야 합니다.
    - `Evaluate`에는 전체 시간 제한이 없습니다. 최악의 경우 패턴 34개 × 형태 3개 × 250ms이므로 UI 스레드에서 부르지 않습니다.
 2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace ZDMCPTerm.Core.SSH;
@@ -14,4 +15,16 @@ public sealed record SSHConfigHostEntry
 
     [JsonIgnore]
     public string Id => Alias;
+
+    /// <summary><c>user@host:port</c>, leaving out an empty user and port 22.</summary>
+    [JsonIgnore]
+    public string Summary
+    {
+        get
+        {
+            var userPrefix = string.IsNullOrEmpty(User) ? "" : $"{User}@";
+            var portSuffix = Port is { } port && port != 22 ? $":{port.ToString(CultureInfo.InvariantCulture)}" : "";
+            return $"{userPrefix}{HostName ?? Alias}{portSuffix}";
+        }
+    }
 }

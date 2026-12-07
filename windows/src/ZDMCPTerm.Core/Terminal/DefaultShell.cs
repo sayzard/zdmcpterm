@@ -4,8 +4,9 @@ namespace ZDMCPTerm.Core.Terminal;
 public static class DefaultShell
 {
     /// <summary>
-    /// Windows: PowerShell 7 (<c>pwsh.exe</c> on PATH) if installed, else Windows PowerShell. Elsewhere (tests on
-    /// macOS): <c>$SHELL</c>, else <c>/bin/zsh</c>, as the macOS app does.
+    /// Windows: PowerShell 7 (<c>pwsh.exe</c>, found as <see cref="ExecutablePath.Resolve"/> finds a bare name) if
+    /// installed, else Windows PowerShell. Elsewhere (tests on macOS): <c>$SHELL</c>, else <c>/bin/zsh</c>, as the
+    /// macOS app does.
     /// </summary>
     public static string Path()
     {
@@ -14,11 +15,7 @@ public static class DefaultShell
             var shell = Environment.GetEnvironmentVariable("SHELL");
             return string.IsNullOrEmpty(shell) ? "/bin/zsh" : shell;
         }
-        var pwsh = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(dir => System.IO.Path.Combine(dir.Trim(), "pwsh.exe"))
-            .FirstOrDefault(File.Exists);
-        return pwsh ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
-            @"WindowsPowerShell\v1.0\powershell.exe");
+        return ExecutablePath.Resolve("pwsh.exe")
+            ?? System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     }
 }

@@ -1,0 +1,763 @@
+{
+  "bytes" : [
+    {
+      "chunks" : [
+        "aGn/IQ=="
+      ],
+      "established" : true,
+      "raw" : "hi�!",
+      "text" : "hi�!"
+    },
+    {
+      "chunks" : [
+        "4oI="
+      ],
+      "established" : true,
+      "raw" : "�",
+      "text" : "�"
+    },
+    {
+      "chunks" : [
+        "4oJB"
+      ],
+      "established" : true,
+      "raw" : "�A",
+      "text" : "�A"
+    },
+    {
+      "chunks" : [
+        "wK8="
+      ],
+      "established" : true,
+      "raw" : "��",
+      "text" : "��"
+    },
+    {
+      "chunks" : [
+        "7aCA"
+      ],
+      "established" : true,
+      "raw" : "���",
+      "text" : "���"
+    },
+    {
+      "chunks" : [
+        "9JCAgA=="
+      ],
+      "established" : true,
+      "raw" : "����",
+      "text" : "����"
+    },
+    {
+      "chunks" : [
+        "8J8=",
+        "mIA="
+      ],
+      "established" : true,
+      "raw" : "😀",
+      "text" : "😀"
+    },
+    {
+      "chunks" : [
+        "G1v/bXg="
+      ],
+      "established" : true,
+      "raw" : "\u001b[�mx",
+      "text" : "x"
+    },
+    {
+      "chunks" : [
+        "77u/eA=="
+      ],
+      "established" : true,
+      "raw" : "﻿x",
+      "text" : "﻿x"
+    },
+    {
+      "chunks" : [
+        "V2VsY29tZSB0byBVYnVudHUNCg=="
+      ],
+      "established" : true,
+      "raw" : "Welcome to Ubuntu\r\n",
+      "text" : "Welcome to Ubuntu\n"
+    },
+    {
+      "chunks" : [
+        "ZGVwbG95QGRiJ3MgcGFzc3dvcmQ6IA=="
+      ],
+      "established" : false,
+      "raw" : "deploy@db's password: ",
+      "text" : "deploy@db's password: "
+    }
+  ],
+  "defaultTitles" : [
+    {
+      "profileName" : "prod-api",
+      "sessionIndex" : 1,
+      "title" : "prod-api"
+    },
+    {
+      "profileName" : "prod-api",
+      "sessionIndex" : 2,
+      "title" : "prod-api #2"
+    },
+    {
+      "profileName" : "x",
+      "sessionIndex" : 0,
+      "title" : "x"
+    },
+    {
+      "profileName" : "x",
+      "sessionIndex" : -1,
+      "title" : "x"
+    },
+    {
+      "profileName" : "운영",
+      "sessionIndex" : 12,
+      "title" : "운영 #12"
+    }
+  ],
+  "detector" : [
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : ""
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : "   \n\t\n"
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : "password",
+      "text" : "deploy@192.0.2.30's password: "
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : "password",
+      "text" : "PASSWORD:"
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : "passphrase",
+      "text" : "Enter PASSPHRASE for key '/x':"
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : "otp",
+      "text" : "Verification code:"
+    },
+    {
+      "established" : true,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : "Welcome\u000bdeploy@x:~$ "
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : "password",
+      "text" : "Permission denied, please try again. deploy@x's password: "
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : "  yes "
+    },
+    {
+      "established" : true,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : "Last login: Thudeploy@x:~$"
+    },
+    {
+      "established" : false,
+      "fatal" : "host_key_changed",
+      "prompt" : null,
+      "text" : "@@@@\fWARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!"
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : "ssh: connect to host 192.0.2.31 port 22: Connection refused"
+    },
+    {
+      "established" : true,
+      "fatal" : "permission_denied",
+      "prompt" : null,
+      "text" : "Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures"
+    },
+    {
+      "established" : true,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : "password:\n1\n2\n3\n4\n5\n6"
+    },
+    {
+      "established" : false,
+      "fatal" : null,
+      "prompt" : "password",
+      "text" : "Are you sure you want to continue connecting (yes/no/[fingerprint])? yes\nWarning: Permanently added 'x' (ED25519) to the list of known hosts.\nroot@x's password: "
+    },
+    {
+      "established" : true,
+      "fatal" : null,
+      "prompt" : null,
+      "text" : "Mot de passe :"
+    },
+    {
+      "established" : false,
+      "fatal" : "could_not_resolve_hostname",
+      "prompt" : null,
+      "text" : "ssh: Could not resolve hostname bad.invalid: No such host is known."
+    },
+    {
+      "established" : false,
+      "fatal" : "permission_denied",
+      "prompt" : "password",
+      "text" : "Permission denied (publickey,keyboard-interactive)."
+    }
+  ],
+  "sshConfig" : [
+    {
+      "content" : "# Global defaults\nHost *\n    ServerAliveInterval 60\n    User defaultuser\n\nHost prod-web prod-api\n    HostName 10.10.0.20\n    User deploy\n    Port 2222\n    IdentityFile ~/.ssh/id_ed25519_prod\n    ProxyJump bastion\n\nHost *.internal !secret-box\n    User internal\n\nHost db-main # inline comment\n    HostName=db.example.com\n    User=\"pgadmin\"",
+      "entries" : [
+        {
+          "alias" : "prod-web",
+          "hostName" : "10.10.0.20",
+          "identityFile" : "~/.ssh/id_ed25519_prod",
+          "port" : 2222,
+          "proxyJump" : "bastion",
+          "summary" : "deploy@10.10.0.20:2222",
+          "user" : "deploy"
+        },
+        {
+          "alias" : "prod-api",
+          "hostName" : "10.10.0.20",
+          "identityFile" : "~/.ssh/id_ed25519_prod",
+          "port" : 2222,
+          "proxyJump" : "bastion",
+          "summary" : "deploy@10.10.0.20:2222",
+          "user" : "deploy"
+        },
+        {
+          "alias" : "db-main",
+          "hostName" : "db.example.com",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "pgadmin@db.example.com",
+          "user" : "pgadmin"
+        }
+      ]
+    },
+    {
+      "content" : "Host breaks\u000bHostName vt.example\fUser ffPort 2200 IdentityFile ls ProxyJump ps",
+      "entries" : [
+        {
+          "alias" : "breaks",
+          "hostName" : "vt.example",
+          "identityFile" : "ls",
+          "port" : 2200,
+          "proxyJump" : "ps",
+          "summary" : "ff@vt.example:2200",
+          "user" : "ff"
+        }
+      ]
+    },
+    {
+      "content" : "Host crlf\r\n  HostName crlf.example\r\n  Port 2222\r\n",
+      "entries" : [
+        {
+          "alias" : "crlf",
+          "hostName" : "crlf.example",
+          "identityFile" : null,
+          "port" : 2222,
+          "proxyJump" : null,
+          "summary" : "crlf.example:2222",
+          "user" : null
+        }
+      ]
+    },
+    {
+      "content" : " Host nbsp\n  HostName nb.example\n\tUser nbspuser",
+      "entries" : [
+        {
+          "alias" : "nbsp",
+          "hostName" : "nb.example",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "nb.example",
+          "user" : null
+        }
+      ]
+    },
+    {
+      "content" : "Host p1\n Port +22\nHost p2\n Port 22x\nHost p3\n Port -1\nHost p4\n Port \"2022\"\nHost p5\n Port 0x16\nHost p6\n Port ２２\nHost p7\n Port 22",
+      "entries" : [
+        {
+          "alias" : "p1",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : 22,
+          "proxyJump" : null,
+          "summary" : "p1",
+          "user" : null
+        },
+        {
+          "alias" : "p2",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "p2",
+          "user" : null
+        },
+        {
+          "alias" : "p3",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : -1,
+          "proxyJump" : null,
+          "summary" : "p3:-1",
+          "user" : null
+        },
+        {
+          "alias" : "p4",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : 2022,
+          "proxyJump" : null,
+          "summary" : "p4:2022",
+          "user" : null
+        },
+        {
+          "alias" : "p5",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "p5",
+          "user" : null
+        },
+        {
+          "alias" : "p6",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "p6",
+          "user" : null
+        },
+        {
+          "alias" : "p7",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : 22,
+          "proxyJump" : null,
+          "summary" : "p7",
+          "user" : null
+        }
+      ]
+    },
+    {
+      "content" : "Host q\n User \"a#b\" # trailing\n HostName \"h\"\n IdentityFile \"C:\\Users\\me\\.ssh\\id x\"",
+      "entries" : [
+        {
+          "alias" : "q",
+          "hostName" : "h",
+          "identityFile" : "C:\\Users\\me\\.ssh\\id x",
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "a#b@h",
+          "user" : "a#b"
+        }
+      ]
+    },
+    {
+      "content" : "HOST Upper\n HOSTNAME up.example\n user lower\nHost=eq\nHostName = eq.example\nUser=  equser",
+      "entries" : [
+        {
+          "alias" : "Upper",
+          "hostName" : "up.example",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "lower@up.example",
+          "user" : "lower"
+        },
+        {
+          "alias" : "eq",
+          "hostName" : "eq.example",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "equser@eq.example",
+          "user" : "equser"
+        }
+      ]
+    },
+    {
+      "content" : "Host d\n User first\nHost d\n User second\n HostName dh",
+      "entries" : [
+        {
+          "alias" : "d",
+          "hostName" : "dh",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "first@dh",
+          "user" : "first"
+        }
+      ]
+    },
+    {
+      "content" : "Host m\n User mu\nMatch host m\n User matched\n HostName mh",
+      "entries" : [
+        {
+          "alias" : "m",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "mu@m",
+          "user" : "mu"
+        }
+      ]
+    },
+    {
+      "content" : "Host \"quoted alias\" plain\n User qa",
+      "entries" : [
+        {
+          "alias" : "quoted alias",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "qa@quoted alias",
+          "user" : "qa"
+        },
+        {
+          "alias" : "plain",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "qa@plain",
+          "user" : "qa"
+        }
+      ]
+    },
+    {
+      "content" : "Host \"open\n User x",
+      "entries" : [
+        {
+          "alias" : "open",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "x@open",
+          "user" : "x"
+        }
+      ]
+    },
+    {
+      "content" : "Host\nHost  \nUser x\nHost\ttab1\ttab2\n\tHostName\ttab.example",
+      "entries" : [
+        {
+          "alias" : "tab1",
+          "hostName" : "tab.example",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "tab.example",
+          "user" : null
+        },
+        {
+          "alias" : "tab2",
+          "hostName" : "tab.example",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "tab.example",
+          "user" : null
+        }
+      ]
+    },
+    {
+      "content" : "Host ü-ñ\n HostName ü.example\n User \"\"",
+      "entries" : [
+        {
+          "alias" : "ü-ñ",
+          "hostName" : "ü.example",
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "ü.example",
+          "user" : ""
+        }
+      ]
+    },
+    {
+      "content" : "Host a b a\n User z\n#Host hidden\nInclude other.conf\nHost after",
+      "entries" : [
+        {
+          "alias" : "a",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "z@a",
+          "user" : "z"
+        },
+        {
+          "alias" : "b",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "z@b",
+          "user" : "z"
+        },
+        {
+          "alias" : "after",
+          "hostName" : null,
+          "identityFile" : null,
+          "port" : null,
+          "proxyJump" : null,
+          "summary" : "after",
+          "user" : null
+        }
+      ]
+    }
+  ],
+  "strip" : [
+    {
+      "input" : "\u001b[32mHello\u001b[0m \u001b]0;WindowTitle\u0007World\r\nLine2\u001b[1;31m!\u001b[0m\r\n",
+      "output" : "Hello World\nLine2!\n"
+    },
+    {
+      "input" : "café\b!",
+      "output" : "caf!"
+    },
+    {
+      "input" : "é́\b",
+      "output" : ""
+    },
+    {
+      "input" : "a😀\bb",
+      "output" : "ab"
+    },
+    {
+      "input" : "a👨‍👩‍👧\bb",
+      "output" : "ab"
+    },
+    {
+      "input" : "👍🏽\b",
+      "output" : ""
+    },
+    {
+      "input" : "x🇰🇷🇺🇸\b",
+      "output" : "x🇰🇷"
+    },
+    {
+      "input" : "각\bz",
+      "output" : "z"
+    },
+    {
+      "input" : "한글\b\b",
+      "output" : ""
+    },
+    {
+      "input" : "؀1\b",
+      "output" : ""
+    },
+    {
+      "input" : "line\n\bx",
+      "output" : "line\nx"
+    },
+    {
+      "input" : "\b\bstart",
+      "output" : "start"
+    },
+    {
+      "input" : "abc\u001b",
+      "output" : "abc"
+    },
+    {
+      "input" : "abc\u001b[12",
+      "output" : "abc"
+    },
+    {
+      "input" : "x\u001b]0;title",
+      "output" : "x"
+    },
+    {
+      "input" : "\u001b]0;t\u001b\\x",
+      "output" : "x"
+    },
+    {
+      "input" : "\u001bP1$r\u001b\\after",
+      "output" : "after"
+    },
+    {
+      "input" : "\u001b_apc\u0007still\u001b\\end",
+      "output" : "end"
+    },
+    {
+      "input" : "\u001b(Bx\u001b)0y",
+      "output" : "xy"
+    },
+    {
+      "input" : "\u001b(",
+      "output" : ""
+    },
+    {
+      "input" : "\u001b7saved\u001b8",
+      "output" : "saved"
+    },
+    {
+      "input" : "\u001b\u001b[31mx",
+      "output" : "[31mx"
+    },
+    {
+      "input" : "ab\u001b[\bc",
+      "output" : "ab"
+    },
+    {
+      "input" : "\u001b[?2004h\u001b[38;2;1;2;3mrgb",
+      "output" : "rgb"
+    },
+    {
+      "input" : "31mC1",
+      "output" : "31mC1"
+    },
+    {
+      "input" : "50%\r100%\r\n",
+      "output" : "50%100%\n"
+    },
+    {
+      "input" : "end\r",
+      "output" : "end"
+    },
+    {
+      "input" : "a\r\r\nb",
+      "output" : "a\nb"
+    },
+    {
+      "input" : "a\u0000b\u0007c",
+      "output" : "abc"
+    },
+    {
+      "input" : "tab\there",
+      "output" : "tab\there"
+    },
+    {
+      "input" : "",
+      "output" : ""
+    }
+  ],
+  "titles" : [
+    {
+      "defaultTitle" : "prod-api #2",
+      "normalized" : "build box",
+      "raw" : "  build box  "
+    },
+    {
+      "defaultTitle" : "prod-api #2",
+      "normalized" : "line1 line2 end",
+      "raw" : "line1\nline2\tend"
+    },
+    {
+      "defaultTitle" : "prod-api #2",
+      "normalized" : null,
+      "raw" : ""
+    },
+    {
+      "defaultTitle" : "prod-api #2",
+      "normalized" : null,
+      "raw" : "   \n "
+    },
+    {
+      "defaultTitle" : "prod-api #2",
+      "normalized" : null,
+      "raw" : null
+    },
+    {
+      "defaultTitle" : "prod-api #2",
+      "normalized" : null,
+      "raw" : " prod-api #2 "
+    },
+    {
+      "defaultTitle" : "prod-api #2",
+      "normalized" : "Prod-API #2",
+      "raw" : "Prod-API #2"
+    },
+    {
+      "defaultTitle" : "é",
+      "normalized" : null,
+      "raw" : "é"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "a b",
+      "raw" : "a​b"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "soft hyphen",
+      "raw" : "soft­hyphen"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "nbsp",
+      "raw" : " nbsp "
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "👨 👩 👧 family",
+      "raw" : "👨‍👩‍👧 family"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "x",
+      "raw" : "\u001fx"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "sep",
+      "raw" : " sep"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가",
+      "raw" : "가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "raw" : "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷",
+      "raw" : "🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷🇰🇷"
+    },
+    {
+      "defaultTitle" : "d",
+      "normalized" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "raw" : "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bcd"
+    }
+  ]
+}

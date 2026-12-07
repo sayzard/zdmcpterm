@@ -9,6 +9,9 @@ internal static class TestFiles
     /// <summary><c>Tests/Fixtures/security</c>: decisions the macOS classifier made.</summary>
     public static string SecurityFixtures { get; } = FindUp(Path.Combine("Tests", "Fixtures", "security"));
 
+    /// <summary><c>Tests/Fixtures/terminal</c>: text functions' inputs and the outputs macOS computed.</summary>
+    public static string TerminalFixtures { get; } = FindUp(Path.Combine("Tests", "Fixtures", "terminal"));
+
     private static string FindUp(string relative)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
@@ -20,12 +23,18 @@ internal static class TestFiles
     }
 }
 
-/// <summary>A fresh directory under the temp folder, deleted on dispose.</summary>
+/// <summary>
+/// A fresh directory under the temp folder (or under <c>parent</c>, which is removed too once empty), deleted on
+/// dispose.
+/// </summary>
 internal sealed class TempDirectory : IDisposable
 {
-    public TempDirectory()
+    private readonly string? _parent;
+
+    public TempDirectory(string? parent = null)
     {
-        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"zdmcpterm-test-{Guid.NewGuid():N}");
+        _parent = parent;
+        Path = System.IO.Path.Combine(parent ?? System.IO.Path.GetTempPath(), $"zdmcpterm-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path);
     }
 
@@ -39,6 +48,8 @@ internal sealed class TempDirectory : IDisposable
         try
         {
             Directory.Delete(Path, recursive: true);
+            // Not recursive: another test may still be using it.
+            if (_parent is not null) Directory.Delete(_parent);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

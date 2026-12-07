@@ -31,21 +31,65 @@ public static class SwiftText
         text.EnumerateRunes().Any(rune => IsControl(rune) || IsWhitespaceOrNewline(rune));
 
     /// <summary><c>trimmingCharacters(in: .whitespacesAndNewlines)</c>.</summary>
-    public static string Trim(string text)
+    public static string Trim(string text) => Trim(text, IsWhitespaceOrNewline);
+
+    /// <summary><c>trimmingCharacters(in: .whitespaces)</c>: spaces and tabs only, so line breaks stay.</summary>
+    public static string TrimWhitespaces(string text) => Trim(text, IsWhitespace);
+
+    private static string Trim(string text, Func<Rune, bool> trimmed)
     {
         var start = 0;
         while (start < text.Length && Rune.DecodeFromUtf16(text.AsSpan(start), out var rune, out var used) == OperationStatus.Done
-               && IsWhitespaceOrNewline(rune))
+               && trimmed(rune))
         {
             start += used;
         }
         var end = text.Length;
         while (end > start && Rune.DecodeLastFromUtf16(text.AsSpan(start, end - start), out var rune, out var used) == OperationStatus.Done
-               && IsWhitespaceOrNewline(rune))
+               && trimmed(rune))
         {
             end -= used;
         }
         return start == 0 && end == text.Length ? text : text[start..end];
+    }
+
+    /// <summary>
+    /// <c>components(separatedBy: .newlines)</c>: split at each of U+000A–U+000D, U+0085, U+2028 and U+2029, one
+    /// character at a time, so CRLF leaves an empty piece between.
+    /// </summary>
+    public static string[] SplitNewlines(string text) => text.Split(NewlineChars);
+
+    private static readonly char[] NewlineChars = ['\n', '\v', '\f', '\r', (char)0x85, (char)0x2028, (char)0x2029];
+
+    /// <summary>Swift's <c>String ==</c>: canonical equivalence, so a precomposed letter equals its decomposed form.</summary>
+    public static bool CanonicallyEquals(string a, string b) =>
+        string.Equals(a, b, StringComparison.Ordinal) || string.Equals(Decomposed(a), Decomposed(b), StringComparison.Ordinal);
+
+    /// <summary>Keys compared as Swift compares <c>String</c> keys of a dictionary or set (canonical equivalence).</summary>
+    public static StringComparer Canonical { get; } = new CanonicalComparer();
+
+    private static string Decomposed(string text)
+    {
+        try
+        {
+            return text.Normalize(NormalizationForm.FormD);
+        }
+        catch (ArgumentException)
+        {
+            // A lone surrogate, which a Swift string cannot hold.
+            return text;
+        }
+    }
+
+    private sealed class CanonicalComparer : StringComparer
+    {
+        public override int Compare(string? x, string? y) =>
+            string.CompareOrdinal(x is null ? null : Decomposed(x), y is null ? null : Decomposed(y));
+
+        public override bool Equals(string? x, string? y) =>
+            x is null || y is null ? ReferenceEquals(x, y) : CanonicallyEquals(x, y);
+
+        public override int GetHashCode(string obj) => StringComparer.Ordinal.GetHashCode(Decomposed(obj));
     }
 
     /// <summary>Swift's <c>String.count</c>: grapheme clusters.</summary>

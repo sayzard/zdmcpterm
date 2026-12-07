@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -5,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 using ZDMCPTerm.Core.Native;
+using ZDMCPTerm.Core.SSH;
 
 namespace ZDMCPTerm.Core.Terminal;
 
@@ -31,6 +33,26 @@ public sealed record ConPtyStartInfo(string CommandLine)
     public ushort Cols { get; init; } = 80;
     public ushort Rows { get; init; } = 24;
     public ConPtyFlavor Flavor { get; init; } = ConPtyFlavor.Auto;
+
+    /// <summary>
+    /// The start info that runs <paramref name="spec"/>: its executable (an absolute path) and arguments as one
+    /// command line, its working directory, and exactly its environment: variables of this process that the spec
+    /// leaves out are removed.
+    /// </summary>
+    public static ConPtyStartInfo ForLaunch(ProcessLaunchSpec spec)
+    {
+        var environment = new Dictionary<string, string?>(ExecutablePath.PathComparer);
+        foreach (DictionaryEntry entry in System.Environment.GetEnvironmentVariables())
+        {
+            if (entry.Key is string name) environment[name] = null;
+        }
+        foreach (var (name, value) in spec.Environment) environment[name] = value;
+        return new ConPtyStartInfo(WindowsCommandLine.Build(spec.Executable, spec.Arguments))
+        {
+            WorkingDirectory = spec.WorkingDirectory,
+            Environment = environment,
+        };
+    }
 }
 
 public delegate void PtyOutputHandler(ReadOnlySpan<byte> data);
