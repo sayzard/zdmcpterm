@@ -320,6 +320,89 @@ internal static unsafe partial class GhosttyVt
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial int CellGet(ulong cell, int data, void* output);
 
+    // ---- Input: keys, focus, modes (key/encoder.h, key/event.h, focus.h, modes.h) ----
+
+    // GhosttyTerminalData
+    public const int DataMode = 37;
+
+    // GhosttyKeyEncoderOption, GhosttyOptionAsAlt
+    public const int KeyEncoderOptModifyOtherKeysState2 = 5;
+    public const int KeyEncoderOptKittyFlags = 6;
+    public const int KeyEncoderOptMacosOptionAsAlt = 7;
+    public const int OptionAsAltTrue = 1;
+
+    // GhosttyKeyAction
+    public const int KeyActionPress = 1;
+    public const int KeyActionRepeat = 2;
+
+    // GhosttyFocusEvent
+    public const int FocusGained = 0;
+    public const int FocusLost = 1;
+
+    /// <summary>GhosttyTerminalModeConfig: { GhosttyMode mode (uint16: value | ansi &lt;&lt; 15); bool value; }</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ModeConfig
+    {
+        public ushort Mode;
+        public byte Value;
+    }
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_encoder_new")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEncoderNew(void* allocator, out nint encoder);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_encoder_free")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void KeyEncoderFree(nint encoder);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_encoder_set")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEncoderSet(nint encoder, int option, void* value);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_encoder_set_from_terminal")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEncoderSetFromTerminal(nint encoder, nint terminal);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_encoder_encode")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEncoderEncode(nint encoder, nint keyEvent, byte* buf, nuint bufLen, out nuint written);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_new")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEventNew(void* allocator, out nint keyEvent);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_free")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void KeyEventFree(nint keyEvent);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_set_action")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEventSetAction(nint keyEvent, int action);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_set_key")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEventSetKey(nint keyEvent, int key);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_set_mods")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEventSetMods(nint keyEvent, ushort mods);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_set_consumed_mods")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEventSetConsumedMods(nint keyEvent, ushort mods);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_set_utf8")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEventSetUtf8(nint keyEvent, GhosttyString utf8);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_key_event_set_unshifted_codepoint")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int KeyEventSetUnshiftedCodepoint(nint keyEvent, uint codepoint);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_focus_encode")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int FocusEncode(int focusEvent, byte* buf, nuint bufLen, out nuint written);
+
     public static string ReadString(in GhosttyString value)
     {
         if (value.Ptr == null || value.Len == 0) return string.Empty;

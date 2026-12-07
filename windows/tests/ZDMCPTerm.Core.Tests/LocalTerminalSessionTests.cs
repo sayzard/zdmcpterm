@@ -154,6 +154,67 @@ public partial class LocalTerminalSessionTests
         await WaitForExit(session);
     }
 
+    /// <summary>
+    /// What the engine encodes for a key reaches a console program as that key: ConPTY parses the VT input
+    /// back into console key events.
+    /// </summary>
+    [Theory]
+    [InlineData(ConPtyFlavor.Bundled)]
+    [InlineData(ConPtyFlavor.Inbox)]
+    public async Task ConsoleProgramsReceiveEncodedKeys(ConPtyFlavor flavor)
+    {
+        RequireWindows();
+        const string script = """
+            [Console]::TreatControlCAsInput = $true
+            Write-Host 'ready'
+            $n = 0
+            while ($true) {
+                $k = [Console]::ReadKey($true)
+                $n++
+                Write-Host ('K{0}={1}/{2}/{3}' -f $n, $k.Key, [int]$k.KeyChar, ($k.Modifiers -replace ', ', '+'))
+            }
+            """;
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        using var session = Start($"\"{WindowsPowerShell}\" -NoLogo -NoProfile -EncodedCommand {encoded}", flavor);
+        await WaitForScreen(session, screen => HasLine(screen, "ready"), "the key reader");
+
+        (KeyInput Key, string Expected)[] keys =
+        [
+            (new KeyInput(TerminalKey.ArrowUp), "UpArrow/0/0"),
+            (new KeyInput(TerminalKey.ArrowRight, KeyModifiers.Control), "RightArrow/0/Control"),
+            (new KeyInput(TerminalKey.F5), "F5/0/0"),
+            (new KeyInput(TerminalKey.Delete), "Delete/0/0"),
+            (new KeyInput(TerminalKey.C, KeyModifiers.Control, "c", 'c'), "C/3/Control"),
+            (new KeyInput(TerminalKey.X, KeyModifiers.Alt, "x", 'x'), "X/120/Alt"),
+            (new KeyInput(TerminalKey.Enter), "Enter/13/0"),
+            (new KeyInput(TerminalKey.Backspace), "Backspace/8/0"),
+            (new KeyInput(TerminalKey.Escape), "Escape/27/0"),
+            (new KeyInput(TerminalKey.BracketLeft, KeyModifiers.Control, "[", '['), "Escape/27/0"),
+        ];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var line = $"K{i + 1}=";
+            session.Send(session.Engine.EncodeKey(keys[i].Key));
+            var screen = await WaitForScreen(session, screen => screen.Contains(line), $"key {i + 1} ({keys[i].Key.Key})");
+            var got = screen.Split('\n').First(candidate => candidate.StartsWith(line))[line.Length..].TrimEnd();
+            Log?.WriteLine($"{keys[i].Key.Key} {keys[i].Key.Modifiers}: sent {Show(session.Engine.EncodeKey(keys[i].Key))}, got {got}");
+            Assert.Equal(keys[i].Expected, got);
+        }
+
+        // Not asserted, the reason for TerminalEngine.LegacyKeysOnly: what a CSI u sequence (libghostty-vt's
+        // own Ctrl+[) turns into. The bundled ConPTY passes on its characters one by one; the inbox one drops it.
+        var csiU = "\u001b[91;5u"u8.ToArray();
+        session.Send(csiU);
+        await Task.Delay(1000, TestContext.Current.CancellationToken);
+        var after = session.Engine.ReadAllText(unwrap: true).Split('\n').Where(l => l.StartsWith('K')).Skip(keys.Length);
+        Log?.WriteLine($"Ctrl+[ sent {Show(csiU)}, got: {string.Join(" | ", after.Select(l => l.TrimEnd()))}");
+        session.Process.Kill();
+        await WaitForExit(session);
+    }
+
+    private static string Show(byte[] bytes) =>
+        string.Concat(bytes.Select(b => b is >= 0x20 and < 0x7f ? ((char)b).ToString() : $"\\x{b:x2}"));
+
     [Fact]
     public async Task ResizeReachesTheProgram()
     {

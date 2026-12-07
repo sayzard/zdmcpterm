@@ -13,7 +13,7 @@ public sealed class LocalTerminalSession : IDisposable
 {
     public LocalTerminalSession(ConPtyStartInfo info, nuint maxScrollbackLines = 10_000)
     {
-        Engine = new TerminalEngine(info.Cols, info.Rows, maxScrollbackLines);
+        Engine = new TerminalEngine(info.Cols, info.Rows, maxScrollbackLines) { LegacyKeysOnly = true };
         Process = new ConPtyProcess(info);
         // Write only queues, so answering from inside Feed (on the reader thread) cannot block it.
         Engine.ReplyToPty += reply => Process.Write(reply);

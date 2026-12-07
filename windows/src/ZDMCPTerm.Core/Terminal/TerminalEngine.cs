@@ -21,6 +21,8 @@ public sealed unsafe class TerminalEngine : IDisposable
     private readonly Lock _gate = new();
     private nint _terminal;
     private nint _formatter;
+    private nint _keyEncoder;
+    private nint _keyEvent;
     private GCHandle _self;
     private bool _disposed;
 
@@ -54,6 +56,8 @@ public sealed unsafe class TerminalEngine : IDisposable
         nuint limit = maxScrollbackLines;
         Check(GhosttyVt.TerminalSet(_terminal, GhosttyVt.OptScrollbackMaxLines, &limit), "set scrollback limit");
         Check(GhosttyVt.FormatterTerminalNew(null, out _formatter, _terminal), "ghostty_formatter_terminal_new");
+        Check(GhosttyVt.KeyEncoderNew(null, out _keyEncoder), "ghostty_key_encoder_new");
+        Check(GhosttyVt.KeyEventNew(null, out _keyEvent), "ghostty_key_event_new");
     }
 
     /// <summary>Feeds PTY output into the terminal.</summary>
@@ -175,6 +179,105 @@ public sealed unsafe class TerminalEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// The bytes a key press sends to the program under the modes it set (cursor-key mode, keypad mode, the
+    /// Kitty keyboard protocol), or an empty array when the key sends nothing.
+    /// </summary>
+    public byte[] EncodeKey(in KeyInput input)
+    {
+        var text = string.IsNullOrEmpty(input.Text) ? [] : Encoding.UTF8.GetBytes(input.Text);
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            Check(GhosttyVt.KeyEncoderSetFromTerminal(_keyEncoder, _terminal), "ghostty_key_encoder_set_from_terminal");
+            // Alt is Alt. Only macOS builds of libghostty-vt (the tests' dylib) read this option, and
+            // set_from_terminal resets it, so it is set after every set_from_terminal.
+            var optionAsAlt = GhosttyVt.OptionAsAltTrue;
+            Check(GhosttyVt.KeyEncoderSet(_keyEncoder, GhosttyVt.KeyEncoderOptMacosOptionAsAlt, &optionAsAlt), "key encoder option-as-alt");
+            if (LegacyKeysOnly)
+            {
+                byte off = 0;
+                Check(GhosttyVt.KeyEncoderSet(_keyEncoder, GhosttyVt.KeyEncoderOptKittyFlags, &off), "key encoder kitty flags");
+                Check(GhosttyVt.KeyEncoderSet(_keyEncoder, GhosttyVt.KeyEncoderOptModifyOtherKeysState2, &off), "key encoder modifyOtherKeys");
+            }
+            Check(GhosttyVt.KeyEventSetAction(_keyEvent, input.Repeat ? GhosttyVt.KeyActionRepeat : GhosttyVt.KeyActionPress), "key action");
+            Check(GhosttyVt.KeyEventSetKey(_keyEvent, (int)input.Key), "key");
+            Check(GhosttyVt.KeyEventSetMods(_keyEvent, (ushort)input.Modifiers), "key mods");
+            Check(GhosttyVt.KeyEventSetConsumedMods(_keyEvent, (ushort)input.ConsumedModifiers), "key consumed mods");
+            Check(GhosttyVt.KeyEventSetUnshiftedCodepoint(_keyEvent, input.UnshiftedCodepoint), "key unshifted codepoint");
+            fixed (byte* textPtr = text)
+            {
+                // The event keeps the pointer, not the bytes, so it is cleared again before `text` is unpinned.
+                Check(GhosttyVt.KeyEventSetUtf8(_keyEvent, new GhosttyVt.GhosttyString { Ptr = textPtr, Len = (nuint)text.Length }), "key text");
+                try
+                {
+                    var buffer = stackalloc byte[64];
+                    var result = GhosttyVt.KeyEncoderEncode(_keyEncoder, _keyEvent, buffer, 64, out var written);
+                    if (result == GhosttyVt.OutOfSpace)
+                    {
+                        var bigger = new byte[(int)written];
+                        fixed (byte* p = bigger)
+                        {
+                            Check(GhosttyVt.KeyEncoderEncode(_keyEncoder, _keyEvent, p, (nuint)bigger.Length, out written), "ghostty_key_encoder_encode");
+                        }
+                        return bigger.AsSpan(0, (int)written).ToArray();
+                    }
+                    Check(result, "ghostty_key_encoder_encode");
+                    var encoded = new ReadOnlySpan<byte>(buffer, (int)written);
+                    if (LegacyKeysOnly && IsCsiU(encoded)) return LegacyControlByte(input);
+                    return encoded.ToArray();
+                }
+                finally
+                {
+                    GhosttyVt.KeyEventSetUtf8(_keyEvent, default);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Encode keys only as legacy VT sequences, for a program behind ConPTY. ConPTY turns legacy sequences
+    /// back into console key events but not the Kitty keyboard protocol or other CSI u sequences: the bundled
+    /// ConPTY passes them on as separate characters and the inbox one drops them
+    /// (<c>LocalTerminalSessionTests.ConsoleProgramsReceiveEncodedKeys</c>). With this set, a program's
+    /// request for those protocols is ignored, and a key that has no legacy sequence sends nothing.
+    /// </summary>
+    public bool LegacyKeysOnly { get; set; }
+
+    private static bool IsCsiU(ReadOnlySpan<byte> encoded) =>
+        encoded.Length >= 4 && encoded[0] == 0x1B && encoded[1] == (byte)'[' && encoded[^1] == (byte)'u';
+
+    /// <summary>
+    /// Ctrl+[ is ESC in every legacy terminal (and in Kitty's legacy table), but libghostty-vt encodes it as
+    /// CSI u. Other Ctrl+punctuation keys without a C0 byte send nothing.
+    /// </summary>
+    private static byte[] LegacyControlByte(in KeyInput input) =>
+        (input.Modifiers & ~KeyModifiers.Shift) == KeyModifiers.Control && input.Key == TerminalKey.BracketLeft ? [0x1B] : [];
+
+    /// <summary>Whether the program turned on a DEC private mode (<c>CSI ? n h</c>), or an ANSI mode.</summary>
+    public bool IsModeEnabled(ushort mode, bool ansi = false)
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            var config = new GhosttyVt.ModeConfig { Mode = (ushort)((mode & 0x7FFF) | (ansi ? 0x8000 : 0)) };
+            Check(GhosttyVt.TerminalGet(_terminal, GhosttyVt.DataMode, &config), "get mode");
+            return config.Value != 0;
+        }
+    }
+
+    /// <summary>
+    /// The focus report (<c>CSI I</c> or <c>CSI O</c>) to send when the terminal gains or loses focus, or an
+    /// empty array when the program did not ask for focus reports (mode 1004).
+    /// </summary>
+    public byte[] EncodeFocus(bool gained)
+    {
+        if (!IsModeEnabled(1004)) return [];
+        var buffer = stackalloc byte[8];
+        Check(GhosttyVt.FocusEncode(gained ? GhosttyVt.FocusGained : GhosttyVt.FocusLost, buffer, 8, out var written), "ghostty_focus_encode");
+        return new ReadOnlySpan<byte>(buffer, (int)written).ToArray();
+    }
+
     public void ScrollViewportToBottom() => Scroll(new GhosttyVt.GhosttyScrollViewport { Tag = GhosttyVt.ScrollBottom });
 
     public void ScrollViewportBy(int rows) =>
@@ -283,10 +386,11 @@ public sealed unsafe class TerminalEngine : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            if (_keyEvent != 0) GhosttyVt.KeyEventFree(_keyEvent);
+            if (_keyEncoder != 0) GhosttyVt.KeyEncoderFree(_keyEncoder);
             if (_formatter != 0) GhosttyVt.FormatterFree(_formatter);
             if (_terminal != 0) GhosttyVt.TerminalFree(_terminal);
-            _formatter = 0;
-            _terminal = 0;
+            _keyEvent = _keyEncoder = _formatter = _terminal = 0;
             if (_self.IsAllocated) _self.Free();
         }
     }
