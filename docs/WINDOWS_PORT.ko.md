@@ -19,7 +19,7 @@
 
 ### 결정 1. UI는 WPF
 
-- 창 하나가 HWND 하나라서 `HwndSource.AddHook`으로 `WM_IME_STARTCOMPOSITION`/`WM_IME_COMPOSITION`/`WM_IME_ENDCOMPOSITION`을 직접 받을 수 있습니다. 직접 그리는 터미널 표면에서 조합 중인 글자를 표시하고 후보창 위치를 지정하려면 이 경로가 필요합니다.
+- 처음에는 `HwndSource.AddHook`으로 `WM_IME_*` 메시지를 직접 받을 수 있다고 봤지만, IME 프로브 결과 WPF에서는 이 메시지가 오지 않습니다(WPF는 TSF를 씀). 한글 입력은 커서 위치에 둔 숨긴 TextBox로 받습니다(6절).
 - 터미널 표면은 `GlyphRun`/`DrawingVisual`로 그리고, 승인 다이얼로그 같은 오버레이도 같은 비주얼 트리에 올라가므로 자식 HWND를 섞을 때 생기는 airspace 문제가 없습니다.
 - 대안이었던 WinUI 3는 직접 그린 표면에 IME를 붙이려면 `CoreTextEditContext` 계열이 필요한데, 데스크톱(비 UWP) 앱에서의 동작은 확인하지 않았습니다 [미확인]. 이 불확실성을 첫 GUI 스파이크에 걸지 않으려고 WPF를 택했습니다.
 - 위험: 여러 터미널을 동시에 다시 그릴 때 WPF 렌더링 성능은 아직 측정하지 않았습니다. GUI 스파이크에서 측정하고, 부족하면 D3D 표면(`D3DImage`)으로 바꿉니다.
@@ -54,6 +54,7 @@ windows/
     Terminal/LocalTerminalSession.cs  ConPtyProcess ↔ TerminalEngine 연결
     Terminal/WindowsCommandLine.cs    명령줄 인용, 환경 블록
   tests/ZDMCPTerm.Core.Tests/  xunit.v3
+  tools/ImeProbe/              WPF 한글 IME 이벤트 기록기 (6절)
   native/                      (git 제외) libghostty-vt 바이너리
   vm.local.env                 (git 제외) VM 접속 정보
 ```
@@ -105,8 +106,29 @@ inbox (conhost, build 26300):
 - PowerShell 7에서 Windows PowerShell을 띄우면 상속된 `PSModulePath` 때문에 PSReadLine을 불러오지 못합니다. 테스트에서는 이 변수를 지웁니다. 앱 셸 실행 시 환경 정리 규칙은 셸 프로필 작업에서 정합니다.
 - .NET 10 SDK에서는 VSTest 경로로 `dotnet test`를 돌릴 수 없어 `global.json`에서 Microsoft.Testing.Platform을 지정했습니다.
 
-## 6. 다음 단계
+## 6. IME 프로브 결과 (2026-12-07, 합성 입력)
 
-1. GUI 스파이크: WPF 창, 터미널 표면 렌더링, IMM32 한글 조합, 터미널 위 오버레이. 한글 IME는 사람이 직접 입력해 확인합니다(한글 직후 Ctrl+C, vim에서 조합 중 Esc, 빠른 입력, 한/영 전환 직후 단축키).
+`windows/tools/ImeProbe`는 직접 그린 WPF 요소가 한국어 IME(Windows 11 기본 Microsoft 한국어 IME, TSF)에서 받는 이벤트를 시각과 함께 기록합니다. `--drive`는 SendInput으로 시나리오를 입력하는데, SendInput은 포그라운드 창으로 가므로 키마다 포그라운드가 프로브인지 확인하고 아니면 멈춥니다. 예약 작업으로 띄운 창은 포그라운드 잠금에 걸리므로, 포그라운드가 보이지 않는 창일 때에 한해 Alt 키를 한 번 보내 잠금을 풉니다.
+
+| 방식 | "한글 입력"(25 ms, 80 ms 간격) | 조합 중 Ctrl+C / Esc / Enter / ← | 조합 취소(Backspace) |
+| :--- | :--- | :--- | :--- |
+| 직접 그린 요소 + WPF 기본 TSF | **깨짐**: 한ㄱㅡㄹ 입ㄹㅕㄱ | 확정 → 키 순서 맞음 | 이벤트 없음 (조합 표시를 지울 시점을 모름) |
+| 직접 그린 요소 + IMM32 연결 (AvalonEdit 방식) | **조합 안 됨**: 한글 모드인데 g, k, s가 그대로 들어옴 | — | — |
+| 숨긴 TextBox | 한·글·입·력 정상 (2 ms 간격도 정상) | 확정 → 키 순서 맞음 | 빈 문자열 확정(TextInput)으로 옴 |
+| 숨긴 TextBox + 확정 후 비우기 | 정상 (비우기가 다음 조합을 깨지 않음) | 확정 → 키 순서 맞음 | 위와 같음 |
+
+결정: 터미널 표면이 포커스를 가지면 실제 포커스는 커서 위치의 투명한 TextBox에 둡니다.
+
+- `PreviewKeyDown`에서 `Key.ImeProcessed`가 아닌 키 중 터미널 키(Enter, Esc, Backspace, Tab, 방향키, 기능키, Ctrl/Alt 조합, Space)는 직접 VT로 인코딩해 보내고 처리됨으로 표시합니다. 그래야 TextBox가 Ctrl+C를 복사로, Space를 삽입으로 처리하지 않습니다.
+- 인쇄 가능한 문자와 IME 확정 글자는 `TextInput`으로 받아 보냅니다. 키보드 배열을 따르는 경로입니다.
+- 조합 중인 글자는 `TextInputUpdate`의 `CompositionText`로 받아 표면에 직접 그립니다. 빈 문자열 확정이 오면 지웁니다.
+- 조합 객체는 시작·갱신·확정마다 달라 객체로 추적할 수 없으므로 "조합 중" 플래그 하나로 추적하고, 조합이 없을 때 Background 우선순위로 TextBox를 비웁니다.
+- 키 입력 방식: 두 ConPTY 모두 win32-input-mode(`?9001h`)를 켜지만 `libghostty-vt`에는 해당 인코더가 없습니다. 일반 VT로 보내고 ConPTY가 변환하게 둡니다. 포커스 보고(`?1004`)는 `focus.h` 인코더를 씁니다.
+
+이 결과는 합성 입력입니다. 실제 키보드로 같은 시나리오(한글 직후 Ctrl+C, vim에서 조합 중 Esc, 빠른 입력, 한/영 전환 직후 단축키)를 사람이 확인해야 합니다. `ImeProbe --mode textboxclear`를 VM에서 띄우고 직접 입력한 로그(`%LOCALAPPDATA%\zdmcpterm-probe\`)로 확인할 수 있습니다.
+
+## 7. 다음 단계
+
+1. GUI 스파이크: WPF 창 하나와 세션 하나. `libghostty-vt` 렌더 상태를 스냅샷으로 복사해 그리는 표면, TextBox IME 경로, 터미널 위 오버레이, 출력 폭주 중 전체 다시 그리기 시간 측정(`D3DImage` 전환 여부 판단).
 2. Core 포팅: 모델과 `WorkspaceStore`(macOS `workspace.json` 픽스처) → 라우터와 MCP 서버 → macOS 테스트 이식.
 3. UI 셸, Windows 전용 기능(셸 통합 cwd, PowerShell/cmd 위험 패턴, Focus Context, 알림), 패키징.

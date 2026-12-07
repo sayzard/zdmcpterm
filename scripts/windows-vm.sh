@@ -5,7 +5,7 @@
 #   scripts/windows-vm.sh sync              send windows/ (sources and native/win-*) to the VM
 #   scripts/windows-vm.sh build             sync, then dotnet build
 #   scripts/windows-vm.sh test [args...]    sync, build, then run the Core tests (args go to the test exe)
-#   scripts/windows-vm.sh launch <exe>      start a GUI exe in the VM's signed-in desktop session
+#   scripts/windows-vm.sh launch <exe> [args]  start a GUI exe in the VM's signed-in desktop session
 #   scripts/windows-vm.sh screenshot <png>  capture the VMware Fusion window from the Mac
 #   scripts/windows-vm.sh ssh <command...>  run a command in the VM
 #
@@ -104,12 +104,17 @@ run_tests() {
 
 launch() {
     local exe=${1:?an exe path in the VM}
-    # A scheduled task with /it runs in the signed-in user's desktop session, which plain SSH cannot reach.
+    shift
+    local arguments="$*"
+    # A scheduled task with an interactive principal runs in the signed-in user's desktop session, which
+    # plain SSH cannot reach.
     pwsh_vm "
-        schtasks /create /tn zdmcpterm-launch /tr '\"$exe\"' /sc once /st 23:59 /it /f | Out-Null
-        schtasks /run /tn zdmcpterm-launch | Out-Null
-        Start-Sleep -Seconds 1
-        schtasks /delete /tn zdmcpterm-launch /f | Out-Null
+        \$action = New-ScheduledTaskAction -Execute '$exe' $( [ -n "$arguments" ] && printf "%s" "-Argument '$arguments'" )
+        \$principal = New-ScheduledTaskPrincipal -UserId \$env:USERNAME -LogonType Interactive
+        Register-ScheduledTask -TaskName zdmcpterm-launch -Action \$action -Principal \$principal -Force | Out-Null
+        Start-ScheduledTask -TaskName zdmcpterm-launch
+        Start-Sleep -Seconds 2
+        Unregister-ScheduledTask -TaskName zdmcpterm-launch -Confirm:\$false
     "
 }
 

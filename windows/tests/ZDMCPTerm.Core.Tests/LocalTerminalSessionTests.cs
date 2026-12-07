@@ -113,9 +113,8 @@ public partial class LocalTerminalSessionTests
         var started = Process.GetProcessesByName("OpenConsole").Where(process => !before.Contains(process.Id)).ToList();
         foreach (var process in started) Log?.WriteLine($"OpenConsole pid {process.Id}: {TryGetPath(process)}");
         Assert.NotEmpty(started);
-        var expectedDirectory = Path.Combine(AppContext.BaseDirectory, RuntimeArchitectureFolder());
         Assert.Contains(started, process =>
-            string.Equals(Path.GetDirectoryName(TryGetPath(process)), expectedDirectory, StringComparison.OrdinalIgnoreCase));
+            string.Equals(TryGetPath(process), ConPtyProcess.BundledOpenConsolePath, StringComparison.OrdinalIgnoreCase));
         session.Send("exit\r");
         Assert.Equal(0, await WaitForExit(session));
     }
@@ -258,14 +257,6 @@ public partial class LocalTerminalSessionTests
             return null;
         }
     }
-
-    private static string RuntimeArchitectureFolder() =>
-        System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
-        {
-            System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
-            System.Runtime.InteropServices.Architecture.X64 => "x64",
-            var other => other.ToString().ToLowerInvariant(),
-        };
 
     private static string Escape(byte[] bytes)
     {

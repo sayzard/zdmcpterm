@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Records what a custom-drawn WPF element receives from the Korean IME, through WPF's own TSF layer and
+    through IMM32 (the AvalonEdit approach), with timestamps. docs/WINDOWS_PORT.ko.md has the results.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RuntimeIdentifier>win-$(ZdHostArch)</RuntimeIdentifier>
+    <RootNamespace>ZDMCPTerm.Tools.ImeProbe</RootNamespace>
+  </PropertyGroup>
+
+</Project>

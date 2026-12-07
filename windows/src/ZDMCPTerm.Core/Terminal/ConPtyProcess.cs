@@ -250,9 +250,31 @@ public sealed unsafe class ConPtyProcess : IDisposable
         ReleaseHandles();
     }
 
+    /// <summary>
+    /// The OpenConsole.exe that the bundled conpty.dll starts. Without it, conpty.dll quietly starts the inbox
+    /// conhost.exe instead, so its presence, not the DLL call, decides <see cref="UsesBundledConPty"/>.
+    /// </summary>
+    /// <remarks>The package ships one per machine architecture (an x64 build also ships arm64\ for ARM64 PCs).</remarks>
+    public static string BundledOpenConsolePath => Path.Combine(
+        AppContext.BaseDirectory,
+        RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 => "arm64",
+            Architecture.X64 => "x64",
+            Architecture.X86 => "x86",
+            var other => other.ToString().ToLowerInvariant(),
+        },
+        "OpenConsole.exe");
+
     private nint CreatePseudoConsole(Win32.Coord size, SafeFileHandle input, SafeFileHandle output)
     {
-        if (_info.Flavor != ConPtyFlavor.Inbox)
+        if (_info.Flavor != ConPtyFlavor.Inbox && !File.Exists(BundledOpenConsolePath))
+        {
+            var reason = $"{BundledOpenConsolePath} is missing";
+            if (_info.Flavor == ConPtyFlavor.Bundled) throw new FileNotFoundException(reason, BundledOpenConsolePath);
+            BundledFallbackReason = reason;
+        }
+        else if (_info.Flavor != ConPtyFlavor.Inbox)
         {
             try
             {
