@@ -143,7 +143,10 @@ internal sealed class Sidebar : DockPanel
         Children.Add(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
 
         // A press on a row or a header becomes a drag once the pointer has moved far enough, wherever it then is over
-        // the sidebar: a quick move leaves the pressed element before it sees a second move.
+        // the sidebar: a quick move leaves the pressed element before it sees a second move. A press is forgotten
+        // when another one starts or the pointer leaves the sidebar (the button may be let go outside it).
+        PreviewMouseLeftButtonDown += (_, _) => _press = null;
+        MouseLeave += (_, _) => _press = null;
         PreviewMouseMove += (_, e) =>
         {
             if (_press is not { } press) return;

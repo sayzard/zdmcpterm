@@ -434,6 +434,34 @@ if wait_for '\[ui\] profile editor cancelled' 10; then ok "new terminal: cancell
 marker cmd MKW4
 sidebar_after "move group up (Ctrl+Alt+Shift+Up)" '"" Local* 2/2 [web-2*!ro local-main] | Servers 1/1 [spike]' chord:Ctrl+Alt+Shift+Up wait:500
 sidebar_after "move group down (Ctrl+Alt+Shift+Down)" '"" Servers 1/1 [spike] | Local* 2/2 [web-2*!ro local-main]' chord:Ctrl+Alt+Shift+Down wait:500
+sidebar_after "drag a row below another" '"" Servers 1/1 [spike] | Local* 2/2 [local-main web-2*!ro]' \
+    'drag:row-web-2>row-local-main@0.75' wait:800
+
+# The tab bar's + opens the terminal editor for the shown group: an SSH terminal, left closed after saving.
+step
+drive invoke:tabbar-new-terminal || true
+if wait_for '\[ui\] profile editor open' 10; then ok "tab bar +: the terminal editor opened"; else fail "tab bar +" "no editor"; fi
+sidebar_after "new SSH terminal: saved, not opened" '"" Servers 1/1 [spike] | Local* 2/3 [local-main web-2*!ro db]' \
+    select:profile-kind-ssh set:profile-name=db set:profile-ssh-host=db.example.test set:profile-ssh-user=ops \
+    set:profile-ssh-port=2222 toggle:profile-open-after=off invoke:profile-save
+saved=$(vm_ps "(Get-Content -Raw '$run/workspace.json' | ConvertFrom-Json).profiles | Where-Object uniqueName -eq 'db' | ForEach-Object { \$_.kind + ' ' + \$_.ssh.host + ' ' + \$_.ssh.port + ' ' + \$_.ssh.username }")
+expect "new SSH terminal: kind, host, port, user" "$saved" "ssh db.example.test 2222 ops"
+
+# A name in use is refused: the editor stays open until it is cancelled.
+step
+drive chord:Ctrl+Alt+Shift+G || true
+wait_for '\[ui\] group editor open' 10 || fail "Ctrl+Alt+Shift+G" "no editor"
+drive set:group-name=Local invoke:group-save wait:1500 || true
+fetch
+if new_lines | grep -q '\[ui\] group editor saved'; then fail "group name in use" "the editor saved"; else ok "group name in use: refused, the editor stays open"; fi
+drive invoke:group-cancel || true
+if wait_for '\[ui\] group editor cancelled' 10; then ok "group name in use: cancelled"; else fail "group name in use" "no cancelled line"; fi
+
+# The group menu's Edit renames it; the row menu's Delete removes a terminal with an open tab.
+sidebar_after "group menu: rename Servers" '"" Hosts 1/1 [spike] | Local* 2/3 [local-main web-2*!ro db]' \
+    rclick:group-Servers invoke:group-menu-edit set:group-name=Hosts invoke:group-save
+sidebar_after "row menu: delete spike" '"" Hosts 0/0 [] | Local* 2/3 [local-main web-2*!ro db]' rclick:row-spike invoke:row-menu-delete
+marker cmd MKW5
 
 processes=$(app_tree)
 step

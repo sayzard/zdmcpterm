@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using ZDMCPTerm.App.Mcp;
 using ZDMCPTerm.Core.Localization;
@@ -13,8 +15,29 @@ namespace ZDMCPTerm.App.Workspace;
 /// labelled fields with a placeholder, the MCP access picker and the buttons. Each control has an automation id for
 /// the window check.
 /// </summary>
-internal static class EditorForm
+internal static partial class EditorForm
 {
+    private const int GwlStyle = -16;
+    private const nint WsMaximizeBox = 0x00010000;
+    private const nint WsMinimizeBox = 0x00020000;
+
+    /// <summary>
+    /// Takes the minimize and maximize buttons off an editor, as a macOS sheet has none: the editor is modal and not
+    /// on the taskbar, so minimized it would leave the window disabled with nothing to bring back. It can still be
+    /// resized, for a screen smaller than it.
+    /// </summary>
+    public static void WithoutMinimize(Window window) => window.SourceInitialized += (_, _) =>
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        SetWindowLongPtr(handle, GwlStyle, GetWindowLongPtr(handle, GwlStyle) & ~(WsMinimizeBox | WsMaximizeBox));
+    };
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static partial nint GetWindowLongPtr(nint window, int index);
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static partial nint SetWindowLongPtr(nint window, int index, nint value);
+
     public static GroupBox Section(string title, UIElement content) => new()
     {
         Header = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold },

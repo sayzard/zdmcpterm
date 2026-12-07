@@ -49,6 +49,7 @@ internal sealed class ProfileEditor : Window
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
+        EditorForm.WithoutMinimize(this);
         AutomationProperties.SetAutomationId(this, "profile-editor");
         var store = coordinator.Store;
 
@@ -108,7 +109,9 @@ internal sealed class ProfileEditor : Window
         // ---- SSH ----
         var alias = new CheckBox { Content = L10n.Tr("profile.use_ssh_alias"), IsChecked = draft.UseSSHConfigAlias, Margin = new Thickness(0, 0, 0, 10) };
         AutomationProperties.SetAutomationId(alias, "profile-ssh-alias");
-        alias.Click += (_, _) => Changed(() => draft.UseSSHConfigAlias = alias.IsChecked == true);
+        // Checked and Unchecked, not Click: UI Automation's toggle raises no click.
+        alias.Checked += (_, _) => Changed(() => draft.UseSSHConfigAlias = true);
+        alias.Unchecked += (_, _) => Changed(() => draft.UseSSHConfigAlias = false);
         _ssh.Children.Add(alias);
         _ssh.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4), Children = { _hostLabel } });
         AutomationProperties.SetAutomationId(_host, "profile-ssh-host");
@@ -161,7 +164,8 @@ internal sealed class ProfileEditor : Window
         {
             var open = new CheckBox { Content = L10n.Tr("profile.open_after_save"), IsChecked = draft.OpenAfterSave, Margin = new Thickness(0, 10, 0, 0) };
             AutomationProperties.SetAutomationId(open, "profile-open-after");
-            open.Click += (_, _) => draft.OpenAfterSave = open.IsChecked == true;
+            open.Checked += (_, _) => draft.OpenAfterSave = true;
+            open.Unchecked += (_, _) => draft.OpenAfterSave = false;
             mcp.Children.Add(open);
         }
 

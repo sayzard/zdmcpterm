@@ -40,6 +40,7 @@ internal sealed class GroupEditor : Window
         MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
+        EditorForm.WithoutMinimize(this);
         AutomationProperties.SetAutomationId(this, "group-editor");
 
         var general = new StackPanel();
