@@ -12,6 +12,9 @@ internal static class TestFiles
     /// <summary><c>Tests/Fixtures/terminal</c>: text functions' inputs and the outputs macOS computed.</summary>
     public static string TerminalFixtures { get; } = FindUp(Path.Combine("Tests", "Fixtures", "terminal"));
 
+    /// <summary><c>Tests/Fixtures/mcp</c>: the MCP wire format and tool list as macOS writes them.</summary>
+    public static string McpFixtures { get; } = FindUp(Path.Combine("Tests", "Fixtures", "mcp"));
+
     private static string FindUp(string relative)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

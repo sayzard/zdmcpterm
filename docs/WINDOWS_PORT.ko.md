@@ -260,7 +260,7 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | 2 | L10n, 모델, 이름 검증, 원자적 쓰기, `WorkspaceStore`, 내보내기/가져오기 | 완료 |
 | 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 완료 |
 | 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 완료 |
-| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 예정 |
+| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 진행 중: 와이어 형식과 도구 목록 완료 |
 
 ### 테스트 대응표
 
@@ -282,6 +282,7 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | PastedImageStagingTests | 6 | 6 | 비공개 확인은 Windows에서 ACL(사용자, SYSTEM, Administrators만)로 합니다. 추가 4건: 기본 위치, 숨김 파일 유지, 다른 프로그램이 연 파일 건너뜀(Windows 전용), 링크는 링크만 지움 |
 | (Windows 전용) LaunchSpecTests, ExecutablePathSearchTests | – | 8 + 1 | 셸 경로 결정과 거부, 표준 셸 신뢰, System32 OpenSSH, 환경 변수 이름, `~` 확장, 옵션으로 읽히는 값 제거, `ConPtyStartInfo.ForLaunch`, 현재 폴더와 상대 PATH 항목 무시(PATH를 바꾸므로 병렬 실행 안 함) |
 | (Windows 전용) SshPseudoconsoleTests | – | 이론 행 2개 | 실행 사양 → ConPTY(번들/기본, 30열) → 실제 `ssh.exe` → 출력 버퍼 → 감지기. 아래 "SSH 출력과 줄 접힘" 참고 |
+| MCPWireFixtureTests | 1 | 5 | Swift가 JSON 값 58개와 요청 24개의 해석, 값 40개의 출력(라우터의 들여쓴 형식, 서버의 압축 형식), 응답 4개, 도구 21개와 리소스 목록을 `Tests/Fixtures/mcp/wire-macos.json`에 고정하고 C#이 재현. 도구 설명은 아래 18만 다름 |
 | MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
@@ -329,6 +330,8 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 14. 로컬 셸 인자: macOS는 로그인 셸(`-l`)로 시작합니다. Windows 셸에는 그런 구분이 없으므로 인자 없이 시작합니다.
 15. 붙여넣은 이미지 위치: macOS는 임시 폴더(사용자별 `$TMPDIR`)에 0600으로 씁니다. Windows의 `%TEMP%`는 공유 폴더를 가리킬 수 있으므로 `%LOCALAPPDATA%\zdmcpterm\paste`에 쓰고, 그 폴더가 물려받는 ACL(사용자, SYSTEM, Administrators)로 비공개를 지킵니다. 다른 프로그램이 연 파일은 Windows가 지우지 못하므로 정리할 때 건너뛰고 다음 정리에서 다시 시도합니다. 셸에 붙여넣을 경로 표기(`ShellEscaped`)는 POSIX 셸용만 옮겼고, cmd/PowerShell용은 붙여넣기를 UI에 연결할 때 받는 프로그램에 맞춰 정합니다.
 16. 작업 폴더 조회: macOS의 `ProcessWorkingDirectory`(`proc_pidinfo`로 셸의 현재 폴더 읽기)는 옮기지 않았습니다. PowerShell의 `Set-Location`은 프로세스의 현재 폴더를 바꾸지 않으므로 같은 방법이 맞지 않습니다. Windows는 셸 통합(OSC 7, OSC 9;9)으로 받을 계획이며, 5단계의 Focus Context는 현재 폴더가 없을 수 있다고 보고 만듭니다.
+17. MCP 요청의 숫자: macOS는 정수 인자를 `Int(double)`로 바꾸므로 64비트를 넘는 값(`"lines": 1e300`)에서 앱이 멈춥니다. Windows는 이런 값을 정수가 아닌 것으로 봅니다(`JSONValue.IntValue`가 null). 해석 규칙 나머지는 macOS와 같습니다(`1.0`과 `1e2`는 정수, 끝 쉼표 허용, 중복 키는 첫 값).
+18. 도구 설명: `create_terminal`의 `shell` 설명만 Windows 기본 셸(PowerShell 7, 없으면 Windows PowerShell)과 이름 찾기 규칙(12)으로 바꿨습니다(`MCPToolRegistry.WindowsDescriptions`). 나머지 도구 이름, 설명, 스키마는 macOS와 같습니다.
 
 1~3, 6, 8, 9의 줄 이음은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 두 가지가 있습니다.
 - `rm -r -f`처럼 플래그를 나눠 쓰면 놓칩니다(Swift에서 확인). Windows에서는 PowerShell 재귀 삭제 패턴(`rm … -r`)이 잡습니다.
