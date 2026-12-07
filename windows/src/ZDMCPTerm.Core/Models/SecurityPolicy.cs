@@ -46,13 +46,14 @@ public sealed record MCPSecurityPolicy
     [JsonPropertyName("autoStartServer")] public bool AutoStartServer { get; init; } = true;
 
     /// <summary>
-    /// The built-in POSIX patterns Smart mode asks about: the macOS list, with one fix. macOS only finds
+    /// The built-in POSIX patterns Smart mode asks about: the macOS list, with two fixes. macOS only finds
     /// <c>sudo</c>/<c>su</c>/<c>doas</c> at the very start or after <c>;</c>, <c>&amp;</c>, <c>|</c>, so it misses
-    /// <c>"ls\nsudo x"</c> and <c>"  sudo x"</c>; here a line break and leading blanks count too.
+    /// <c>"ls\nsudo x"</c> and <c>"  sudo x"</c>; here a line break and leading blanks count too. And macOS wants a
+    /// lower-case <c>r</c> next to the <c>f</c>, so it misses <c>rm -Rf</c> and <c>rm -fR</c>; here <c>R</c> counts too.
     /// </summary>
     public static readonly IReadOnlyList<(string Name, string Pattern)> DefaultDangerousPatterns =
     [
-        ("Recursive Force Delete", @"\brm\s+[^\n]*-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+[^\n]*-[a-zA-Z]*f[a-zA-Z]*r"),
+        ("Recursive Force Delete", @"\brm\s+[^\n]*-[a-zA-Z]*[rR][a-zA-Z]*f|\brm\s+[^\n]*-[a-zA-Z]*f[a-zA-Z]*[rR]"),
         ("Privilege Escalation (sudo/su)", @"(?:^|[;&|\r\n])\s*(sudo|su|doas)\b"),
         ("Filesystem Format (mkfs)", @"\bmkfs(?:\.[a-z0-9]+)?\b"),
         ("Raw Disk Write (dd)", @"\bdd\s+[^\n]*\bif="),
@@ -76,21 +77,24 @@ public sealed record MCPSecurityPolicy
     /// abbreviated parameters, so every pattern is <c>(?i)</c> and takes prefixes such as <c>-r</c>/<c>-rec</c> for
     /// <c>-Recurse</c>. A command the POSIX list already flags is left to it (lower-case <c>shutdown</c> and
     /// <c>sudo</c> in a POSIX position, <c>rm -rf</c>), so one command does not list the same risk twice.
+    /// A pattern looks to the end of the line, not to the next <c>;</c>, <c>|</c> or <c>&amp;</c>, because a quoted
+    /// argument can hold them (<c>Remove-Item "C:\R&amp;D" -Recurse</c>); a flag in a later statement can then
+    /// trigger it, which only asks.
     /// These are heuristics like the POSIX list: an alias or a built string gets past them, and Strict mode is the
     /// setting that asks for everything.
     /// </summary>
     public static readonly IReadOnlyList<(string Name, string Pattern)> WindowsDangerousPatterns =
     [
         ("Recursive Delete (PowerShell)",
-            @"(?i)(?<!\bgit\s+)\b(remove-item|ri|rm|rmdir|rd|del|erase)\b[^\r\n;|&]*(?<![\w-])(?:[-\u2013\u2014]r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?|--recursive)\b"),
+            @"(?i)(?<!\bgit\s+)(?<![\w-])(remove-item|ri|rm|rmdir|rd|del|erase)\b[^\r\n]*(?<![\w-])(?:[-\u2013\u2014]r(?:e(?:c(?:u(?:r(?:s(?:e)?)?)?)?)?)?|--recursive)\b"),
         ("Recursive Delete (cmd)",
-            @"(?i)\b(rd|rmdir|del|erase)\b[^\r\n;|&]*?(?<=[\s""'(]|/[a-z?]|\b(?:rd|rmdir|del|erase))/s\b"),
+            @"(?i)(?<![\w-])(rd|rmdir|del|erase)\b[^\r\n]*?(?<=[\s""'(]|/[a-z?]|\b(?:rd|rmdir|del|erase))/s\b"),
         ("Bulk Delete via Pipeline",
-            @"(?i)\b(get-childitem|gci|ls|dir)\b[^\r\n;]*\|(?:[^\r\n;]*?\b(remove-item|ri)\b|\s*(rm|del|erase)\b)"),
+            @"(?i)\b(get-childitem|gci|ls|dir)\b[^\r\n]*\|(?:[^\r\n]*?\b(remove-item|ri)\b|\s*(rm|del|erase)\b)"),
         ("Disk Format / Partition",
             @"(?i)\b(format-volume|clear-disk|initialize-disk|remove-partition|diskpart)\b|(?<![\w-])format(?:\.com)?\s+[a-z]:|\\\\[.?]\\physicaldrive\d"),
         ("Disk Wipe",
-            @"(?i)\bcipher(?:\.exe)?\b[^\r\n;|&]*(?<![\w-])/w\b|\bsdelete(?:64)?\b"),
+            @"(?i)\bcipher(?:\.exe)?\b[^\r\n]*(?<![\w-])/w\b|\bsdelete(?:64)?\b"),
         ("Boot Config / Shadow Copy / Backup Deletion",
             @"(?i)\b(bcdedit|bootrec|bcdboot)\b|\bvssadmin\b[^\r\n]*\b(delete|resize)\b|\bwbadmin\b[^\r\n]*\bdelete\b|\bshadowcopy\b[^\r\n]*\bdelete\b|\bwin32_shadowcopy\b"),
         ("System Power Control (Windows)",
@@ -102,13 +106,13 @@ public sealed record MCPSecurityPolicy
         ("Download and Run (Windows)",
             @"(?i)\b(iwr|irm|invoke-webrequest|invoke-restmethod|curl|wget|start-bitstransfer)\b[^\r\n]*\|\s*(pwsh|powershell|cmd)\b|\.download(string|file|data)\s*\(|\bcertutil\b[^\r\n]*(?<![\w-])[-/]urlcache\b|\bbitsadmin\b[^\r\n]*(?<![\w-])/transfer\b|\bmsiexec\b[^\r\n]*\bhttps?://"),
         ("Encoded or Policy-Bypass PowerShell",
-            @"(?i)\b(powershell|pwsh)(?:\.exe)?\b[^\r\n]*(?<![\w-])[-/](e|ec|en[a-z]*)\b|\bset-executionpolicy\b|(?<![\w-])[-/](ep|ex[a-z]*)\s+['""]?(bypass|unrestricted)\b"),
+            @"(?i)\b(powershell|pwsh)(?:\.exe)?\b[^\r\n]*(?<![\w-])[-/](ec|e(?:n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?)\b|\bset-executionpolicy\b|(?<![\w-])[-/](ep|ex[a-z]*)\s+['""]?(bypass|unrestricted)\b"),
         ("Registry Delete / Import",
-            @"(?i)\breg(?:\.exe)?\s+(delete|import|restore|unload)\b|\bremove-itemproperty\b|\b(remove-item|ri|rm|del)\b[^\r\n;|]*\b(hklm|hkcu|hku|hkcr|hkcc):"),
+            @"(?i)\breg(?:\.exe)?\s+(delete|import|restore|unload)\b|\bremove-itemproperty\b|(?<![\w-])(remove-item|ri|rm|del)\b[^\r\n]*\b(hklm|hkcu|hku|hkcr|hkcc):"),
         ("Account / Permission Change",
             @"(?i)\bnet1?(?:\.exe)?\s+(user|localgroup|group)\b[^\r\n]*(?<![\w-])/(add|delete|active:yes)\b|\b(new-localuser|remove-localuser|set-localuser|enable-localuser|add-localgroupmember)\b|\btakeown\b[^\r\n]*(?<![\w-])/r\b|\bicacls\b[^\r\n]*(?<![\w-])/(grant|setowner)\b"),
         ("Force Kill Processes (Windows)",
-            @"(?i)\btaskkill\b[^\r\n]*(?<![\w-])/f\b|\b(stop-process|spps)\b[^\r\n;|]*(?<![\w-])[-\u2013\u2014]f(?:o(?:r(?:c(?:e)?)?)?)?\b|\|\s*(stop-process|spps|kill)\b"),
+            @"(?i)\btaskkill\b[^\r\n]*(?<![\w-])/f\b|\b(stop-process|spps)\b[^\r\n]*(?<![\w-])[-\u2013\u2014]f(?:o(?:r(?:c(?:e)?)?)?)?\b|\|\s*(stop-process|spps|kill)\b"),
         ("Windows Persistence (Tasks / Services / Run Keys)",
             @"(?i)\bschtasks\b[^\r\n]*(?<![\w-])/(create|change)\b|\b(register-scheduledtask|new-service|set-service)\b|\bsc(?:\.exe)?\s+(create|config|delete|failure)\b|\\currentversion\\(run|runonce)\b|\\start menu\\programs\\startup\b|\bshell:startup\b"),
         ("Defender / Firewall / Event Log Tampering",

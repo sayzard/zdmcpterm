@@ -29,10 +29,12 @@ public abstract record CommandRiskEvaluation
 /// <see cref="MatchTimeout"/>) counts as a match: a blocked pattern blocks, a confirmation pattern asks. macOS
 /// skips a pattern it cannot compile, so a mistyped blocked pattern blocks nothing.</item>
 /// <item><see cref="MCPSecurityPolicy.WindowsDangerousPatterns"/> are checked as well as the POSIX list.</item>
-/// <item>A pattern matches if it matches the command as sent or with its line breaks turned into <c>\n</c>.
-/// .NET only treats <c>\n</c> as a line break for <c>^</c>, <c>$</c> and <c>.</c>; ICU (macOS) also treats
-/// <c>\r</c>, <c>\r\n</c> and U+2028 as one, so without this <c>(?m)^rm</c> would miss <c>"echo\rrm -rf /"</c>
-/// here.</item>
+/// <item>A pattern matches if it matches any of three forms of the command (<see cref="Forms"/>): as sent, with its
+/// line breaks turned into <c>\n</c>, and with continued lines joined. .NET only treats <c>\n</c> as a line break
+/// for <c>^</c>, <c>$</c> and <c>.</c>; ICU (macOS) also treats <c>\r</c>, <c>\r\n</c> and U+2028 as one, so
+/// without the second form <c>(?m)^rm</c> would miss <c>"echo\rrm -rf /"</c> here. The patterns stop at a line
+/// break, so without the third they would miss a flag on a continuation line, the way agents often split a long
+/// command.</item>
 /// </list>
 /// </summary>
 public static class CommandRiskClassifier
@@ -43,11 +45,21 @@ public static class CommandRiskClassifier
     private const RegexOptions Options = RegexOptions.CultureInvariant;
     private const int MaxCachedUserPatterns = 256;
 
+    /// <summary>What <see cref="string.ReplaceLineEndings(string)"/> treats as a line break, besides <c>\n</c>.</summary>
+    private const string LineBreaks = "\r\f\u0085\u2028\u2029";
+
     private static readonly (string Name, Regex Regex)[] BuiltInPatterns =
     [
         .. MCPSecurityPolicy.DefaultDangerousPatterns.Concat(MCPSecurityPolicy.WindowsDangerousPatterns)
             .Select(pattern => (pattern.Name, new Regex(pattern.Pattern, Options, MatchTimeout))),
     ];
+
+    /// <summary>
+    /// A line break after a continuation character (a backtick in PowerShell, a caret in cmd, a backslash in POSIX
+    /// shells), which goes too, after a pipe, or before a pipe that starts the next line.
+    /// </summary>
+    private static readonly Regex LineContinuation =
+        new(@"[`^\\][ \t]*\n|(?<=\|)[ \t]*\n|\n(?=[ \t]*\|)", Options, Regex.InfiniteMatchTimeout);
 
     /// <summary>Compiled user patterns, and <c>null</c> for those that do not compile.</summary>
     private static readonly ConcurrentDictionary<string, Regex?> UserPatterns = new(StringComparer.Ordinal);
@@ -68,13 +80,15 @@ public static class CommandRiskClassifier
             return new CommandRiskEvaluation.Blocked(L10n.Tr("risk.read_only"));
         }
 
+        string[] forms = string.IsNullOrEmpty(command) ? [] : Forms(command);
+
         // 2. Blocked patterns apply in every mode and access level.
-        if (!string.IsNullOrEmpty(command))
+        if (forms.Length > 0)
         {
             foreach (var pattern in policy.BlockedPatterns)
             {
                 if (IsBlank(pattern)) continue;
-                switch (Match(UserPattern(pattern), command))
+                switch (Match(UserPattern(pattern), forms))
                 {
                     case PatternMatch.Matched:
                         return new CommandRiskEvaluation.Blocked(L10n.Tr("risk.blocked_pattern", pattern));
@@ -98,11 +112,11 @@ public static class CommandRiskClassifier
         if (targetKind == TerminalKind.Ssh) reasons.Add(L10n.Tr("risk.ssh_remote"));
 
         // 6. Built-in and custom patterns.
-        if (!string.IsNullOrEmpty(command))
+        if (forms.Length > 0)
         {
             foreach (var (name, regex) in BuiltInPatterns)
             {
-                if (Match(regex, command) != PatternMatch.NoMatch)
+                if (Match(regex, forms) != PatternMatch.NoMatch)
                 {
                     reasons.Add(L10n.Tr("risk.dangerous_pattern", name));
                 }
@@ -110,7 +124,7 @@ public static class CommandRiskClassifier
             foreach (var pattern in policy.CustomConfirmPatterns)
             {
                 if (IsBlank(pattern)) continue;
-                switch (Match(UserPattern(pattern), command))
+                switch (Match(UserPattern(pattern), forms))
                 {
                     case PatternMatch.Matched:
                         reasons.Add(L10n.Tr("risk.custom_pattern", pattern));
@@ -181,15 +195,30 @@ public static class CommandRiskClassifier
         Unusable,
     }
 
-    internal static PatternMatch Match(Regex? regex, string command)
+    /// <summary>
+    /// The command as sent, with its line breaks turned into <c>\n</c>, and with continued lines joined
+    /// (<c>"rm \\\n-rf /x"</c> becomes <c>"rm  -rf /x"</c>), without repeats.
+    /// </summary>
+    internal static string[] Forms(string command)
+    {
+        var normalized = command.AsSpan().IndexOfAny(LineBreaks) >= 0 ? command.ReplaceLineEndings("\n") : command;
+        var joined = normalized.Contains('\n') ? LineContinuation.Replace(normalized, " ") : normalized;
+        List<string> forms = [command];
+        if (normalized != command) forms.Add(normalized);
+        if (joined != normalized) forms.Add(joined);
+        return [.. forms];
+    }
+
+    internal static PatternMatch Match(Regex? regex, string[] forms)
     {
         if (regex is null) return PatternMatch.Unusable;
         try
         {
-            if (regex.IsMatch(command)) return PatternMatch.Matched;
-            return command.AsSpan().IndexOfAny("\r\f\u0085\u2028\u2029") >= 0 && regex.IsMatch(command.ReplaceLineEndings("\n"))
-                ? PatternMatch.Matched
-                : PatternMatch.NoMatch;
+            foreach (var form in forms)
+            {
+                if (regex.IsMatch(form)) return PatternMatch.Matched;
+            }
+            return PatternMatch.NoMatch;
         }
         catch (RegexMatchTimeoutException)
         {

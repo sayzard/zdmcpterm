@@ -273,12 +273,12 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | SecurityPolicyTests | 6 | 6 | 추가 5건: 승인과 시간 초과가 겹쳐도 한 번만 결정, 이벤트 처리기 안에서 바로 응답, 시간 초과 뒤 응답 무시, 임시 승인 만료, 활동 기록 300개 |
 | SpecialKeyTests | 4 | 2 | 라우터를 거치는 2건은 5단계. 추가 4건: `ToString`에 값 없음, 긴 비밀값부터 가리기, 슬롯 범위와 1회 허가 소모, 남은 시간 표시 |
 | SecurityHardeningTests | 3 | – | 5단계(HTTP 서버, `MCPAuthStore`, 라우터 필요) |
-| (Windows 전용) WindowsCommandRiskTests | – | 6 + 93 | 사실 6건과 이론 행 93개: PowerShell/cmd 위험 명령 52, 평범한 명령 30, POSIX와 중복 없음 4, 줄바꿈 뒤 `sudo` 3, `\r` 줄바꿈 4, 검사하지 못한 패턴 3, 빈 패턴, 패턴 컴파일, macOS 픽스처 패턴 |
+| (Windows 전용) WindowsCommandRiskTests | – | 7 + 110 | 사실 7건과 이론 행 110개: PowerShell/cmd 위험 명령 63(줄 이음 5, 따옴표 안 구분자 5 포함), 평범한 명령 33, POSIX와 중복 없음 7(`-Rf`, `-fR`, `\` 줄 이음 포함), 줄바꿈 뒤 `sudo` 3, `\r` 줄바꿈 4, 검사하지 못한 패턴 3, 줄 이음과 차단 패턴, 빈 패턴, 패턴 컴파일, macOS 픽스처 패턴 |
 | SSHConfigParserTests, SessionTitleTests, OutputRingBufferTests, PastedImageStagingTests | 5, 3, 2, 6 | – | 4단계 |
 | MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-08): C# 235개 — Mac 220 통과 / 15 건너뜀(Windows 전용), VM 234 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests`, `LocalizationTests`, `SecurityPolicyTests` 18/18 통과. 분류기의 두 차이점(아래 6, 9)을 일부러 되돌리면 C# 테스트 6개가 실패하는 것도 확인했습니다.
+결과(2026-12-08): C# 253개 — Mac 238 통과 / 15 건너뜀(Windows 전용), VM 252 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests`, `LocalizationTests`, `SecurityPolicyTests` 18/18 통과. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
 
 ### macOS와 일부러 다르게 한 점
 
@@ -290,13 +290,19 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 4. 스냅샷 이름: macOS 규칙에 Windows 파일 이름 규칙을 더했습니다. `<>:"|?*`(특히 `:`는 명명된 스트림에 쓰게 됨)와 `CON`, `NUL`, `COM1` 같은 장치 이름(`com1.backup`처럼 확장자가 있어도)을 거부합니다.
 5. 변경 알림: macOS의 `@MainActor @Observable` 대신 잠금 하나로 스레드 안전하게 하고, 잠금을 푼 뒤 `Changed`/`InventoryImported` 이벤트를 변경한 스레드에서 한 번씩 냅니다(중첩 호출도 한 번).
 6. 검사하지 못한 사용자 패턴: macOS는 컴파일되지 않는 정규식을 건너뛰므로, 차단 패턴을 잘못 쓰면 아무것도 막지 않습니다. Windows는 컴파일되지 않거나 250ms 안에 끝나지 않는 패턴을 "일치"로 봅니다. 차단 패턴이면 모든 명령을 막고(사유: "차단 패턴을 검사하지 못해 명령을 차단했습니다"), 확인 패턴이면 확인을 요청합니다. 설정 화면은 `CommandRiskClassifier.PatternError`로 저장 전에 알려야 합니다.
-7. PowerShell/cmd 위험 패턴: POSIX 목록에 Windows 패턴 18개(재귀 삭제, 다운로드 후 실행, 인코딩/정책 우회 실행, 디스크·부팅·섀도 복사본, 전원, 권한 상승, 작업/서비스/Run 키 지속성, Defender·방화벽·이벤트 로그 변경, 계정·권한 변경, 강제 종료, 스크립트 호스트)를 더해 모든 터미널에 적용합니다. 터미널 종류로 셸을 알 수 없기 때문입니다(로컬 프로필이 WSL bash일 수 있고, SSH 대상이 Windows일 수 있음). 대소문자 무시, 줄인 매개변수(`-r`, `-rec`, `-enc`), 별칭(`rm`, `ri`, `del`, `rd`)을 받고, POSIX 목록이 이미 잡는 명령(`rm -rf`, 소문자 `shutdown`)은 다시 적지 않습니다. 이름이나 문자열 조합으로 피할 수 있는 휴리스틱이라는 점은 POSIX 목록과 같고, 모두 확인받으려면 엄격 모드를 씁니다.
-8. `sudo` 패턴: macOS는 `sudo`/`su`/`doas`를 맨 앞이나 `;`, `&`, `|` 뒤에서만 찾아 `"ls\nsudo x"`와 `"  sudo x"`를 놓칩니다(Swift에서 확인). Windows는 줄바꿈 뒤와 앞 공백도 봅니다.
-9. 줄바꿈 해석: ICU(macOS)는 `\r`, `\r\n`, U+2028도 줄 끝으로 보고 .NET은 `\n`만 봅니다. 그대로 두면 `(?m)^rm` 차단 패턴이 `"echo\rrm -rf /"`(터미널에서는 두 줄)를 놓칩니다. Windows는 명령 원문과 줄바꿈을 `\n`으로 바꾼 문자열 둘 중 하나라도 맞으면 일치로 봅니다.
+7. PowerShell/cmd 위험 패턴: POSIX 목록에 Windows 패턴 18개(재귀 삭제, 다운로드 후 실행, 인코딩/정책 우회 실행, 디스크·부팅·섀도 복사본, 전원, 권한 상승, 작업/서비스/Run 키 지속성, Defender·방화벽·이벤트 로그 변경, 계정·권한 변경, 강제 종료, 스크립트 호스트)를 더해 모든 터미널에 적용합니다. 터미널 종류로 셸을 알 수 없기 때문입니다(로컬 프로필이 WSL bash일 수 있고, SSH 대상이 Windows일 수 있음). 대소문자 무시, 줄인 매개변수(`-r`, `-rec`, `-enc`, 각 매개변수 이름의 접두어만), 별칭(`rm`, `ri`, `del`, `rd`)을 받고, POSIX 목록이 이미 잡는 명령(`rm -rf`, 소문자 `shutdown`)은 다시 적지 않습니다. 패턴은 다음 `;`, `|`, `&`가 아니라 줄 끝까지 봅니다. 따옴표 안의 인자에 이 문자가 들어갈 수 있기 때문입니다(`Remove-Item "C:\R&D" -Recurse`). 그래서 뒤 문장의 플래그 때문에 걸리는 경우가 생기는데, 이때는 확인만 요청합니다. `docker run --rm`처럼 `-`로 시작하는 단어 안의 `rm`은 삭제 명령으로 보지 않습니다. 이름이나 문자열 조합으로 피할 수 있는 휴리스틱이라는 점은 POSIX 목록과 같고, 모두 확인받으려면 엄격 모드를 씁니다.
+8. POSIX 목록 두 군데:
+   - `sudo`: macOS는 `sudo`/`su`/`doas`를 맨 앞이나 `;`, `&`, `|` 뒤에서만 찾아 `"ls\nsudo x"`와 `"  sudo x"`를 놓칩니다(Swift에서 확인). Windows는 줄바꿈 뒤와 앞 공백도 봅니다.
+   - `rm`: macOS는 `f` 옆의 `r`을 소문자로만 찾아 `rm -Rf`와 `rm -fR`을 놓칩니다(Swift에서 확인). Windows는 `R`도 봅니다.
+9. 명령을 세 형태로 검사: 원문, 줄바꿈을 `\n`으로 바꾼 형태, 이어지는 줄을 합친 형태 중 하나라도 맞으면 일치로 봅니다(`CommandRiskClassifier.Forms`).
+   - 줄바꿈 해석: ICU(macOS)는 `\r`, `\r\n`, U+2028도 줄 끝으로 보고 .NET은 `\n`만 봅니다. 그대로 두면 `(?m)^rm` 차단 패턴이 `"echo\rrm -rf /"`(터미널에서는 두 줄)를 놓칩니다.
+   - 줄 이음: 패턴은 줄바꿈에서 멈추므로, 긴 명령을 여러 줄로 나누면 다음 줄의 플래그를 보지 못합니다. 줄 끝의 `` ` ``(PowerShell), `^`(cmd), `\`(POSIX 셸)는 지우고 다음 줄과 합칩니다. 줄 끝의 `|`, 다음 줄 처음의 `|`도 합칩니다. 그래서 `"rm \\\n-rf /x"`는 `"rm  -rf /x"`로도 검사합니다. macOS는 bash 형태(`rm \` 다음 줄 `-rf /x`)를 놓칩니다(Swift에서 확인).
 10. 승인 대기열: 응답 대기를 등록한 뒤 `ApprovalRequested`를 내므로 처리기 안에서 바로 응답해도 됩니다(macOS는 이 경우 시간 초과까지 기다림). 승인과 시간 초과가 겹쳐도 결정은 한 번만 나고, 늦은 응답은 `false`를 돌려주며 아무것도 바꾸지 않습니다.
 11. 특수키: macOS처럼 메모리에만 둡니다(DPAPI나 자격 증명 관리자에 저장하지 않음). C# 레코드의 기본 `ToString`이 값을 출력하므로 `SpecialKeySlot`은 값을 빼고 출력합니다.
 
-1~3, 6, 8은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 사용자 정규식에 시간 제한도 없어, 오래 걸리는 패턴이 메인 스레드를 멈출 수 있습니다.
+1~3, 6, 8, 9의 줄 이음은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 두 가지가 있습니다.
+- `rm -r -f`처럼 플래그를 나눠 쓰면 놓칩니다(Swift에서 확인). Windows에서는 PowerShell 재귀 삭제 패턴(`rm … -r`)이 잡습니다.
+- 사용자 정규식에 시간 제한이 없어, 오래 걸리는 패턴이 메인 스레드를 멈출 수 있습니다.
 
 ### 알려진 차이 (고치지 않음)
 
@@ -308,7 +314,9 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 
 ## 9. 다음 단계
 
-1. Core 포팅 4~5단계(8절): 터미널/SSH 보조 기능 → MCP 서버와 라우터. MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다.
+1. Core 포팅 4~5단계(8절): 터미널/SSH 보조 기능 → MCP 서버와 라우터. MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
+   - 승인 시간 초과는 타이머 스레드에서 `ApprovalResolved`와 `Changed`를 냅니다. 처리기가 WPF 객체를 직접 건드리면 예외가 처리되지 않아 앱이 끝나므로, 처리기는 `Dispatcher`로 넘겨야 합니다.
+   - `Evaluate`에는 전체 시간 제한이 없습니다. 최악의 경우 패턴 34개 × 형태 3개 × 250ms이므로 UI 스레드에서 부르지 않습니다.
 2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).

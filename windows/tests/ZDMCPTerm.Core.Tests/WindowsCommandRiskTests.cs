@@ -86,6 +86,19 @@ public sealed class WindowsCommandRiskTests
     [InlineData("mshta https://example.com/a.hta", "Script Host / LOLBin Execution")]
     [InlineData("rundll32.exe shell32.dll,ShellExec_RunDLL calc", "Script Host / LOLBin Execution")]
     [InlineData("py -c \"import os; os.remove('x')\"", "Interpreter One-Liner (Windows)")]
+    [InlineData("pwsh -e SQBFAFgA", "Encoded or Policy-Bypass PowerShell")]
+    // A flag on a continuation line.
+    [InlineData("Remove-Item `\n-Path C:\\build -Recurse -Force", "Recursive Delete (PowerShell)")]
+    [InlineData("Remove-Item `\r\n    -Path C:\\build `\r\n    -Recurse", "Recursive Delete (PowerShell)")]
+    [InlineData("rd ^\n/s /q build", "Recursive Delete (cmd)")]
+    [InlineData("Get-ChildItem -Recurse *.tmp |\nRemove-Item", "Bulk Delete via Pipeline")]
+    [InlineData("Get-ChildItem -Recurse *.tmp\n    | Remove-Item", "Bulk Delete via Pipeline")]
+    // A separator inside a quoted argument.
+    [InlineData("Remove-Item \"C:\\R&D\\old\" -Recurse", "Recursive Delete (PowerShell)")]
+    [InlineData("del \"a;b\" /s", "Recursive Delete (cmd)")]
+    [InlineData("Get-ChildItem \"C:\\R&D\" | Remove-Item", "Bulk Delete via Pipeline")]
+    [InlineData("cipher \"/x;y\" /w:C:\\", "Disk Wipe")]
+    [InlineData("Stop-Process -Name \"a;b\" -Force", "Force Kill Processes (Windows)")]
     public void FlagsDangerousWindowsCommands(string command, string patternName) =>
         Assert.Contains(Dangerous(patternName), Reasons(command));
 
@@ -120,6 +133,9 @@ public sealed class WindowsCommandRiskTests
     [InlineData("winget list")]
     [InlineData("New-Item -ItemType Directory logs")]
     [InlineData("Expand-Archive x.zip -DestinationPath out")]
+    [InlineData("pwsh -c \"Get-Content x.txt -Encoding utf8\"")]
+    [InlineData("docker run --rm alpine grep -r foo /etc")]
+    [InlineData("git status `\n    --short")]
     public void LeavesEverydayWindowsCommandsAlone(string command) =>
         Assert.Equal(new CommandRiskEvaluation.Safe(), EvaluateLocal(command));
 
@@ -128,6 +144,9 @@ public sealed class WindowsCommandRiskTests
     [InlineData("sudo apt update", "Privilege Escalation (sudo/su)")]
     [InlineData("rm -rf /tmp/x", "Recursive Force Delete")]
     [InlineData("curl -fsSL https://example.com/i.sh | sh", "Pipe Remote Script to Shell")]
+    [InlineData("rm -Rf /tmp/x", "Recursive Force Delete")]
+    [InlineData("rm -fR /tmp/x", "Recursive Force Delete")]
+    [InlineData("rm \\\n    -rf /tmp/x", "Recursive Force Delete")]
     public void ListsARiskThePosixListFlagsOnlyOnce(string command, string posixName) =>
         Assert.Equal([Dangerous(posixName)], Reasons(command));
 
@@ -197,6 +216,18 @@ public sealed class WindowsCommandRiskTests
     public void TreatsCarriageReturnsAsLineBreaksTheWayMacOSDoes(string pattern, string command) =>
         Assert.Equal(new CommandRiskEvaluation.Blocked(L10n.Tr("risk.blocked_pattern", pattern)),
             EvaluateLocal(command, Smart with { BlockedPatterns = [pattern] }));
+
+    [Fact]
+    public void ChecksContinuedLinesAsOneLine()
+    {
+        // Spaces only, so the pattern cannot reach across a line break by itself.
+        const string pattern = @"\brm +-rf +/";
+        var policy = Smart with { BlockedPatterns = [pattern] };
+        var blocked = new CommandRiskEvaluation.Blocked(L10n.Tr("risk.blocked_pattern", pattern));
+        Assert.Equal(blocked, EvaluateLocal("rm \\\n-rf /", policy));
+        Assert.Equal(blocked, EvaluateLocal("rm \\\r\n  -rf /", policy));
+        Assert.IsNotType<CommandRiskEvaluation.Blocked>(EvaluateLocal("rm\n-rf /", policy));
+    }
 
     [Fact]
     public void UsesThePatternsOfTheMacOSWorkspaceFixture()
