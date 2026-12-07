@@ -24,9 +24,12 @@ namespace ZDMCPTerm.App;
 /// burst of changes and never inside another: it keeps one <see cref="TerminalView"/> per session, one pane per pane
 /// id and one split per split id, and moves them only when the tree around them changes. Only the selected tab is
 /// laid out, as on macOS, so a terminal opened in a tab that is not shown keeps its size until it is.</para>
-/// <para>Keyboard focus follows the model after layout: a <see cref="AppCoordinator.FocusRequested"/> session, the
-/// model's focused session when it changed (a closed pane), or that session when no terminal has focus. The window
-/// is never activated for it; an inactive window only remembers the element for when it is activated.</para>
+/// <para>A session's title or status only refreshes the tab strip and the window's title; the panes follow their own
+/// sessions.</para>
+/// <para>Keyboard focus follows the model after a reconcile's layout: a <see cref="AppCoordinator.FocusRequested"/>
+/// session, the model's focused session when it changed (a closed pane), or that session when nothing in the window
+/// has focus. A control of the window that has focus (a menu, a field) keeps it. The window is never activated for
+/// it; an inactive window only remembers the element for when it is activated.</para>
 /// </remarks>
 internal sealed class MainWindow : Window
 {
@@ -41,8 +44,9 @@ internal sealed class MainWindow : Window
     private readonly Dictionary<Guid, TerminalView> _views = [];
     private readonly Dictionary<Guid, PaneView> _panes = [];
     private readonly Dictionary<Guid, SplitView> _splits = [];
-    private readonly Dictionary<Guid, (TerminalSessionController Controller, Action Handler, string? Title)> _watched = [];
+    private readonly Dictionary<Guid, (TerminalSessionController Controller, Action Handler, string? Title, string Status)> _watched = [];
     private bool _reconcileScheduled;
+    private bool _refreshScheduled;
     private bool _reconciling;
     private bool _focusScheduled;
     private Guid? _pendingFocus;
@@ -148,8 +152,7 @@ internal sealed class MainWindow : Window
                 WorkspaceTree.Detach(root);
                 _paneArea.Child = root;
             }
-            _tabStrip.Rebuild();
-            Title = tab is null ? AppTitle : $"{_coordinator.TabTitle(tab)} - {AppTitle}";
+            RefreshStrip();
             if (_coordinator.AlertMessage is { } alert && !_alertShowing)
             {
                 _alertShowing = true;
@@ -162,6 +165,27 @@ internal sealed class MainWindow : Window
             _reconciling = false;
         }
         ScheduleFocus();
+    }
+
+    /// <summary>A session's title or status changed: the strip and the window's title show them.</summary>
+    private void ScheduleRefresh()
+    {
+        if (_refreshScheduled || _closed) return;
+        _refreshScheduled = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+        {
+            _refreshScheduled = false;
+            if (_closed || _reconciling) return;
+            RefreshStrip();
+            TraceTree();
+        });
+    }
+
+    private void RefreshStrip()
+    {
+        _tabStrip.Rebuild();
+        var tab = _coordinator.SelectedTab;
+        Title = tab is null ? AppTitle : $"{_coordinator.TabTitle(tab)} - {AppTitle}";
     }
 
     private UIElement Build(WorkspaceTab tab, SplitNode node, bool multiPane, HashSet<Guid> panes, HashSet<Guid> splits)
@@ -230,12 +254,22 @@ internal sealed class MainWindow : Window
         var target = _pendingFocus;
         _pendingFocus = null;
         if (target is null && model != _appliedFocus) target = model;
-        if (target is null && model is { } shown && !_views.Values.Any(view => view.IsKeyboardFocusWithin)) target = shown;
+        if (target is null && model is { } shown && NothingFocused()) target = shown;
         _appliedFocus = model;
         if (target is not { } sessionId || !_views.TryGetValue(sessionId, out var view) || !view.IsVisible || view.IsKeyboardFocusWithin) return;
         if (IsActive) view.Focus();
         else FocusManager.SetFocusedElement(this, view);
         Trace($"focus {view.Controller.ShortSessionId}{(IsActive ? "" : " (window inactive)")}");
+    }
+
+    /// <summary>
+    /// Focus is on no element of the window: not a terminal and not one of the window's controls, which keep it.
+    /// An inactive window's element is the one it gives focus to when it is activated.
+    /// </summary>
+    private bool NothingFocused()
+    {
+        var focused = IsActive ? Keyboard.FocusedElement : FocusManager.GetFocusedElement(this);
+        return focused is null || ReferenceEquals(focused, this) || focused is UIElement { IsVisible: false };
     }
 
     // ---- Sessions ----
@@ -246,7 +280,7 @@ internal sealed class MainWindow : Window
         var live = _sessions.AllControllers().ToDictionary(controller => controller.SessionId);
         foreach (var sessionId in _watched.Keys.Where(id => !live.ContainsKey(id)).ToList())
         {
-            var (controller, handler, _) = _watched[sessionId];
+            var (controller, handler, _, _) = _watched[sessionId];
             controller.Changed -= handler;
             _watched.Remove(sessionId);
         }
@@ -255,17 +289,19 @@ internal sealed class MainWindow : Window
             if (_watched.ContainsKey(sessionId)) continue;
             void Handler() => OnSessionChanged(controller);
             controller.Changed += Handler;
-            _watched[sessionId] = (controller, Handler, controller.DynamicTitle);
+            _watched[sessionId] = (controller, Handler, controller.DynamicTitle, StatusText(controller.Status));
         }
         ScheduleReconcile();
     }
 
     private void OnSessionChanged(TerminalSessionController controller)
     {
-        if (_watched.TryGetValue(controller.SessionId, out var watched) && watched.Title != controller.DynamicTitle)
+        if (_watched.TryGetValue(controller.SessionId, out var watched))
         {
-            _watched[controller.SessionId] = watched with { Title = controller.DynamicTitle };
-            Trace($"title {controller.ShortSessionId}: {controller.DynamicTitle}");
+            var status = StatusText(controller.Status);
+            if (watched.Status != status) Trace($"status {controller.ShortSessionId}: {status}");
+            if (watched.Title != controller.DynamicTitle) Trace($"title {controller.ShortSessionId}: {controller.DynamicTitle}");
+            _watched[controller.SessionId] = watched with { Title = controller.DynamicTitle, Status = status };
         }
         if (controller.SessionId == _exitSession && !controller.Status.IsActive && !_exitLogged)
         {
@@ -275,8 +311,15 @@ internal sealed class MainWindow : Window
             // Not from inside the session's event: closing disposes the session.
             if (_options.ExitOnEnd) Dispatcher.BeginInvoke(Close);
         }
-        ScheduleReconcile();
+        ScheduleRefresh();
     }
+
+    private static string StatusText(TerminalSessionStatus status) => status switch
+    {
+        TerminalSessionStatus.Disconnected { Code: { } code } => $"disconnected {code}",
+        TerminalSessionStatus.Disconnected => "disconnected",
+        _ => status.GetType().Name.ToLowerInvariant(),
+    };
 
     // ---- Keys, alerts, closing ----
 
@@ -297,7 +340,7 @@ internal sealed class MainWindow : Window
     {
         _closed = true;
         _stats.Write($"closed: {_stats.Summary()}");
-        foreach (var (controller, handler, _) in _watched.Values) controller.Changed -= handler;
+        foreach (var (controller, handler, _, _) in _watched.Values) controller.Changed -= handler;
         _watched.Clear();
         _sessions.SessionsChanged -= WatchSessions;
         _coordinator.Dispose();

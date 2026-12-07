@@ -13,17 +13,8 @@ internal static class Program
         var options = AppOptions.Parse(args);
         if (options.Headless is { } grid) return RunHeadless(options, grid.Cols, grid.Rows);
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-        MainWindow window;
-        try
-        {
-            window = new MainWindow(options);
-        }
-        catch (TerminalSessionException error)
-        {
-            MessageBox.Show(error.Message, "zdmcpterm", MessageBoxButton.OK, MessageBoxImage.Error);
-            return 1;
-        }
-        return app.Run(window);
+        // A first terminal that cannot start is the coordinator's alert in the window, as for any other terminal.
+        return app.Run(new MainWindow(options));
     }
 
     /// <summary>The program in the terminal engine with nothing drawn: the baseline for the window's timings.</summary>

@@ -10,7 +10,8 @@ namespace ZDMCPTerm.Tools.KeyDriver;
 /// <remarks>
 /// <para>Steps: <c>text:echo hi</c> (ASCII through the keyboard layout), <c>keys:gks</c> (letter keys, which the
 /// Korean IME composes in Hangul mode), <c>key:Enter</c>, <c>chord:Ctrl+C</c>, <c>hangul:on</c> / <c>hangul:off</c>,
-/// <c>gap:25</c> (milliseconds between keys), <c>wait:500</c>.</para>
+/// <c>gap:25</c> (milliseconds between keys), <c>wait:500</c>, <c>size:1000x700</c> (the target window's outer size
+/// in pixels).</para>
 /// <para>SendInput goes to whatever window is in the foreground, so every key is sent only after checking that
 /// the target window is the foreground window; the run stops at the first key that would go elsewhere.</para>
 /// <para>Run it in the signed-in desktop session (<c>scripts/windows-vm.sh drive</c>).</para>
@@ -89,6 +90,13 @@ internal static unsafe partial class Program
                 break;
             case "wait":
                 Thread.Sleep(int.Parse(value));
+                break;
+            case "size":
+                var size = value.Split('x');
+                if (!SetWindowPos(_target, 0, 0, 0, int.Parse(size[0]), int.Parse(size[1]), SwpNoMove | SwpNoZOrder | SwpNoActivate))
+                {
+                    throw new InvalidOperationException($"SetWindowPos failed: {Marshal.GetLastPInvokeError()}");
+                }
                 break;
             default:
                 throw new ArgumentException($"unknown step {step}");
@@ -236,6 +244,9 @@ internal static unsafe partial class Program
     private const uint KeyEventFExtendedKey = 0x1;
     private const uint KeyEventFKeyUp = 0x2;
     private const uint WmImeControl = 0x283;
+    private const uint SwpNoMove = 0x2;
+    private const uint SwpNoZOrder = 0x4;
+    private const uint SwpNoActivate = 0x10;
     private const nint ImcGetConversionMode = 0x1;
     private const nint ImcGetOpenStatus = 0x5;
     private const nint ImeCmodeNative = 0x1;
@@ -294,6 +305,10 @@ internal static unsafe partial class Program
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AttachThreadInput(uint attach, uint attachTo, [MarshalAs(UnmanagedType.Bool)] bool doAttach);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int width, int height, uint flags);
 
     [LibraryImport("imm32.dll")]
     private static partial nint ImmGetDefaultIMEWnd(nint hwnd);

@@ -13,7 +13,8 @@ namespace ZDMCPTerm.App.Workspace;
 /// <summary>
 /// The tabs of the shown group (macOS <c>TabBarView</c>): the group's name, one item per tab with its focused
 /// session's status, title and id, and a button for a new terminal. It holds no terminal, so it is simply built
-/// again whenever the tabs or a session's title or status change.
+/// again whenever the tabs or a session's title or status change, except while an item's menu is open: the menu
+/// would lose its item, so the strip is built when it closes.
 /// </summary>
 internal sealed class TabStrip : DockPanel
 {
@@ -22,6 +23,8 @@ internal sealed class TabStrip : DockPanel
     private readonly StackPanel _group = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, 4, 0) };
     private Point? _dragStart;
+    private ContextMenu? _openMenu;
+    private bool _stale;
 
     public TabStrip(AppCoordinator coordinator)
     {
@@ -46,6 +49,12 @@ internal sealed class TabStrip : DockPanel
 
     public void Rebuild()
     {
+        if (_openMenu is { IsOpen: true })
+        {
+            _stale = true;
+            return;
+        }
+        _stale = false;
         _group.Children.Clear();
         if (_coordinator.ActiveGroup is { } group)
         {
@@ -137,6 +146,13 @@ internal sealed class TabStrip : DockPanel
         menu.Items.Add(MenuItem(L10n.Tr("ctx.rename_tab"), controller is not null, () => Rename(controller!)));
         menu.Items.Add(MenuItem(L10n.Tr("ctx.copy_session_id"), tab.FocusedSessionId is not null,
             () => Clipboard.SetText(tab.FocusedSessionId!.Value.ToString("D").ToUpperInvariant())));
+        menu.Opened += (_, _) => _openMenu = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (!ReferenceEquals(_openMenu, menu)) return;
+            _openMenu = null;
+            if (_stale) Rebuild();
+        };
         return menu;
     }
 

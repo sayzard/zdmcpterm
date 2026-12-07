@@ -312,7 +312,11 @@ public sealed class TerminalSessionController : IDisposable
         _onUserKeystroke?.Invoke(SessionId, data.ToArray());
     }
 
-    /// <summary>Ctrl+L for the program to redraw its prompt, and an empty output buffer.</summary>
+    /// <summary>
+    /// Ctrl+L for the program to redraw its prompt, and an empty output buffer. PowerShell's line editor clears the
+    /// screen through the console host, which then agrees with the terminal; cmd.exe has no such key and takes it as
+    /// a character of its command line (docs/WINDOWS_PORT.ko.md, 47).
+    /// </summary>
     public void ClearScreen()
     {
         _thread.Verify();

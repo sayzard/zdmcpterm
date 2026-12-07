@@ -115,10 +115,11 @@ windows/
 - VM 접속 정보는 환경 변수 `ZD_WIN_VM`(`user@host`) 또는 `windows/vm.local.env`로 줍니다. 공개 저장소로 나가므로 스크립트에 주소를 적지 않습니다.
 - GUI 확인용 명령:
   - `launch <exe> [args]`: 예약 작업으로 로그인된 데스크톱 세션에서 실행합니다(SSH 세션에서는 창이 보이지 않음).
-  - `drive <steps...>`: `tools/KeyDriver`로 앱 창에 키를 보냅니다. 예: `drive hangul:on keys:gksrmf hangul:off text:dir key:Enter chord:Ctrl+C`. 키마다 앱이 포그라운드인지 확인하고, 아니면 멈춥니다.
+  - `drive <steps...>`: `tools/KeyDriver`로 앱 창에 키를 보냅니다. 예: `drive hangul:on keys:gksrmf hangul:off text:dir key:Enter chord:Ctrl+C size:1000x700`. 키마다 앱이 포그라운드인지 확인하고, 아니면 멈춥니다. `size:`는 앱 창의 크기만 바꿉니다.
+  - `scripts/windows-ui-check.sh [--no-build] [--shots <폴더>]`: 위 명령으로 창의 키 경로를 차례로 확인합니다(8절 UI 포팅 진행).
   - `guest-screenshot <png>`: VM 안에서 화면을 캡처해 가져옵니다. 창이 없는 `conhost --headless`로 실행해 앱의 포그라운드를 뺏지 않습니다. Mac 쪽 `screenshot`은 VMware 창이 가려져 있으면 갱신이 멈춘 화면을 줍니다.
   - `build`/`test`는 빌드 전에 이 빌드 디렉터리에서 실행된 앱을 종료합니다(실행 중인 앱이 `OpenConsole.exe`를 잠가 빌드가 실패하므로).
-- 앱 옵션: `zdmcpterm.exe --store <workspace.json 경로>`(작업 공간 파일, 기본은 `%LOCALAPPDATA%\zdmcpterm\workspace.json`; 시험 실행은 새 파일로), `--trace`(키·IME 이벤트 기록), `--trace-ui`(변경마다 탭·분할 트리, 포커스 세션, 격자 크기, 세션 제목 기록), `--shell <프로그램>`·`--startup "<명령>"`(작업 공간의 첫 터미널 대신 이 셸·시작 명령으로 `spike` 로컬 터미널을 작업 공간에 만들어 엶 — 작업 공간에 남으므로 `--store`와 같이 씀), `--size 1600x1000`, `--font-size 14`, `--exit-on-end`(첫 터미널의 프로그램이 끝나면 창을 닫음), `--headless 164x47 --command "<명령줄>"`(창 없이 명령 실행, 비교 기준), `--text-rendering grayscale|cleartype|aliased|auto`, `--text-hinting auto|fixed|animated`. 창은 6a 단계부터 `SessionManager`의 프로필 세션으로 돌므로 `--command` 대신 `--shell`/`--startup`을 받습니다. 7절의 측정은 그 전에 `--command`로 했습니다. 로그는 `%LOCALAPPDATA%\zdmcpterm-spike\render.log`이며, 종료할 때 프레임 시간과 프로세스·스레드별 CPU 시간을 남깁니다.
+- 앱 옵션: `zdmcpterm.exe --store <workspace.json 경로>`(작업 공간 파일, 기본은 `%LOCALAPPDATA%\zdmcpterm\workspace.json`; 시험 실행은 새 파일로), `--trace`(키·IME 이벤트 기록), `--trace-ui`(변경마다 탭·분할 트리, 포커스 세션, 격자 크기, 세션 제목과 상태, 단축키, 알림 기록 — `scripts/windows-ui-check.sh`가 이것으로 판정), `--shell <프로그램>`·`--startup "<명령>"`(작업 공간의 첫 터미널 대신 이 셸·시작 명령으로 `spike` 로컬 터미널을 작업 공간에 만들어 엶 — 작업 공간에 남으므로 `--store`와 같이 씀), `--size 1600x1000`, `--font-size 14`, `--exit-on-end`(첫 터미널의 프로그램이 끝나면 창을 닫음), `--headless 164x47 --command "<명령줄>"`(창 없이 명령 실행, 비교 기준), `--text-rendering grayscale|cleartype|aliased|auto`, `--text-hinting auto|fixed|animated`. 창은 6a 단계부터 `SessionManager`의 프로필 세션으로 돌므로 `--command` 대신 `--shell`/`--startup`을 받습니다. 7절의 측정은 그 전에 `--command`로 했습니다. 로그는 `%LOCALAPPDATA%\zdmcpterm-spike\render.log`이며, 종료할 때 프레임 시간과 프로세스·스레드별 CPU 시간을 남깁니다.
 
 ## 5. 검증 결과 (2026-12-07, 헤드리스 스파이크)
 
@@ -296,6 +297,8 @@ VM 창에서 확인한 것(6a): cmd에서 `exit 3` → 종료 안내가 화면�
 
 VM 창에서 확인한 것(6c, 새 작업 공간 `--store`, `--shell cmd.exe --trace-ui`, KeyDriver로 입력하고 로그로 판정): 탭마다·창마다 다른 표식(`title MARKA` 등, PowerShell은 `cmd /c title …`)이 ConPTY의 제목으로 그 세션에만 도착함. 새 로컬 탭(Ctrl+Shift+T), 다음 탭(Ctrl+Tab), 오른쪽 분할(Ctrl+Shift+D, 117×29 → 58×29 둘), 이전 창(Ctrl+Shift+[), 창 닫기(Ctrl+Shift+W) 뒤 클릭 없이 남은 창으로 입력, 아래 분할(Ctrl+Alt+Shift+D, 117×13 둘), 탭 번호(Ctrl+Alt+2), 마지막 창인 탭 닫기 뒤 남은 탭의 포커스 창으로 입력, 한글 조합 중(`하`) 다음 창(Ctrl+Shift+]) → 조합된 글자는 원래 창에 확정되고 새 창에는 들어가지 않음, Alt+F4로 닫으면 앱·OpenConsole·셸이 남지 않음, `--startup exit --exit-on-end` → 종료 0 뒤 창이 닫힘. 마우스로만 하는 것(탭 클릭·끌기·메뉴·이름 바꾸기, 머리글·배너 버튼, 분할선 끌기, 알림 창)은 수동 확인 항목입니다.
 
+창 점검 스크립트: 위 확인은 `scripts/windows-ui-check.sh`로 옮겨 6d 이후 단계마다 다시 돌립니다. 실행마다 VM의 `C:\dev\zdmcpterm-ui\check-<시각>`에 새 작업 공간과 로그를 만들고, 키는 KeyDriver로 보내고, 판정은 `--trace-ui` 로그로 합니다(항목마다 `ok`/`FAIL`, 하나라도 실패하면 종료 코드 1). 6c 뒤에 더한 항목: 이전 탭(Ctrl+Shift+Tab), 한글 모드에서 글자 단축키(Ctrl+Shift+T·D), PowerShell `exit 3` → 상태 `disconnected 3`과 배너(스크린숏) → Ctrl+Shift+R → 같은 세션에 표식, 화면 지우기(Ctrl+Shift+K) 뒤 명령과 창 크기 변경(KeyDriver `size:` 단계, 스크린숏; PowerShell은 지운 내용이 돌아오지 않음, cmd는 아래 47), `--shell nosuch.exe` → 창은 떠 있고 `[ui] alert:` 로그(6a의 종료 코드 1을 대신함), `--exit-on-end`. 2026-12-08 실행: 37개 항목 모두 통과.
+
 ### 테스트 대응표
 
 | Swift 스위트 | Swift | C# | 비고 |
@@ -325,7 +328,7 @@ VM 창에서 확인한 것(6c, 새 작업 공간 `--store`, `--shell cmd.exe --t
 | (Windows 포트) MCPHTTPRequestReaderTests | – | 4 + 38 | 요청 해석의 정확한 경계: 헤더 16,384/16,385바이트, 빈 줄을 기다리는 한계, 크기 초과를 먼저 판정, `Content-Length` 8가지, Swift `Int(_:)` 규칙 22가지(부호, 64비트 경계, 공백·아랍 숫자·전각 숫자·U+2212 거부), 남는 바이트 무시, 헤더 이름·값 다듬기(탭, NBSP), 결합 문자가 붙은 콜론, BOM 하나만 건너뜀, 잘못된 UTF-8(과잉 길이, 서로게이트) |
 | SecurityHardeningTests | 3 | 1 | 원시 HTTP 부분은 `MCPHTTPServerTests`, 파일 권한은 `MCPAuthStoreTests`와 `WorkspaceStoreTests`가 맡음. 라우터 부분(SSH 옵션 주입, 표준이 아닌 셸 승인, 읽기 전용 그룹, 그룹 이동으로 권한 올리기, 나눠 보낸 `rm -rf`, 특수 키 가리기)은 Windows에서 실제 cmd.exe, 다른 OS에서 메모리 속 세션으로 돌림. 표준이 아닌 셸은 `notepad.exe`, 입력 중인 줄은 `ctrl+u` 대신 `ctrl+c`로 지움(26). cmd.exe가 뜨기 전에 `ctrl+c`가 가면 cmd.exe가 끝나므로(일반 권한 실행에서 재현, macOS의 `/bin/sh`와 SIGINT도 같은 경합) 프롬프트를 기다린 뒤 입력 |
 | (Windows 전용) MCPServerIntegrationTests, SessionManagerMCPTests | 5 | 4 × 2 + 1 | 실제 cmd.exe로 HTTP 전체 흐름(`HttpClient`), 이름 바꾼 탭 제목, 분할 세션을 세션 id로만 고르기, 끊김 감지와 같은 세션 id로 재연결. 같은 시나리오를 창 없는 관리자와, UI 스레드(`TestUIThread`)에 속한 `SessionManager`에서 돌림. 뒤쪽은 라우터와 HTTP 서버의 호출을 앱처럼 UI 스레드의 스케줄러로 넘기므로, 스레드를 벗어난 호출이 있으면 실패함(44). 뒤쪽에는 앱처럼 코디네이터를 붙이고 시나리오 하나를 더 돌림: 도구로 연 터미널은 탭이 생기지만 포커스를 가져가지 않고, `read_focused_terminal`은 사용자가 탭을 고른 뒤에야 그 세션을 돌려주며, 닫은 세션의 탭은 사라지고, `rename_terminal`의 `new_group` 이동은 탭을 옛 그룹에 남김(macOS와 같음, 라우터가 코디네이터를 거치지 않음). 명령 시간 제한은 macOS의 3초 대신 10초, 위험 명령은 `rd /s /q`, 종료는 `echo … & exit 255`. stdio 브리지 테스트는 모든 OS에서 도는 `StdioBridgeTests`로 옮김 |
-| (Windows 포트) SessionManagerTests | – | 14 + 2 | UI 스레드에서 실제 cmd/PowerShell로: 탭 열기와 재사용, 엔진에서 화면 읽기(보이는 줄, 스크롤백, 더 긴 줄 수는 출력 버퍼), 끝난 프로그램의 안내와 모드 해제(41), 다시 시작한 프로그램은 빈 화면에서 시작하고 이전 내용은 스크롤백에(40, 번들/기본 ConPTY), 재연결 진행 표시와 지우기, 재연결 중 닫힌 세션, 자동 재연결 취소, 승인 대기 표시, 시작 명령은 사용자 입력으로 알리지 않음, 닫을 때 뷰가 엔진보다 먼저 놓음, 시작하지 못하는 프로그램(43), 뷰의 격자 크기를 다음 프로그램이 받음, 포커스와 작업 폴더, UI 스레드에 컨텍스트가 없을 때 시작한 작업도 UI 스레드로 돌아옴, 다른 스레드 호출은 예외(44) |
+| (Windows 포트) SessionManagerTests | – | 15 + 2 | UI 스레드에서 실제 cmd/PowerShell로: 탭 열기와 재사용, 엔진에서 화면 읽기(보이는 줄, 스크롤백, 더 긴 줄 수는 출력 버퍼), 끝난 프로그램의 안내와 모드 해제(41), 다시 시작한 프로그램은 빈 화면에서 시작하고 이전 내용은 스크롤백에(40, 번들/기본 ConPTY), 재연결 진행 표시와 지우기, 재연결 중 닫힌 세션, 자동 재연결 취소, 승인 대기 표시, 시작 명령은 사용자 입력으로 알리지 않음, 닫을 때 뷰가 엔진보다 먼저 놓음, 시작하지 못하는 프로그램(43), 뷰의 격자 크기를 다음 프로그램이 받음, PowerShell 7의 화면 지우기 뒤 창 크기를 바꿔도 내용이 돌아오지 않음(47), 포커스와 작업 폴더, UI 스레드에 컨텍스트가 없을 때 시작한 작업도 UI 스레드로 돌아옴, 다른 스레드 호출은 예외(44) |
 | (Windows 포트) WorkspaceTabsTests | – | 11 | macOS 코디네이터의 탭 부분에는 테스트가 없어 그 코드가 하는 일을 고정. 모든 OS: 포커스를 요청한 탭만 선택을 가져감, 이미 보이는 세션은 탭을 더 만들지 않고 포커스만, 세션을 빼면 분할이 접히고 빈 탭이 사라짐, 창·탭을 닫으면 다른 곳에 보이지 않는 세션만 돌려줌, 분할은 보이는 탭에서만, 뷰에서 온 포커스는 선택된 탭에서만 따라감, 같은 그룹 안 이동과 이웃 탭 순환, 터미널의 그룹 이동에 탭이 따라감, 탭 제목, 이미 선택된 것을 고르면 바뀌지 않음 |
 | (Windows 포트) AppCoordinatorTests | – | 10 | UI 스레드에서 실제 cmd로: 열면 `Changed` 뒤 `FocusRequested`, 다시 열면 포커스만, 창·탭을 닫으면 보이지 않는 세션이 끝남(바깥 작업 하나에 `Changed` 한 번), 다른 곳에서 닫힌 세션의 창이 빠짐, 뷰가 받은 포커스는 포커스를 다시 요청하지 않음, 그룹 이동과 삭제에 탭이 따라가고 거부된 삭제는 알림만 하고 탭과 선택을 둠(45), `exit 3` 뒤 포커스 세션 재연결, 다른 스레드의 가져오기(지운 터미널을 닫고 `local-main`을 엶), 새 로컬 터미널 이름, `Dispose` 뒤 콜백 해제, 다른 스레드 호출은 예외 |
 | FocusContextTests | 9 | 8 + 7 | 사실 8건과 이론 행 7개. 작업 폴더를 따라가는 2건은 Windows에서 실제 cmd.exe(`cd nested && …`)로 돌림. 추가: 제목에 붙는 폴더를 `\`로도 나눔(`C:\…`, `C:/…`), `gitdir:` 파일의 Git for Windows 형태(`C:/…`)·상대 경로·CR LF(36), 프로세스의 현재 폴더 읽기(37, Windows 전용) |
@@ -458,13 +461,16 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
     - 세션 열기 오류는 macOS처럼 알림으로 보입니다. 다만 Windows는 프로그램을 시작하지 못한 것도 오류로 던지므로(43) 알림이 뜨고, macOS는 이 경우 오류가 없어 알림도 없습니다.
     - 저장소는 바꾼 스레드에서 `InventoryImported`를 내므로, 다른 스레드에서 온 가져오기 알림은 UI 스레드로 넘겨 처리합니다.
 46. 창(6c):
-    - 단축키: ⌘는 Ctrl+Shift로 바꿔 Ctrl·Alt 조합은 터미널 프로그램에 남깁니다. 새 로컬 탭 Ctrl+Shift+T(⌘⇧T), 창 닫기 Ctrl+Shift+W(⌘W), 재연결 Ctrl+Shift+R(⌘R), 오른쪽 분할 Ctrl+Shift+D(⌘D), 아래 분할 Ctrl+Alt+Shift+D(⌘⇧D), 다음·이전 창 Ctrl+Shift+]·[(⌘⌥]·[), 화면 지우기 Ctrl+Shift+K(⌘K). 탭은 Windows 관례를 따릅니다: 다음·이전 탭 Ctrl+Tab·Ctrl+Shift+Tab과 Ctrl+PageDown·PageUp(⌘⇧]·[), 탭 번호 Ctrl+Alt+1~9(⌘1~9; Ctrl+Shift+숫자는 입력 언어 전환에 쓰일 수 있음). AltGr(Ctrl+Alt)로 글자를 치는 배열에서는 그 키를 단축키로 보지 않습니다. Ctrl+Shift+C·V는 복사·붙여넣기용으로 비워 둡니다. 새 터미널 시트(⌘T)와 그 밖의 메뉴는 해당 단계에서 정합니다.
+    - 단축키: ⌘는 Ctrl+Shift로 바꿔 Ctrl·Alt 조합은 터미널 프로그램에 남깁니다. 새 로컬 탭 Ctrl+Shift+T(⌘⇧T), 창 닫기 Ctrl+Shift+W(⌘W), 재연결 Ctrl+Shift+R(⌘R), 오른쪽 분할 Ctrl+Shift+D(⌘D), 아래 분할 Ctrl+Alt+Shift+D(⌘⇧D), 다음·이전 창 Ctrl+Shift+]·[(⌘⌥]·[), 화면 지우기 Ctrl+Shift+K(⌘K). 탭은 Windows 관례를 따릅니다: 다음·이전 탭 Ctrl+Tab·Ctrl+Shift+Tab(⌘⇧]·[), 탭 번호 Ctrl+Alt+1~9(⌘1~9; Ctrl+Shift+숫자는 입력 언어 전환에 쓰일 수 있음). 이 둘이 Ctrl 조합을 터미널에 남긴다는 원칙의 예외입니다. Ctrl+PageUp·PageDown은 Vim처럼 이 키로 탭을 바꾸는 프로그램에 남깁니다. AltGr(Ctrl+Alt)로 글자를 치는 배열에서는 그 키를 단축키로 보지 않습니다. Ctrl+Shift+C·V는 복사·붙여넣기용으로 비워 둡니다. 새 터미널 시트(⌘T)와 그 밖의 메뉴는 해당 단계에서 정합니다.
     - 공용 문자열의 macOS 키 표기(`⌘D`, `⌘⇧D`, `⌘W`, `⌘R`)는 창에서 위 Windows 키로 바꿔 보입니다. 아직 없는 기능을 말하는 문장(종료 배너의 "⌘C로 복사")은 보이지 않습니다.
     - 사이드바가 들어오기 전(6e)까지 탭 바의 `+`와 빈 화면의 버튼은 새 터미널 시트 대신 새 로컬 탭을 엽니다.
     - 분할선은 끌기를 마칠 때 비율을 모델에 넣습니다(macOS는 끄는 동안 계속). 끄는 동안에도 창 크기는 바로 바뀝니다.
     - 상태 점은 깜빡이지 않습니다(macOS는 연결 중·승인 대기에 깜빡임). 탭의 SSH/로컬 아이콘은 없습니다.
     - 알림(`AlertMessage`)은 모달 `MessageBox`로 보이고 닫으면 지웁니다.
     - 한글 조합 중 창·탭을 바꾸는 단축키를 누르면 조합 중인 글자는 원래 창의 입력으로 확정됩니다(VM에서 확인).
+    - 키보드 포커스: 모델이 정한 세션(새 창, 닫힌 창 뒤의 창)으로 옮기거나, 창 안에 포커스가 아무 데도 없을 때만 포커스 세션에 줍니다. 창의 다른 컨트롤(메뉴, 이후 단계의 승인 카드와 입력란)에 있는 포커스는 가져오지 않습니다. 세션의 제목·상태 변경은 탭 바와 창 제목만 다시 그리고 포커스는 건드리지 않습니다. 탭 메뉴가 열려 있는 동안에는 탭 바를 다시 만들지 않고 메뉴가 닫힐 때 만듭니다.
+    - 첫 터미널을 시작하지 못하면(`--shell nosuch.exe`) 다른 터미널처럼 코디네이터의 알림으로 보이고 창은 남습니다. 6a에서는 오류 상자 뒤 종료 코드 1로 끝났습니다.
+47. 화면 지우기(Ctrl+Shift+K, macOS ⌘K): macOS처럼 Ctrl+L(FF)을 보내고 출력 버퍼를 비웁니다. PowerShell 7은 줄 편집기(PSReadLine)가 콘솔 호스트를 거쳐 지우므로 창 크기를 바꿔도 지운 내용이 돌아오지 않고 다음 줄이 맨 위에서 시작합니다(VM 테스트). cmd에는 이 키가 없어 화면이 지워지지 않고 입력 줄에 `^L`이 들어갑니다. 줄 맨 앞의 `^L`은 명령 실행에 영향이 없었습니다(VM 확인). PSReadLine 없이 도는 Windows PowerShell도 같습니다. 번들 ConPTY의 `ConptyClearPseudoConsole`(Windows Terminal의 방식: 터미널이 먼저 지우고 콘솔 호스트 버퍼도 지움)을 시험했으나 쓰지 않았습니다. cmd의 줄 편집기가 지우기 전 커서 위치를 계속 써서 이어 친 글자가 옛 줄 위치에 찍혔습니다(VM 테스트, 1초 기다려도 같음). PSReadLine도 자기 위치를 따로 기억하므로 같은 문제가 생길 수 있습니다.
 
 ### 알려진 차이 (고치지 않음)
 

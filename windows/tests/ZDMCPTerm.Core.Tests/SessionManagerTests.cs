@@ -413,6 +413,40 @@ public sealed class SessionManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task ClearingLetsPowerShellClearAndAResizeDoesNotBringTheScreenBack()
+    {
+        RequireWindows();
+        await OnUIThread(async manager =>
+        {
+            // PowerShell 7 brings its line editor (PSReadLine), which takes Ctrl+L; Windows PowerShell may run without it.
+            var shell = ExecutablePath.Resolve("pwsh.exe");
+            Assert.SkipWhen(shell is null, "needs PowerShell 7 (pwsh.exe)");
+            var profile = new TerminalProfile { UniqueName = "app-powershell", Kind = TerminalKind.Local, LocalShell = shell };
+            var sessionId = manager.OpenSession(profile, focusTab: false, forceNew: false);
+            var controller = manager.Controller(sessionId)!;
+            await Until(() => controller.Engine.ReadViewportText().TrimEnd().EndsWith('>'), "the prompt", 60);
+            controller.SendUserInput("echo BEFORE_CLEAR\r"u8);
+            await Until(() => Lines(controller.Engine.ReadViewportText()).Contains("BEFORE_CLEAR"), "the output");
+            await Until(() => controller.Engine.ReadViewportText().TrimEnd().EndsWith('>'), "the next prompt");
+
+            controller.ClearScreen();
+            await Until(() => !controller.Engine.ReadViewportText().Contains("BEFORE_CLEAR", StringComparison.Ordinal), "the clear");
+            Assert.DoesNotContain("BEFORE_CLEAR", controller.OutputBuffer.Read().Text, StringComparison.Ordinal);
+
+            // The console host cleared with it: a resize brings nothing back, and the next line starts at the top.
+            controller.Resize(100, 28);
+            await Until(() => controller.Engine.Size == (100, 28), "the resize");
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            controller.SendUserInput("echo AFTER_CLEAR\r"u8);
+            await Until(() => Lines(controller.Engine.ReadViewportText()).Contains("AFTER_CLEAR"), "the command");
+            var lines = Lines(controller.Engine.ReadViewportText());
+            Assert.DoesNotContain("BEFORE_CLEAR", controller.Engine.ReadViewportText(), StringComparison.Ordinal);
+            Assert.EndsWith("> echo AFTER_CLEAR", lines[0]);
+            Assert.Equal("AFTER_CLEAR", lines[1]);
+        });
+    }
+
+    [Fact]
     public async Task TheGridFollowsTheViewAndTheNextProgramGetsIt()
     {
         RequireWindows();

@@ -7,8 +7,9 @@ namespace ZDMCPTerm.App.Workspace;
 
 /// <summary>
 /// The window's shortcuts: the macOS menu's key equivalents for tabs and panes (docs/WINDOWS_PORT.ko.md, UI 6c).
-/// ⌘ becomes Ctrl+Shift, so plain Ctrl and Alt combinations stay with the terminal; tab switching takes the
-/// Windows keys (Ctrl+Tab, Ctrl+Alt+digit) because Ctrl+Shift+digit can belong to the input language switcher.
+/// ⌘ becomes Ctrl+Shift, so plain Ctrl and Alt combinations stay with the terminal. The exceptions are tab
+/// switching's Windows keys, Ctrl+Tab and Ctrl+Alt+digit (Ctrl+Shift+digit can belong to the input language
+/// switcher); Ctrl+PageUp/PageDown stay with programs that switch their own tabs with them.
 /// Ctrl+Shift+C and Ctrl+Shift+V are kept free for copy and paste.
 /// </summary>
 internal static class Shortcuts
@@ -43,8 +44,7 @@ internal static class Shortcuts
             },
             ModifierKeys.Control => key switch
             {
-                Key.Tab or Key.PageDown => ("next-tab", () => coordinator.SelectAdjacentTab(1)),
-                Key.PageUp => ("previous-tab", () => coordinator.SelectAdjacentTab(-1)),
+                Key.Tab => ("next-tab", () => coordinator.SelectAdjacentTab(1)),
                 _ => null,
             },
             // Ctrl+Alt is AltGr to Windows: a key that types with it is typing.
