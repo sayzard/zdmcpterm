@@ -233,6 +233,72 @@ public sealed class WorkspaceStoreTests : IDisposable
     }
 
     [Fact]
+    public void LeavesAWorkspaceHeldOpenByAnotherProgramInPlace()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows sharing modes (Unix has no mandatory locks)");
+        var path = MakeTempStorePath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var original = File.ReadAllBytes(Path.Combine(TestFiles.WorkspaceFixtures, "workspace-macos.json"));
+        File.WriteAllBytes(path, original);
+
+        WorkspaceStore store;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            store = new WorkspaceStore(path);
+        }
+
+        Assert.NotNull(store.LoadError);
+        Assert.Null(store.PreservedUnreadablePath);
+        Assert.True(store.IsSaveBlocked);
+        Assert.NotNull(store.LastSaveError); // The defaults it started with were not saved.
+        Assert.Throws<IOException>(store.Save);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.unreadable-*"));
+
+        // Once the file can be read, loading again picks it up and saving works.
+        store.Load();
+        Assert.Null(store.LoadError);
+        Assert.False(store.IsSaveBlocked);
+        Assert.Equal(["Local", "운영 서버"], store.Groups.Select(g => g.Name));
+        store.Save();
+    }
+
+    [Fact]
+    public void BlocksSavingWhileTheWorkspaceCannotBeRead()
+    {
+        // Something that is not a readable file where workspace.json should be.
+        var path = MakeTempStorePath();
+        Directory.CreateDirectory(path);
+
+        var store = new WorkspaceStore(path);
+
+        Assert.NotNull(store.LoadError);
+        Assert.True(store.IsSaveBlocked);
+        Assert.Throws<IOException>(store.Save);
+        Assert.True(Directory.Exists(path));
+
+        Directory.Delete(path);
+        File.Copy(Path.Combine(TestFiles.WorkspaceFixtures, "workspace-macos.json"), path);
+        store.Load();
+        Assert.False(store.IsSaveBlocked);
+        Assert.Equal(4, store.Profiles.Count);
+        store.Save();
+    }
+
+    [Fact]
+    public void LoadsAWorkspaceWithAByteOrderMark()
+    {
+        var path = MakeTempStorePath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, [0xEF, 0xBB, 0xBF, .. File.ReadAllBytes(Path.Combine(TestFiles.WorkspaceFixtures, "workspace-macos.json"))]);
+
+        var store = new WorkspaceStore(path);
+
+        Assert.Null(store.LoadError);
+        Assert.Equal(4, store.Profiles.Count);
+    }
+
+    [Fact]
     public void ReplaceImportKeepsTheFirstOfNamesThatDifferOnlyInCase()
     {
         // A hand-edited workspace.json with "web" and "WEB": the macOS app traps on it in a replace import.

@@ -49,7 +49,8 @@
 ### 결정 5. 문자열 표와 JSON 형식은 macOS와 한 벌로 유지
 
 - 번역은 `Sources/ZDMCPTermCore/Resources/{en,ko}.lproj/Localizable.strings`를 Core 어셈블리에 그대로 포함해 읽습니다. C# 파서는 `plutil` 변환 결과와 두 언어 1,038개 항목이 모두 같음을 확인했습니다. printf 형식(`%@`, `%d`, `%llu`, `%.1f`, `%2$d` 같은 위치 지정)은 `PrintfFormat`이 처리합니다.
-- `workspace.json`과 인벤토리 형식은 `Tests/Fixtures/workspace/`의 공용 픽스처로 양쪽 테스트가 고정합니다. `*-macos.json`은 Swift가, `*-windows.json`은 C#이 쓰고, 상대편이 읽어 같은 값인지 확인합니다. C#은 키 순서(정렬)와 `\n` 줄바꿈까지 Swift와 같게 쓰므로 두 플랫폼에서 저장한 파일의 차이는 `" : "` 공백뿐입니다.
+- `workspace.json`과 인벤토리 형식은 `Tests/Fixtures/workspace/`의 공용 픽스처로 양쪽 테스트가 고정합니다. `*-macos.json`은 Swift가, `*-windows.json`은 C#이 쓰고, 상대편이 읽어 같은 값인지 확인합니다. C#은 키 순서(정렬)와 `\n` 줄바꿈까지 Swift와 같게 씁니다. 픽스처 쌍을 비교하면 남는 차이는 `" : "`/`": "` 공백, Swift의 `\/` 이스케이프, 빈 배열의 줄바꿈(`[\n\n]`/`[]`) 세 가지이고, 모두 같은 값으로 읽힙니다.
+- 읽기는 Foundation처럼 UTF-8(BOM 유무)과 UTF-16(BOM 유무)을 받습니다. 메모장이나 Windows PowerShell 5.1의 `>`/`Out-File`로 저장한 인벤토리도 가져올 수 있습니다. enum 값은 Swift처럼 정확한 문자열만 받습니다(대소문자 차이, 앞뒤 공백, 쉼표 목록, 숫자는 거부).
 - 형식을 일부러 바꿀 때는 양쪽에서 `ZD_WRITE_FIXTURES=1`로 테스트를 돌려 픽스처를 다시 쓰고 커밋합니다.
 
 ## 3. 구조
@@ -262,21 +263,23 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 
 | Swift 스위트 | Swift | C# | 비고 |
 | :--- | ---: | ---: | :--- |
-| CrossPlatformFixtureTests | 8 | 8 | C#은 macOS 파일 읽기, Windows 파일 고정. 추가 8건: 키 순서, 출력 형식, Swift가 거부하는 값 5종, 소문자 UUID |
-| WorkspaceStoreTests | 8 | 7 | `mcpExportAndImportTools…`는 5단계(MCP 라우터 필요). 추가 4건: 아래 차이점 |
+| CrossPlatformFixtureTests | 8 | 8 | C#은 macOS 파일 읽기, Windows 파일 고정. 추가 14건: 키 순서, 출력 형식, 입력 인코딩, 소문자 UUID, Swift가 거부하는 값 10종 |
+| WorkspaceStoreTests | 8 | 7 | `mcpExportAndImportTools…`는 5단계(MCP 라우터 필요). 추가 7건: 아래 차이점 1·2·5, BOM이 있는 파일 |
 | SplitLayoutTests | 1 | 1 | 추가 1건: 이웃 이동, 탭의 세션 대체 |
 | LocalizationTests | 3 | 3 | 특수키 문구 확인은 3단계. 추가 2건: `.strings` 이스케이프, 모든 형식 지정자 처리 |
-| (Windows 전용) WindowsPathRulesTests | – | 5 + 25 | 보호 경로 표기, 하드/심볼릭 링크, 스냅샷 이름 규칙 |
+| (Windows 전용) WindowsPathRulesTests | – | 5 + 24 | 사실 5건과 이론 행 24개: 보호 경로 표기, 하드/심볼릭 링크, 스냅샷 이름 규칙 |
 | SecurityPolicyTests, SecurityHardeningTests, SpecialKeyTests | 6, 3, 4 | – | 3단계 |
 | SSHConfigParserTests, SessionTitleTests, OutputRingBufferTests, PastedImageStagingTests | 5, 3, 2, 6 | – | 4단계 |
 | MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-07): C# 109개 — Mac 95 통과 / 14 건너뜀(Windows 전용), VM 108 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests` 8/8 통과.
+결과(2026-12-07): C# 118개 — Mac 103 통과 / 15 건너뜀(Windows 전용), VM 117 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests` 8/8 통과.
 
 ### macOS와 일부러 다르게 한 점
 
-1. 읽을 수 없는 `workspace.json`: macOS는 디코딩에 실패하면 빈 상태에서 기본값을 만들어 저장하므로 원래 파일을 덮어씁니다. Windows는 원래 파일을 `workspace.json.unreadable-<시각>`으로 옮겨 두고 기본값으로 시작하며, `LoadError`/`PreservedUnreadablePath`로 UI에 알립니다. 옮기지도 못하면 저장을 막아 원래 파일을 지킵니다.
+1. 읽을 수 없는 `workspace.json`: macOS는 읽기나 디코딩에 실패하면 빈 상태에서 기본값을 만들어 저장하므로 원래 파일을 덮어씁니다. Windows는 둘을 나눕니다.
+   - 내용이 디코딩되지 않으면 원래 파일을 `workspace.json.unreadable-<시각>`으로 옮겨 두고 기본값으로 시작하며, `LoadError`/`PreservedUnreadablePath`로 UI에 알립니다. 옮기지도 못하면 저장을 막습니다.
+   - 파일을 열 수 없으면(다른 프로그램이 공유 없이 열어 둠, 권한) 내용은 멀쩡할 수 있으므로 그대로 두고 저장을 막습니다(`IsSaveBlocked`). 공유 위반은 잠깐 재시도하고, 나중에 `Load()`가 성공하면 저장이 다시 됩니다. 그동안 앱은 메모리의 기본값으로 동작하므로 UI가 이 상태를 알려야 합니다.
 2. 대소문자만 다른 이름이 있을 때 replace 가져오기: macOS는 `Dictionary(uniqueKeysWithValues:)`에서 중단됩니다(손으로 고친 파일에서 가능). Windows는 앞의 것을 기준으로 id를 유지하고 나머지는 제거 대상으로 셉니다.
 3. 내보내기 보호 경로: macOS는 표준화한 경로 문자열을 대소문자 구분으로 비교하므로, 대소문자를 구분하지 않는 기본 APFS에서 `Workspace.json`으로 내보내면 `workspace.json`을 덮어쓸 수 있습니다. Windows는 대소문자 무시, 슬래시 종류, `..`, 끝의 점과 공백, `\\?\`/`\\.\` 접두사, 명명된 스트림(`::$DATA`), 파일 id(짧은 이름, 링크, 하드 링크)까지 같은 파일로 봅니다.
 4. 스냅샷 이름: macOS 규칙에 Windows 파일 이름 규칙을 더했습니다. `<>:"|?*`(특히 `:`는 명명된 스트림에 쓰게 됨)와 `CON`, `NUL`, `COM1` 같은 장치 이름(`com1.backup`처럼 확장자가 있어도)을 거부합니다.

@@ -27,12 +27,7 @@ public static class WorkspaceImportModeText
             _ => L10n.Tr("backup.mode.replace"),
         };
 
-        public string RawValue => mode switch
-        {
-            WorkspaceImportMode.MergeUpdate => "merge_update",
-            WorkspaceImportMode.MergeSkip => "merge_skip",
-            _ => "replace",
-        };
+        public string RawValue => StrictEnumConverter<WorkspaceImportMode>.RawValue(mode);
     }
 }
 
@@ -136,7 +131,7 @@ public sealed record WorkspaceInventoryBundle
     {
         try
         {
-            using var document = JsonDocument.Parse(data);
+            using var document = JsonDocument.Parse(SwiftJson.AsUtf8(data));
             if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("profiles", out _))
             {
                 return null;

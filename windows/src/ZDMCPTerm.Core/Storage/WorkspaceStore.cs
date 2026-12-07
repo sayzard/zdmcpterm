@@ -16,8 +16,9 @@ namespace ZDMCPTerm.Core.Storage;
 /// <para>Thread-safe: one lock guards the state, so the UI and the MCP server can both call in. <see cref="Changed"/>
 /// and <see cref="InventoryImported"/> are raised after the lock is released, on the thread that made the change;
 /// UI handlers must marshal to their dispatcher.</para>
-/// <para>Unlike the macOS app, a <c>workspace.json</c> that cannot be read is moved aside
-/// (<c>workspace.json.unreadable-&lt;time&gt;</c>) rather than overwritten by the defaults; see <see cref="LoadError"/>.</para>
+/// <para>Unlike the macOS app, a <c>workspace.json</c> that does not decode is moved aside
+/// (<c>workspace.json.unreadable-&lt;time&gt;</c>) rather than overwritten by the defaults, and one that cannot be
+/// read is not saved over; see <see cref="Load"/> and <see cref="LoadError"/>.</para>
 /// </remarks>
 public sealed class WorkspaceStore
 {
@@ -53,11 +54,17 @@ public sealed class WorkspaceStore
 
     public string SnapshotsDirectory => Path.Combine(Path.GetDirectoryName(StoragePath)!, "snapshots");
 
-    /// <summary>Why the last <see cref="Load"/> could not read <c>workspace.json</c>, or null.</summary>
+    /// <summary>Why the last <see cref="Load"/> could not read or decode <c>workspace.json</c>, or null.</summary>
     public string? LoadError { get; private set; }
 
-    /// <summary>Where the unreadable <c>workspace.json</c> was moved, or null.</summary>
+    /// <summary>Where a <c>workspace.json</c> that did not decode was moved, or null.</summary>
     public string? PreservedUnreadablePath { get; private set; }
+
+    /// <summary>True while saving is refused because <c>workspace.json</c> could not be read or moved aside.</summary>
+    public bool IsSaveBlocked
+    {
+        get { lock (_gate) return _saveBlocked; }
+    }
 
     /// <summary>The error of the last automatic save, or null after one succeeds.</summary>
     public Exception? LastSaveError { get; private set; }
@@ -100,13 +107,18 @@ public sealed class WorkspaceStore
 
     // MARK: - Persistence
 
+    /// <summary>
+    /// Reads <c>workspace.json</c>. A file whose contents do not decode is moved aside and the store starts empty. A
+    /// file that cannot be read at all (held open by another program, no permission) is left alone and saving is
+    /// blocked until a later <see cref="Load"/> succeeds, so a valid file is never replaced by defaults.
+    /// </summary>
     public void Load() => Mutate(() =>
     {
         SecureFileWriter.TightenPermissionsIfExists(Path.GetDirectoryName(StoragePath)!, StoragePath);
-        if (!File.Exists(StoragePath)) return;
+        if (ReadStorageFile() is not { } data) return;
         try
         {
-            var snapshot = SwiftJson.Deserialize<WorkspaceSnapshot>(File.ReadAllBytes(StoragePath));
+            var snapshot = SwiftJson.Deserialize<WorkspaceSnapshot>(data);
             _groups = snapshot.Groups.OrderBy(group => group.SortOrder).ToList();
             _profiles = snapshot.Profiles.OrderBy(profile => profile.SortOrder).ToList();
             _securityPolicy = snapshot.SecurityPolicy;
@@ -115,11 +127,37 @@ public sealed class WorkspaceStore
             _saveBlocked = false;
             _changed = true;
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        catch (JsonException e)
         {
             PreserveUnreadableFile(e);
         }
     });
+
+    /// <summary>The file's bytes; null when there is no file or it cannot be read (then saving is blocked).</summary>
+    private byte[]? ReadStorageFile()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllBytes(StoragePath);
+            }
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep(25 << attempt); // Another program (a second instance, antivirus, backup) may hold it briefly.
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                LoadError = e.Message;
+                _saveBlocked = true;
+                return null;
+            }
+        }
+    }
 
     public void Save()
     {
@@ -158,8 +196,8 @@ public sealed class WorkspaceStore
     }
 
     /// <summary>
-    /// Keeps an unreadable <c>workspace.json</c>: moves it aside so the store can start fresh, or, when even that
-    /// fails, refuses to save over it.
+    /// Keeps a <c>workspace.json</c> that does not decode: moves it aside so the store can start fresh, or, when even
+    /// that fails, refuses to save over it.
     /// </summary>
     private void PreserveUnreadableFile(Exception error)
     {

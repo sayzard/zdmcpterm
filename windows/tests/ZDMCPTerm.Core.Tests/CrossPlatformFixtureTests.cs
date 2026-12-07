@@ -207,9 +207,36 @@ public sealed class CrossPlatformFixtureTests
     [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"sometimes"}""")]
     [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":1,"defaultMCPAccess":"inheritPolicy"}""")]
     [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":"0","isExpanded":true,"defaultMCPAccess":"inheritPolicy"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"ReadOnly"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":" readOnly"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"readOnly, alwaysAsk"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"0"}""")]
+    [InlineData("""{"id":"11111111-1111-4111-8111-111111111111","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":0}""")]
     [InlineData("""{"id":"not-a-uuid","name":"a","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"inheritPolicy"}""")]
     public void RejectsWhatSwiftRejects(string json) =>
         Assert.ThrowsAny<JsonException>(() => SwiftJson.Deserialize<TerminalGroup>(System.Text.Encoding.UTF8.GetBytes(json)));
+
+    [Fact]
+    public void ReadsTheEncodingsFoundationReads()
+    {
+        // UTF-8 with a byte order mark (Notepad) and UTF-16 (Windows PowerShell 5.1's ">" and Out-File).
+        var text = System.Text.Encoding.UTF8.GetString(Read("workspace-macos.json"));
+        byte[][] encodings =
+        [
+            [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(text)],
+            [0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes(text)],
+            [0xFE, 0xFF, .. System.Text.Encoding.BigEndianUnicode.GetBytes(text)],
+            System.Text.Encoding.Unicode.GetBytes(text),
+            System.Text.Encoding.BigEndianUnicode.GetBytes(text),
+        ];
+        foreach (var data in encodings)
+        {
+            Assert.Equal(Snapshot, SwiftJson.Deserialize<WorkspaceSnapshot>(data));
+            Assert.Equal(Snapshot.Groups.Count, WorkspaceInventoryBundle.DecodeFlexible(data).Groups.Count);
+        }
+        byte[] inventory = [0xEF, 0xBB, 0xBF, .. Read("inventory-macos.json")];
+        Assert.Equal(Bundle, WorkspaceInventoryBundle.DecodeFlexible(inventory));
+    }
 
     [Fact]
     public void ReadsLowerCaseUuidsAndEscapedSlashes()
