@@ -10,7 +10,9 @@ namespace ZDMCPTerm.App;
 /// <c>--font &lt;family&gt;</c>, <c>--font-size &lt;dip&gt;</c>; <c>--size &lt;width&gt;x&lt;height&gt;</c> the window in DIPs;
 /// <c>--log &lt;path&gt;</c> render timings; <c>--trace</c> also keyboard and IME events;
 /// <c>--exit-on-end</c> close when the program exits (benchmarks);
-/// <c>--headless &lt;cols&gt;x&lt;rows&gt;</c> run the program in the terminal engine with no window and log how long it took.
+/// <c>--headless &lt;cols&gt;x&lt;rows&gt;</c> run the program in the terminal engine with no window and log how long it took;
+/// <c>--text-rendering auto|aliased|grayscale|cleartype</c>, <c>--text-hinting auto|fixed|animated</c> WPF text options, for
+/// comparing render-thread cost.
 /// </remarks>
 internal sealed record AppOptions
 {
@@ -26,6 +28,12 @@ internal sealed record AppOptions
     /// <summary>Log keyboard and IME events (<c>--trace</c>), for checking real typing.</summary>
     public bool Trace { get; init; }
     public (ushort Cols, ushort Rows)? Headless { get; init; }
+    /// <summary>
+    /// Grayscale by default, as in Windows Terminal: WPF rasterizes every changed GlyphRun again on its render
+    /// thread, and ClearType took twice as long for a full screen (docs/WINDOWS_PORT.ko.md section 7).
+    /// </summary>
+    public System.Windows.Media.TextRenderingMode TextRendering { get; init; } = System.Windows.Media.TextRenderingMode.Grayscale;
+    public System.Windows.Media.TextHintingMode TextHinting { get; init; }
 
     public static AppOptions Parse(string[] args)
     {
@@ -43,6 +51,8 @@ internal sealed record AppOptions
                 "--exit-on-end" => options with { ExitOnEnd = true },
                 "--trace" => options with { Trace = true },
                 "--headless" => options with { Headless = ParseGrid(Next()) },
+                "--text-rendering" => options with { TextRendering = Enum.Parse<System.Windows.Media.TextRenderingMode>(Next(), ignoreCase: true) },
+                "--text-hinting" => options with { TextHinting = Enum.Parse<System.Windows.Media.TextHintingMode>(Next(), ignoreCase: true) },
                 var other => throw new ArgumentException($"unknown option {other}"),
             };
         }

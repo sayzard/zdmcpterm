@@ -23,7 +23,7 @@ internal static class Program
         var clock = Stopwatch.StartNew();
         using var session = new LocalTerminalSession(new ConPtyStartInfo(options.CommandLine) { Cols = cols, Rows = rows });
         var code = session.Process.Completion.GetAwaiter().GetResult();
-        stats.Write($"headless {cols}x{rows}: {options.CommandLine} exited {code} after {clock.Elapsed.TotalSeconds:F2} s");
+        stats.Write($"headless {cols}x{rows}: {options.CommandLine} exited {code} after {clock.Elapsed.TotalSeconds:F2} s; {RenderStats.CpuSummary(0)}");
         return code;
     }
 }

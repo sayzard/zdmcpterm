@@ -19,6 +19,8 @@ internal sealed class MainWindow : Window
         Height = options.Height;
         Background = Brushes.Black;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        TextOptions.SetTextRenderingMode(this, options.TextRendering);
+        TextOptions.SetTextHintingMode(this, options.TextHinting);
 
         _stats = new RenderStats(options.LogPath);
         var fonts = new FontSet(options.FontFamily, options.FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -30,7 +32,7 @@ internal sealed class MainWindow : Window
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         });
         _stats.Write($"start: {options.CommandLine}; font {fonts.FamilyName} {options.FontSize} dip, cell {fonts.CellWidth:F2}x{fonts.CellHeight:F2}, "
-            + $"bundled ConPTY {session.Process.UsesBundledConPty}, WPF render tier {RenderCapability.Tier >> 16}");
+            + $"bundled ConPTY {session.Process.UsesBundledConPty}, WPF render tier {RenderCapability.Tier >> 16}, text {options.TextRendering}/{options.TextHinting}");
 
         _view = new TerminalView(session, options.FontFamily, options.FontSize, _stats) { Trace = options.Trace };
         _view.TitleChanged += title => Title = string.IsNullOrWhiteSpace(title) ? AppTitle : title;

@@ -37,6 +37,10 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private readonly double _emSize;
     private FontSet _fonts;
     private RowPainter _painter;
+    /// <summary>The shortest time between frames: 60 per second.</summary>
+    private static readonly long MinFrameTicks = Stopwatch.Frequency / 60;
+    private readonly DispatcherTimer _frameDelay;
+    private long _lastFrame;
     private int _frameRequested;
     private bool _renderingHooked;
     private bool _composing;
@@ -94,6 +98,12 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
             DrawOverlay();
         };
         IsKeyboardFocusWithinChanged += OnFocusWithinChanged;
+        _frameDelay = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher);
+        _frameDelay.Tick += (_, _) =>
+        {
+            _frameDelay.Stop();
+            ScheduleFrame();
+        };
 
         session.OutputReceived += RequestFrame;
         session.Engine.TitleChanged += () => Dispatcher.BeginInvoke(() =>
@@ -196,18 +206,33 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private void RequestFrame()
     {
         if (Interlocked.Exchange(ref _frameRequested, 1) == 1) return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, ScheduleFrame);
+    }
+
+    /// <summary>
+    /// Draws at the next <see cref="CompositionTarget.Rendering"/>, or after <see cref="MinFrameTicks"/> from the
+    /// last frame if that is later. WPF usually ties Rendering to the display refresh, but in a VMware Fusion VM
+    /// it fired about 760 times a second during an output flood, and drawing every one cost 1.8 cores.
+    /// </summary>
+    private void ScheduleFrame()
+    {
+        if (_disposed || _renderingHooked || _frameDelay.IsEnabled) return;
+        var wait = _lastFrame + MinFrameTicks - Stopwatch.GetTimestamp();
+        if (wait > 0)
         {
-            if (_disposed || _renderingHooked) return;
-            _renderingHooked = true;
-            CompositionTarget.Rendering += OnRendering;
-        });
+            _frameDelay.Interval = Stopwatch.GetElapsedTime(0, wait);
+            _frameDelay.Start();
+            return;
+        }
+        _renderingHooked = true;
+        CompositionTarget.Rendering += OnRendering;
     }
 
     private void OnRendering(object? sender, EventArgs e)
     {
         CompositionTarget.Rendering -= OnRendering;
         _renderingHooked = false;
+        _lastFrame = Stopwatch.GetTimestamp();
         // Cleared before the copy, so output that arrives during it asks for another frame.
         Volatile.Write(ref _frameRequested, 0);
         if (!_disposed) DrawFrame();
@@ -425,6 +450,7 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         var text = new string(e.Text.Where(c => !char.IsControl(c)).ToArray());
         if (text.Length > 0 && !_exited)
         {
+            TraceEvent($"  sent text '{text}'");
             _session.Engine.ScrollViewportToBottom();
             _session.Send(text);
             RestartBlink();
@@ -468,6 +494,7 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         if (_disposed) return;
         _disposed = true;
         _blink.Stop();
+        _frameDelay.Stop();
         if (_renderingHooked) CompositionTarget.Rendering -= OnRendering;
         _session.OutputReceived -= RequestFrame;
         _session.Dispose();
