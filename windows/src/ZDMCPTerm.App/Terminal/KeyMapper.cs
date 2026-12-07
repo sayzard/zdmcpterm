@@ -86,6 +86,10 @@ internal static unsafe partial class KeyMapper
         _ => TerminalKey.Unidentified,
     };
 
+    /// <summary>Whether the key types a character with AltGr (Ctrl+Alt) on the current layout, so is typing, not a shortcut.</summary>
+    public static bool AltGrTypes(Key key, bool shift) =>
+        TypedText((uint)KeyInterop.VirtualKeyFromKey(key), shift, ctrlAlt: true).Length > 0;
+
     /// <summary>What the key types on the current layout with only Shift (and Caps Lock), or Ctrl+Alt for AltGr.</summary>
     private static string TypedText(uint vk, bool shift, bool ctrlAlt)
     {

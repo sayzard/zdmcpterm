@@ -197,12 +197,18 @@ public sealed class AppCoordinatorTests : IDisposable
             Assert.Equal([sessionId], coordinator.TabsIn(fallback.Id).Single().RootNode.AllSessionIds);
             Assert.Empty(coordinator.TabsIn(servers.Id));
 
-            // A delete the store refuses moves no tabs (macOS moves them anyway).
+            // A delete the store refuses shows the error and leaves the tabs (macOS drops the group's tabs anyway).
+            // The store refuses only a group that is gone already: here one deleted behind the coordinator's back.
+            var stale = store.FindOrCreateGroup("Stale");
+            var other = CmdProfile(coordinator, "other", "Stale");
+            coordinator.OpenProfileInTab(other);
+            store.DeleteGroup(stale.Id, fallback.Id);
             log.Clear();
-            coordinator.DeleteGroup(new TerminalGroup { Name = "not in the store" });
+            coordinator.DeleteGroup(stale);
             Assert.Equal(["changed"], log.Events);
             Assert.NotNull(coordinator.AlertMessage);
-            Assert.Single(coordinator.TabsIn(fallback.Id));
+            Assert.Single(coordinator.TabsIn(stale.Id));
+            Assert.Equal(stale.Id, coordinator.SelectedGroupId);
             coordinator.DismissAlert();
             Assert.Null(coordinator.AlertMessage);
             return Task.CompletedTask;

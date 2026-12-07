@@ -1,0 +1,196 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using ZDMCPTerm.Core.Localization;
+using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.State;
+using ZDMCPTerm.Core.Terminal;
+
+namespace ZDMCPTerm.App.Workspace;
+
+/// <summary>
+/// The tabs of the shown group (macOS <c>TabBarView</c>): the group's name, one item per tab with its focused
+/// session's status, title and id, and a button for a new terminal. It holds no terminal, so it is simply built
+/// again whenever the tabs or a session's title or status change.
+/// </summary>
+internal sealed class TabStrip : DockPanel
+{
+    private const string TabFormat = "zdmcpterm-tab";
+    private readonly AppCoordinator _coordinator;
+    private readonly StackPanel _group = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, 4, 0) };
+    private Point? _dragStart;
+
+    public TabStrip(AppCoordinator coordinator)
+    {
+        _coordinator = coordinator;
+        Height = 34;
+        Background = Palette.Window;
+        var add = PaneView.IconButton("+", L10n.Tr("menu.new_local_tab") + " (Ctrl+Shift+T)", coordinator.QuickNewLocalTerminal);
+        add.Width = 30;
+        add.FontSize = 16;
+        SetDock(add, Dock.Right);
+        Children.Add(add);
+        SetDock(_group, Dock.Left);
+        Children.Add(_group);
+        Children.Add(new ScrollViewer
+        {
+            Content = _tabs,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        });
+    }
+
+    public void Rebuild()
+    {
+        _group.Children.Clear();
+        if (_coordinator.ActiveGroup is { } group)
+        {
+            _group.Children.Add(new Border
+            {
+                Margin = new Thickness(8, 0, 4, 0),
+                Padding = new Thickness(8, 2, 8, 2),
+                CornerRadius = new CornerRadius(5),
+                Background = Palette.Chip,
+                Child = new TextBlock { Text = group.Name, FontWeight = FontWeights.SemiBold, Foreground = Palette.FromHex(group.AccentColor) },
+            });
+        }
+        _tabs.Children.Clear();
+        var selected = _coordinator.SelectedTab?.Id;
+        foreach (var tab in _coordinator.ActiveGroupTabs) _tabs.Children.Add(Item(tab, tab.Id == selected));
+    }
+
+    private Border Item(WorkspaceTab tab, bool isSelected)
+    {
+        var controller = tab.FocusedSessionId is { } sessionId ? _coordinator.Sessions.Controller(sessionId) : null;
+        var status = controller?.Status ?? new TerminalSessionStatus.Idle();
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = StatusLook.Brush(status), ToolTip = StatusLook.Help(status), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock
+        {
+            Text = _coordinator.TabTitle(tab),
+            Foreground = isSelected ? Palette.Primary : Palette.Secondary,
+            FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
+            MaxWidth = 220,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (controller is not null)
+        {
+            row.Children.Add(new TextBlock { Text = $"#{controller.ShortSessionId}", Foreground = Palette.Secondary, FontFamily = new FontFamily("Consolas"), FontSize = 10, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        }
+        if (tab.RootNode.PaneCount > 1)
+        {
+            row.Children.Add(new TextBlock { Text = "▥", Foreground = Palette.Secondary, FontSize = 10, Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        }
+        var close = PaneView.IconButton("✕", null, () => _coordinator.CloseTab(tab.Id));
+        close.Width = 18;
+        close.FontSize = 10;
+        close.Margin = new Thickness(4, 0, 0, 0);
+        close.Opacity = isSelected ? 1 : 0.5;
+        row.Children.Add(close);
+
+        var item = new Border
+        {
+            Child = row,
+            Padding = new Thickness(10, 3, 6, 3),
+            Margin = new Thickness(0, 4, 4, 4),
+            CornerRadius = new CornerRadius(5),
+            Background = isSelected ? Palette.HeaderFocused : Brushes.Transparent,
+            AllowDrop = true,
+            ContextMenu = Menu(tab, controller),
+        };
+        item.MouseLeftButtonDown += (_, e) =>
+        {
+            _dragStart = e.GetPosition(this);
+            _coordinator.SelectTab(tab.Id);
+        };
+        item.MouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || _dragStart is not { } start) return;
+            var moved = e.GetPosition(this) - start;
+            if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance) return;
+            _dragStart = null;
+            DragDrop.DoDragDrop(item, new DataObject(TabFormat, tab.Id.ToString()), DragDropEffects.Move);
+        };
+        item.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(TabFormat) is string source && Guid.TryParse(source, out var sourceId) && sourceId != tab.Id)
+            {
+                _coordinator.MoveTab(sourceId, tab.Id);
+            }
+        };
+        return item;
+    }
+
+    private ContextMenu Menu(WorkspaceTab tab, TerminalSessionController? controller)
+    {
+        var profile = tab.FocusedSessionId is { } sessionId ? _coordinator.ProfileForSession(sessionId) : null;
+        var menu = new ContextMenu();
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.open_new_tab"), profile is not null, () => _coordinator.OpenProfileInTab(profile!, forceNew: true)));
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.split_right"), profile is not null, () => SplitTab(tab, profile!, SplitAxis.Horizontal)));
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.split_down"), profile is not null, () => SplitTab(tab, profile!, SplitAxis.Vertical)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.rename_tab"), controller is not null, () => Rename(controller!)));
+        menu.Items.Add(MenuItem(L10n.Tr("ctx.copy_session_id"), tab.FocusedSessionId is not null,
+            () => Clipboard.SetText(tab.FocusedSessionId!.Value.ToString("D").ToUpperInvariant())));
+        return menu;
+    }
+
+    /// <summary>A new session of the tab's terminal beside its focused pane, also for a tab that is not selected.</summary>
+    private void SplitTab(WorkspaceTab tab, TerminalProfile profile, SplitAxis axis)
+    {
+        _coordinator.SelectTab(tab.Id);
+        _coordinator.OpenProfileInSplit(profile, axis);
+    }
+
+    private void Rename(TerminalSessionController controller)
+    {
+        var dialog = new RenameDialog(controller.DisplayTitle) { Owner = Window.GetWindow(this) };
+        if (dialog.ShowDialog() == true) _coordinator.RenameSession(controller.SessionId, dialog.Value);
+    }
+
+    private static MenuItem MenuItem(string header, bool enabled, Action click)
+    {
+        var item = new MenuItem { Header = header, IsEnabled = enabled };
+        item.Click += (_, _) => click();
+        return item;
+    }
+}
+
+/// <summary>Asks for a tab's new name (macOS <c>tab.rename</c> alert).</summary>
+internal sealed class RenameDialog : Window
+{
+    private readonly TextBox _text;
+
+    public RenameDialog(string current)
+    {
+        Title = L10n.Tr("tab.rename.title");
+        SizeToContent = SizeToContent.WidthAndHeight;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+        _text = new TextBox { Text = current, Width = 320, Margin = new Thickness(0, 8, 0, 12) };
+        var ok = new Button { Content = L10n.Tr("tab.rename.confirm"), IsDefault = true, MinWidth = 80, Margin = new Thickness(0, 0, 8, 0) };
+        ok.Click += (_, _) => DialogResult = true;
+        var cancel = new Button { Content = L10n.Tr("common.cancel"), IsCancel = true, MinWidth = 80 };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var layout = new StackPanel { Margin = new Thickness(16) };
+        layout.Children.Add(new TextBlock { Text = L10n.Tr("tab.rename.message"), TextWrapping = TextWrapping.Wrap, MaxWidth = 320 });
+        layout.Children.Add(_text);
+        layout.Children.Add(buttons);
+        Content = layout;
+        Loaded += (_, _) =>
+        {
+            _text.Focus();
+            _text.SelectAll();
+        };
+    }
+
+    public string Value => _text.Text;
+}

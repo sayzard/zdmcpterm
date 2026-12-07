@@ -88,6 +88,13 @@ public sealed class SessionManager : ITerminalSessionManager, IDisposable
         return [.. _controllers.Values.Where(controller => controller.ProfileId == profileId).OrderBy(controller => controller.SessionIndex)];
     }
 
+    /// <summary>Every open session, for a window that follows their titles and status.</summary>
+    public IReadOnlyList<TerminalSessionController> AllControllers()
+    {
+        _thread.Verify();
+        return [.. _controllers.Values];
+    }
+
     public int ActiveSessionCount(Guid profileId)
     {
         _thread.Verify();

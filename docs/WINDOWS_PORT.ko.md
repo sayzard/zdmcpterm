@@ -88,7 +88,12 @@ windows/
     Terminal/TerminalSessionController.cs  세션 하나: 엔진, 출력 버퍼, 프로그램 수명 (macOS GhosttySessionController에서 뷰를 뺀 것)
     Terminal/ProcessWorkingDirectory.cs 다른 프로세스의 현재 폴더 (PEB에서 읽음, 아래 37)
   src/ZDMCPTerm.Mcp/           zdmcpterm-mcp.exe: stdio 브리지와 `focus-context` (macOS `Sources/zdmcpterm-mcp`)
-  src/ZDMCPTerm.App/           WPF GUI 스파이크: 창 하나, SessionManager의 세션 하나 (7절), Ctrl+Shift+R로 다시 시작
+  src/ZDMCPTerm.App/           WPF 창: 그룹의 탭과 선택된 탭의 분할 창 (UI 6c), 사이드바·MCP는 이후 단계
+    MainWindow.cs              코디네이터 변경 → 미룬 조정(뷰는 세션별, 창·분할은 id별로 재사용), 배치 뒤 포커스
+    Workspace/TabStrip.cs      탭 바 (상태 점, 제목, 세션 id, 닫기, 끌어서 순서 바꾸기, 메뉴, 이름 바꾸기)
+    Workspace/PaneView.cs      분할 창 하나 (머리글, 터미널, 종료·재연결 배너), 상태 색, 창 색
+    Workspace/SplitView.cs     분할 하나 (두 칸과 GridSplitter)
+    Workspace/Shortcuts.cs     창 단축키 (아래 46)
     Terminal/TerminalView.cs   터미널 표면 (행별 DrawingVisual, 커서·조합 오버레이, IME TextBox)
     Terminal/RowPainter.cs     스냅샷 행 → 배경 + GlyphRun
     Terminal/FontSet.cs        고정폭 글꼴과 글자별 대체 글꼴, 디바이스 픽셀 셀 크기
@@ -113,7 +118,7 @@ windows/
   - `drive <steps...>`: `tools/KeyDriver`로 앱 창에 키를 보냅니다. 예: `drive hangul:on keys:gksrmf hangul:off text:dir key:Enter chord:Ctrl+C`. 키마다 앱이 포그라운드인지 확인하고, 아니면 멈춥니다.
   - `guest-screenshot <png>`: VM 안에서 화면을 캡처해 가져옵니다. 창이 없는 `conhost --headless`로 실행해 앱의 포그라운드를 뺏지 않습니다. Mac 쪽 `screenshot`은 VMware 창이 가려져 있으면 갱신이 멈춘 화면을 줍니다.
   - `build`/`test`는 빌드 전에 이 빌드 디렉터리에서 실행된 앱을 종료합니다(실행 중인 앱이 `OpenConsole.exe`를 잠가 빌드가 실패하므로).
-- 앱 옵션: `zdmcpterm.exe --trace`(키·IME 이벤트 기록), `--shell <프로그램>`(세션의 셸, 프로필처럼 프로그램 경로 하나), `--startup "<명령>"`(셸이 뜬 뒤 입력할 시작 명령), `--size 1600x1000`, `--font-size 14`, `--exit-on-end`, `--headless 164x47 --command "<명령줄>"`(창 없이 명령 실행, 비교 기준), `--text-rendering grayscale|cleartype|aliased|auto`, `--text-hinting auto|fixed|animated`. 창은 6a 단계부터 `SessionManager`의 프로필 세션으로 돌므로 `--command` 대신 `--shell`/`--startup`을 받습니다. 7절의 측정은 그 전에 `--command`로 했습니다. 로그는 `%LOCALAPPDATA%\zdmcpterm-spike\render.log`이며, 종료할 때 프레임 시간과 프로세스·스레드별 CPU 시간을 남깁니다.
+- 앱 옵션: `zdmcpterm.exe --store <workspace.json 경로>`(작업 공간 파일, 기본은 `%LOCALAPPDATA%\zdmcpterm\workspace.json`; 시험 실행은 새 파일로), `--trace`(키·IME 이벤트 기록), `--trace-ui`(변경마다 탭·분할 트리, 포커스 세션, 격자 크기, 세션 제목 기록), `--shell <프로그램>`·`--startup "<명령>"`(작업 공간의 첫 터미널 대신 이 셸·시작 명령으로 `spike` 로컬 터미널을 작업 공간에 만들어 엶 — 작업 공간에 남으므로 `--store`와 같이 씀), `--size 1600x1000`, `--font-size 14`, `--exit-on-end`(첫 터미널의 프로그램이 끝나면 창을 닫음), `--headless 164x47 --command "<명령줄>"`(창 없이 명령 실행, 비교 기준), `--text-rendering grayscale|cleartype|aliased|auto`, `--text-hinting auto|fixed|animated`. 창은 6a 단계부터 `SessionManager`의 프로필 세션으로 돌므로 `--command` 대신 `--shell`/`--startup`을 받습니다. 7절의 측정은 그 전에 `--command`로 했습니다. 로그는 `%LOCALAPPDATA%\zdmcpterm-spike\render.log`이며, 종료할 때 프레임 시간과 프로세스·스레드별 CPU 시간을 남깁니다.
 
 ## 5. 검증 결과 (2026-12-07, 헤드리스 스파이크)
 
@@ -280,7 +285,7 @@ macOS 앱 계층(`Sources/ZDMCPTermApp`)을 WPF로 옮깁니다. 단계마다 Ma
 | :--- | :--- | :--- |
 | 6a | GUI 세션 관리자: `SessionManager`(`ITerminalSessionManager`)와 `TerminalSessionController`. 세션 수명, 재연결과 자동 재연결, 엔진에서 화면 읽기, 승인 대기 표시, 포커스와 작업 폴더, UI 스레드 소속(44). 스파이크 창과 `TerminalView`가 이것으로 돎 | 완료 |
 | 6b | 코디네이터 모델: 그룹별 탭과 분할 트리(`WorkspaceTabs`, 메모리 전용 — macOS도 탭을 저장하지 않음), 선택과 포커스 세션, 세션 관리자 콜백(`OpenTabRequested`·`CloseSessionRequested`·`SessionFocused`, `FocusedSessionProvider`)과 가져오기 반영, 열기·분할·닫기·재연결·그룹 이동 명령(`AppCoordinator`, 45) | 완료 |
-| 6c | 창·탭·분할 창 UI, 단축키(⌘ → Ctrl+Shift) | 예정 |
+| 6c | 창·탭·분할 창 UI: 탭 바, 분할 창 머리글과 배너, 분할선, 단축키(46). 코디네이터의 `Changed`는 조정을 예약만 하고, 조정은 세션별 `TerminalView`와 id별 창·분할을 재사용함. 선택된 탭만 배치(macOS와 같음) | 완료 |
 | 6d | MCP 서버 연결과 승인 다이얼로그 | 예정 |
 | 6e | 사이드바, 프로필·그룹 편집 | 예정 |
 | 6f | 브로드캐스트 입력, 특수키, 테마, 백업 | 예정 |
@@ -288,6 +293,8 @@ macOS 앱 계층(`Sources/ZDMCPTermApp`)을 WPF로 옮깁니다. 단계마다 Ma
 VM 창에서 확인한 것(6a): cmd에서 `exit 3` → 종료 안내가 화면에 나오고 창 제목에 `[exited 3]`, Ctrl+Shift+R → 새 cmd가 빈 화면에서 시작하고 제목이 돌아옴, 그 뒤 한글 IME 입력(`echo after-restart 한글`), 창을 닫으면 셸 프로세스가 남지 않음, `--shell cmd.exe --startup exit --exit-on-end` → 시작 명령이 입력되고 종료 코드 0으로 창이 닫힘.
 
 6b는 창 없는 모델 단계라 VM 창 확인이 없습니다. 코디네이터를 창에 붙이는 것은 6c입니다.
+
+VM 창에서 확인한 것(6c, 새 작업 공간 `--store`, `--shell cmd.exe --trace-ui`, KeyDriver로 입력하고 로그로 판정): 탭마다·창마다 다른 표식(`title MARKA` 등, PowerShell은 `cmd /c title …`)이 ConPTY의 제목으로 그 세션에만 도착함. 새 로컬 탭(Ctrl+Shift+T), 다음 탭(Ctrl+Tab), 오른쪽 분할(Ctrl+Shift+D, 117×29 → 58×29 둘), 이전 창(Ctrl+Shift+[), 창 닫기(Ctrl+Shift+W) 뒤 클릭 없이 남은 창으로 입력, 아래 분할(Ctrl+Alt+Shift+D, 117×13 둘), 탭 번호(Ctrl+Alt+2), 마지막 창인 탭 닫기 뒤 남은 탭의 포커스 창으로 입력, 한글 조합 중(`하`) 다음 창(Ctrl+Shift+]) → 조합된 글자는 원래 창에 확정되고 새 창에는 들어가지 않음, Alt+F4로 닫으면 앱·OpenConsole·셸이 남지 않음, `--startup exit --exit-on-end` → 종료 0 뒤 창이 닫힘. 마우스로만 하는 것(탭 클릭·끌기·메뉴·이름 바꾸기, 머리글·배너 버튼, 분할선 끌기, 알림 창)은 수동 확인 항목입니다.
 
 ### 테스트 대응표
 
@@ -320,13 +327,15 @@ VM 창에서 확인한 것(6a): cmd에서 `exit 3` → 종료 안내가 화면�
 | (Windows 전용) MCPServerIntegrationTests, SessionManagerMCPTests | 5 | 4 × 2 + 1 | 실제 cmd.exe로 HTTP 전체 흐름(`HttpClient`), 이름 바꾼 탭 제목, 분할 세션을 세션 id로만 고르기, 끊김 감지와 같은 세션 id로 재연결. 같은 시나리오를 창 없는 관리자와, UI 스레드(`TestUIThread`)에 속한 `SessionManager`에서 돌림. 뒤쪽은 라우터와 HTTP 서버의 호출을 앱처럼 UI 스레드의 스케줄러로 넘기므로, 스레드를 벗어난 호출이 있으면 실패함(44). 뒤쪽에는 앱처럼 코디네이터를 붙이고 시나리오 하나를 더 돌림: 도구로 연 터미널은 탭이 생기지만 포커스를 가져가지 않고, `read_focused_terminal`은 사용자가 탭을 고른 뒤에야 그 세션을 돌려주며, 닫은 세션의 탭은 사라지고, `rename_terminal`의 `new_group` 이동은 탭을 옛 그룹에 남김(macOS와 같음, 라우터가 코디네이터를 거치지 않음). 명령 시간 제한은 macOS의 3초 대신 10초, 위험 명령은 `rd /s /q`, 종료는 `echo … & exit 255`. stdio 브리지 테스트는 모든 OS에서 도는 `StdioBridgeTests`로 옮김 |
 | (Windows 포트) SessionManagerTests | – | 14 + 2 | UI 스레드에서 실제 cmd/PowerShell로: 탭 열기와 재사용, 엔진에서 화면 읽기(보이는 줄, 스크롤백, 더 긴 줄 수는 출력 버퍼), 끝난 프로그램의 안내와 모드 해제(41), 다시 시작한 프로그램은 빈 화면에서 시작하고 이전 내용은 스크롤백에(40, 번들/기본 ConPTY), 재연결 진행 표시와 지우기, 재연결 중 닫힌 세션, 자동 재연결 취소, 승인 대기 표시, 시작 명령은 사용자 입력으로 알리지 않음, 닫을 때 뷰가 엔진보다 먼저 놓음, 시작하지 못하는 프로그램(43), 뷰의 격자 크기를 다음 프로그램이 받음, 포커스와 작업 폴더, UI 스레드에 컨텍스트가 없을 때 시작한 작업도 UI 스레드로 돌아옴, 다른 스레드 호출은 예외(44) |
 | (Windows 포트) WorkspaceTabsTests | – | 11 | macOS 코디네이터의 탭 부분에는 테스트가 없어 그 코드가 하는 일을 고정. 모든 OS: 포커스를 요청한 탭만 선택을 가져감, 이미 보이는 세션은 탭을 더 만들지 않고 포커스만, 세션을 빼면 분할이 접히고 빈 탭이 사라짐, 창·탭을 닫으면 다른 곳에 보이지 않는 세션만 돌려줌, 분할은 보이는 탭에서만, 뷰에서 온 포커스는 선택된 탭에서만 따라감, 같은 그룹 안 이동과 이웃 탭 순환, 터미널의 그룹 이동에 탭이 따라감, 탭 제목, 이미 선택된 것을 고르면 바뀌지 않음 |
-| (Windows 포트) AppCoordinatorTests | – | 10 | UI 스레드에서 실제 cmd로: 열면 `Changed` 뒤 `FocusRequested`, 다시 열면 포커스만, 창·탭을 닫으면 보이지 않는 세션이 끝남(바깥 작업 하나에 `Changed` 한 번), 다른 곳에서 닫힌 세션의 창이 빠짐, 뷰가 받은 포커스는 포커스를 다시 요청하지 않음, 그룹 이동과 삭제에 탭이 따라가고 거부된 삭제는 알림만(45), `exit 3` 뒤 포커스 세션 재연결, 다른 스레드의 가져오기(지운 터미널을 닫고 `local-main`을 엶), 새 로컬 터미널 이름, `Dispose` 뒤 콜백 해제, 다른 스레드 호출은 예외 |
+| (Windows 포트) AppCoordinatorTests | – | 10 | UI 스레드에서 실제 cmd로: 열면 `Changed` 뒤 `FocusRequested`, 다시 열면 포커스만, 창·탭을 닫으면 보이지 않는 세션이 끝남(바깥 작업 하나에 `Changed` 한 번), 다른 곳에서 닫힌 세션의 창이 빠짐, 뷰가 받은 포커스는 포커스를 다시 요청하지 않음, 그룹 이동과 삭제에 탭이 따라가고 거부된 삭제는 알림만 하고 탭과 선택을 둠(45), `exit 3` 뒤 포커스 세션 재연결, 다른 스레드의 가져오기(지운 터미널을 닫고 `local-main`을 엶), 새 로컬 터미널 이름, `Dispose` 뒤 콜백 해제, 다른 스레드 호출은 예외 |
 | FocusContextTests | 9 | 8 + 7 | 사실 8건과 이론 행 7개. 작업 폴더를 따라가는 2건은 Windows에서 실제 cmd.exe(`cd nested && …`)로 돌림. 추가: 제목에 붙는 폴더를 `\`로도 나눔(`C:\…`, `C:/…`), `gitdir:` 파일의 Git for Windows 형태(`C:/…`)·상대 경로·CR LF(36), 프로세스의 현재 폴더 읽기(37, Windows 전용) |
 | FocusContextFixtureTests | 1 | 5 | Swift 제공자가 만든 결과를 `Tests/Fixtures/mcp/focus-context-macos.json`에 고정하고 C#이 재현: 요청의 `maxCharacters` 27개(UTF-16 하나 포함), 도구 응답 18개, 응답 26개(바이트까지 같음), 최근 줄 20개, 오류 응답. `JSONSerialization`과 Swift `as?` 변환을 따름: `true`는 1(→ 500), `isError: 1`은 오류, `focused`는 `1`·`1.0`도 참, `content`에 객체가 아닌 항목이 있으면 전체 거부, 반복된 키는 처음 값. 끝 공백은 ICU `\s`(Unicode `White_Space`), CR LF는 문자 하나, 제목이 폴더를 이미 담았는지는 문자(그래핌) 단위 정준 등가로 판단 |
 | (Windows 포트) StdioBridgeTests | 1 | 4 | macOS `stdioBridgeForwardsJSONRPCOverStdinStdout`(통합 테스트 스위트)의 포트. MCP 클라이언트처럼 파이프와 창 없는 콘솔로 `zdmcpterm-mcp` 실행: 한글이 콘솔 코드 페이지와 상관없이 UTF-8로 오감, 알림은 출력 없음, 빈 줄 건너뜀, 마지막 줄 끝 없음, CR LF. 환경 변수와 그보다 앞서는 인자, 잘못된 토큰은 -32001, 앱이 없으면 -32000, 잘못된 주소는 종료 코드 1, `focus-context` 전체 흐름(한글 제목, Git 브랜치). 세션은 메모리 속 세션이라 모든 OS에서 돌림 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-08, UI 6b 단계): C# 552개 — Mac 474 통과 / 78 건너뜀(Windows 전용), VM 관리자 권한 552 통과, VM 일반 권한 550 통과 / 2 건너뜀(심볼릭 링크 2개). Swift 쪽은 바뀐 것이 없어 다시 돌리지 않았습니다. 일부러 바꿔 실패하는 C# 테스트 수: 바뀐 것이 없어도 `Changed` 내기 2, 도구로 연 터미널이 포커스를 가져가기 1, 다른 스레드의 가져오기를 그 스레드에서 처리 1, 거부된 그룹 삭제의 알림 빼기 1(45).
+결과(2026-12-08, UI 6c 단계): C# 552개 — Mac 474 통과 / 78 건너뜀(Windows 전용), VM 관리자 권한 552 통과, VM 일반 권한 550 통과 / 2 건너뜀(심볼릭 링크 2개). 창(App)에는 단위 테스트가 없고 위 VM 창 확인으로 판정했습니다.
+
+결과(2026-12-08, UI 6b 단계): C# 552개 — Mac 474 통과 / 78 건너뜀(Windows 전용), VM 관리자 권한 552 통과, VM 일반 권한 550 통과 / 2 건너뜀(심볼릭 링크 2개). Swift 쪽은 바뀐 것이 없어 다시 돌리지 않았습니다. 일부러 바꿔 실패하는 C# 테스트 수: 바뀐 것이 없어도 `Changed` 내기 2, 도구로 연 터미널이 포커스를 가져가기 1, 다른 스레드의 가져오기를 그 스레드에서 처리 1, 거부된 그룹 삭제의 알림 빼기 1, 거부된 그룹 삭제에도 macOS처럼 탭 정리하기 1(45, 6c 단계에서 추가).
 
 결과(2026-12-08, UI 6a 단계): C# 530개 — Mac 463 통과 / 67 건너뜀(Windows 전용), VM 관리자 권한 530 통과, VM 일반 권한 528 통과 / 2 건너뜀(심볼릭 링크 2개). Swift 71개 전체 통과. 일부러 되돌려 실패하는 C# 테스트 수: 다시 시작 전 엔진 준비(40) 빼기 3, 종료 때 모드 해제(41) 빼기 1, UI 스레드 관리자를 쓰는 HTTP 서버에 UI 스레드 스케줄러 대신 기본 스케줄러 주기 1, 시작 명령을 `ThreadAffinity.Run` 없이 시작 1, `run_command`를 `ThreadAffinity.Run` 없이 시작 1(44).
 
@@ -445,9 +454,17 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
     - 세션을 닫으면 `Disposing` 이벤트로 뷰가 렌더 상태를 먼저 놓고, 그 뒤 엔진을 정리합니다. 정리된 엔진을 쓰면 관리되는 `ObjectDisposedException`이 납니다.
 45. 코디네이터: macOS `AppCoordinator`의 탭·창·그룹·터미널 부분을 옮겼습니다. 탭 기록은 플랫폼 중립인 `WorkspaceTabs`로 나누고, `AppCoordinator`는 세션 관리자의 스레드에 속합니다(44).
     - 화면 갱신: macOS는 `@Published` 값이 바뀔 때마다 갱신합니다. Windows는 바깥 작업 하나가 끝날 때 바뀐 것이 있으면 `Changed`를 한 번 내고, 포커스 요청은 그 뒤 `FocusRequested`로 냅니다(macOS의 `DispatchQueue.main.async { focusInWindow() }` 대응). 뷰가 포커스를 받아 알린 것(`SessionFocused`)은 포커스를 다시 요청하지 않습니다.
-    - 그룹 삭제를 저장소가 거부하면 macOS는 `try?`로 넘기고 탭을 옮기거나 지웁니다. Windows는 오류를 알림(`AlertMessage`)으로 보이고 탭을 그대로 둡니다. 그룹이 둘 이상일 때 거부되는 경우는 이미 사라진 그룹뿐입니다.
+    - 그룹 삭제를 저장소가 거부하면 macOS는 `try?`로 넘기고 그 그룹의 탭을 지우고 선택을 옮깁니다. Windows는 오류를 알림(`AlertMessage`)으로 보이고 탭과 선택을 그대로 둡니다. 그룹이 둘 이상일 때 거부되는 경우는 이미 사라진 그룹뿐입니다(테스트는 코디네이터를 거치지 않고 지운 그룹으로 확인).
     - 세션 열기 오류는 macOS처럼 알림으로 보입니다. 다만 Windows는 프로그램을 시작하지 못한 것도 오류로 던지므로(43) 알림이 뜨고, macOS는 이 경우 오류가 없어 알림도 없습니다.
     - 저장소는 바꾼 스레드에서 `InventoryImported`를 내므로, 다른 스레드에서 온 가져오기 알림은 UI 스레드로 넘겨 처리합니다.
+46. 창(6c):
+    - 단축키: ⌘는 Ctrl+Shift로 바꿔 Ctrl·Alt 조합은 터미널 프로그램에 남깁니다. 새 로컬 탭 Ctrl+Shift+T(⌘⇧T), 창 닫기 Ctrl+Shift+W(⌘W), 재연결 Ctrl+Shift+R(⌘R), 오른쪽 분할 Ctrl+Shift+D(⌘D), 아래 분할 Ctrl+Alt+Shift+D(⌘⇧D), 다음·이전 창 Ctrl+Shift+]·[(⌘⌥]·[), 화면 지우기 Ctrl+Shift+K(⌘K). 탭은 Windows 관례를 따릅니다: 다음·이전 탭 Ctrl+Tab·Ctrl+Shift+Tab과 Ctrl+PageDown·PageUp(⌘⇧]·[), 탭 번호 Ctrl+Alt+1~9(⌘1~9; Ctrl+Shift+숫자는 입력 언어 전환에 쓰일 수 있음). AltGr(Ctrl+Alt)로 글자를 치는 배열에서는 그 키를 단축키로 보지 않습니다. Ctrl+Shift+C·V는 복사·붙여넣기용으로 비워 둡니다. 새 터미널 시트(⌘T)와 그 밖의 메뉴는 해당 단계에서 정합니다.
+    - 공용 문자열의 macOS 키 표기(`⌘D`, `⌘⇧D`, `⌘W`, `⌘R`)는 창에서 위 Windows 키로 바꿔 보입니다. 아직 없는 기능을 말하는 문장(종료 배너의 "⌘C로 복사")은 보이지 않습니다.
+    - 사이드바가 들어오기 전(6e)까지 탭 바의 `+`와 빈 화면의 버튼은 새 터미널 시트 대신 새 로컬 탭을 엽니다.
+    - 분할선은 끌기를 마칠 때 비율을 모델에 넣습니다(macOS는 끄는 동안 계속). 끄는 동안에도 창 크기는 바로 바뀝니다.
+    - 상태 점은 깜빡이지 않습니다(macOS는 연결 중·승인 대기에 깜빡임). 탭의 SSH/로컬 아이콘은 없습니다.
+    - 알림(`AlertMessage`)은 모달 `MessageBox`로 보이고 닫으면 지웁니다.
+    - 한글 조합 중 창·탭을 바꾸는 단축키를 누르면 조합 중인 글자는 원래 창의 입력으로 확정됩니다(VM에서 확인).
 
 ### 알려진 차이 (고치지 않음)
 
@@ -466,7 +483,7 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
    - `Evaluate`에는 전체 시간 제한이 없습니다. 라우터는 `Task.Run`으로 부르고(23), UI에서 직접 부를 때도 UI 스레드 밖에서 부릅니다.
    - GUI 세션 관리자(6a)는 UI 스레드에서 만들고 UI 스레드에서만 부릅니다(44). 코디네이터(6b)는 같은 스레드에서 만들고, 창은 `Changed`에서 탭과 분할 창을 다시 그리고 `FocusRequested`에서 그 세션의 뷰에 키보드 포커스를 줍니다. `UserKeystroke`(브로드캐스트 입력)는 6f에서 받습니다.
    - MCP 클라이언트 설정에 넣는 `command`는 설치된 `zdmcpterm-mcp.exe`의 경로입니다(33). 브리지를 앱과 함께 배포하는 위치와 Focus Context 명령을 찾는 방법(39)은 패키징에서 정합니다.
-2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
+2. UI 셸: 탭과 분할 창은 6c에서 들어왔습니다. 승인 다이얼로그 오버레이(6d), 사이드바와 설정(6e)이 남았습니다. 분할 창 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).
 5. Windows 전용 기능(셸 통합 cwd(37), Focus Context 명령 찾기(39), 알림), 패키징.

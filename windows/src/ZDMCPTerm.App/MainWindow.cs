@@ -1,114 +1,370 @@
+using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using ZDMCPTerm.App.Terminal;
+using ZDMCPTerm.App.Workspace;
+using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.State;
+using ZDMCPTerm.Core.Storage;
 using ZDMCPTerm.Core.Terminal;
 
 namespace ZDMCPTerm.App;
 
 /// <summary>
-/// One window with one terminal session from a <see cref="SessionManager"/> on this window's thread: the GUI spike
-/// (no tabs, no settings). Ctrl+Shift+R starts the session's program again, as ⌘R does on macOS.
+/// The workspace window (macOS <c>MainWindowView</c>'s tab bar and terminal area): the shown group's tabs and the
+/// selected tab's split panes, from an <see cref="AppCoordinator"/> on this window's thread. The sidebar, MCP and
+/// the other macOS menus come in later UI slices (docs/WINDOWS_PORT.ko.md).
 /// </summary>
+/// <remarks>
+/// <para>The coordinator's <see cref="AppCoordinator.Changed"/> only schedules a reconcile, which runs once for a
+/// burst of changes and never inside another: it keeps one <see cref="TerminalView"/> per session, one pane per pane
+/// id and one split per split id, and moves them only when the tree around them changes. Only the selected tab is
+/// laid out, as on macOS, so a terminal opened in a tab that is not shown keeps its size until it is.</para>
+/// <para>Keyboard focus follows the model after layout: a <see cref="AppCoordinator.FocusRequested"/> session, the
+/// model's focused session when it changed (a closed pane), or that session when no terminal has focus. The window
+/// is never activated for it; an inactive window only remembers the element for when it is activated.</para>
+/// </remarks>
 internal sealed class MainWindow : Window
 {
     private const string AppTitle = "zdmcpterm";
-    private readonly SessionManager _sessions;
-    private readonly TerminalProfile _profile;
-    private readonly TerminalSessionController _controller;
-    private readonly TerminalView _view;
+    private readonly AppOptions _options;
     private readonly RenderStats _stats;
-    private readonly bool _exitOnEnd;
-    private bool _wasRunning;
+    private readonly SessionManager _sessions;
+    private readonly AppCoordinator _coordinator;
+    private readonly TabStrip _tabStrip;
+    private readonly Border _paneArea = new() { Background = Brushes.Black };
+    private readonly UIElement _emptyView;
+    private readonly Dictionary<Guid, TerminalView> _views = [];
+    private readonly Dictionary<Guid, PaneView> _panes = [];
+    private readonly Dictionary<Guid, SplitView> _splits = [];
+    private readonly Dictionary<Guid, (TerminalSessionController Controller, Action Handler, string? Title)> _watched = [];
+    private bool _reconcileScheduled;
+    private bool _reconciling;
+    private bool _focusScheduled;
+    private Guid? _pendingFocus;
+    private Guid? _appliedFocus;
+    private string? _lastTrace;
+    private bool _alertShowing;
+    private Guid? _exitSession;
+    private bool _exitLogged;
+    private bool _closed;
 
-    /// <exception cref="TerminalSessionException">The shell could not be started.</exception>
     public MainWindow(AppOptions options)
     {
+        _options = options;
         Title = AppTitle;
         Width = options.Width;
         Height = options.Height;
-        Background = Brushes.Black;
+        Background = Palette.Window;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         TextOptions.SetTextRenderingMode(this, options.TextRendering);
         TextOptions.SetTextHintingMode(this, options.TextHinting);
-        _exitOnEnd = options.ExitOnEnd;
-
         _stats = new RenderStats(options.LogPath);
+
+        var store = new WorkspaceStore(options.StorePath);
         // The window is made before Application.Run installs the dispatcher's context, so it is made here.
         _sessions = new SessionManager(new DispatcherSynchronizationContext(Dispatcher));
-        _profile = new TerminalProfile
+        _coordinator = new AppCoordinator(store, _sessions);
+        _coordinator.Changed += ScheduleReconcile;
+        _coordinator.FocusRequested += OnFocusRequested;
+        _sessions.SessionsChanged += WatchSessions;
+
+        _tabStrip = new TabStrip(_coordinator);
+        _emptyView = EmptyView();
+        var layout = new DockPanel();
+        DockPanel.SetDock(_tabStrip, Dock.Top);
+        layout.Children.Add(_tabStrip);
+        layout.Children.Add(_paneArea);
+        Content = layout;
+        PreviewKeyDown += OnPreviewKeyDown;
+        Closed += OnClosed;
+
+        var fonts = new FontSet(options.FontFamily, options.FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        _stats.Write($"start: store {store.StoragePath}; font {fonts.FamilyName} {options.FontSize} dip, cell {fonts.CellWidth:F2}x{fonts.CellHeight:F2}, "
+            + $"WPF render tier {RenderCapability.Tier >> 16}, text {options.TextRendering}/{options.TextHinting}");
+        OpenFirstTerminal(store);
+        _exitSession = _coordinator.FocusedSessionId;
+        WatchSessions();
+        ScheduleReconcile();
+    }
+
+    /// <summary>The workspace's first terminal, or with <c>--shell</c>/<c>--startup</c> a new one with them.</summary>
+    private void OpenFirstTerminal(WorkspaceStore store)
+    {
+        if (_options.Shell is null && _options.StartupCommand is null)
         {
-            UniqueName = "spike",
-            Kind = TerminalKind.Local,
-            LocalShell = options.Shell,
-            StartupCommand = options.StartupCommand,
-        };
+            _coordinator.Bootstrap();
+            return;
+        }
+        var group = _coordinator.ActiveGroup ?? store.Groups[0];
+        var profile = store.CreateProfile(NameValidator.SuggestUniqueName("spike", store.Profiles), group.Id, TerminalKind.Local,
+            localShell: _options.Shell, startupCommand: _options.StartupCommand);
+        _coordinator.OpenProfileInTab(profile);
+    }
+
+    // ---- Reconcile ----
+
+    private void ScheduleReconcile()
+    {
+        if (_reconcileScheduled || _closed) return;
+        _reconcileScheduled = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, Reconcile);
+    }
+
+    private void Reconcile()
+    {
+        _reconcileScheduled = false;
+        if (_closed || _reconciling) return;
+        _reconciling = true;
         try
         {
-            _controller = _sessions.CreateAndStartSession(_profile);
+            foreach (var (sessionId, view) in _views.Where(entry => _sessions.Controller(entry.Key) is null).ToList())
+            {
+                WorkspaceTree.Detach(view);
+                view.Dispose();
+                _views.Remove(sessionId);
+            }
+            var tab = _coordinator.SelectedTab;
+            var panes = new HashSet<Guid>();
+            var splits = new HashSet<Guid>();
+            var root = tab is null ? _emptyView : Build(tab, tab.RootNode, tab.RootNode.PaneCount > 1, panes, splits);
+            foreach (var paneId in _panes.Keys.Where(id => !panes.Contains(id)).ToList())
+            {
+                WorkspaceTree.Detach(_panes[paneId]);
+                _panes[paneId].Dispose();
+                _panes.Remove(paneId);
+            }
+            foreach (var splitId in _splits.Keys.Where(id => !splits.Contains(id)).ToList())
+            {
+                WorkspaceTree.Detach(_splits[splitId]);
+                _splits.Remove(splitId);
+            }
+            if (!ReferenceEquals(_paneArea.Child, root))
+            {
+                WorkspaceTree.Detach(root);
+                _paneArea.Child = root;
+            }
+            _tabStrip.Rebuild();
+            Title = tab is null ? AppTitle : $"{_coordinator.TabTitle(tab)} - {AppTitle}";
+            if (_coordinator.AlertMessage is { } alert && !_alertShowing)
+            {
+                _alertShowing = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowAlert(alert));
+            }
+            TraceTree();
         }
-        catch
+        finally
         {
-            _sessions.Dispose();
-            throw;
+            _reconciling = false;
         }
-        _wasRunning = _controller.Status.IsActive;
-        var fonts = new FontSet(options.FontFamily, options.FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        _stats.Write($"start: {options.Shell ?? DefaultShell.Path()}, startup '{options.StartupCommand}'; font {fonts.FamilyName} {options.FontSize} dip, "
-            + $"cell {fonts.CellWidth:F2}x{fonts.CellHeight:F2}, ConPTY {_controller.Flavor}, WPF render tier {RenderCapability.Tier >> 16}, "
-            + $"text {options.TextRendering}/{options.TextHinting}");
-
-        _view = new TerminalView(_controller, options.FontFamily, options.FontSize, _stats) { Trace = options.Trace };
-        _controller.Changed += OnSessionChanged;
-        Content = _view;
-        PreviewKeyDown += OnPreviewKeyDown;
-        Loaded += (_, _) => _view.Focus();
-        Closed += (_, _) =>
-        {
-            _stats.Write($"closed: {_stats.Summary()}");
-            _controller.Changed -= OnSessionChanged;
-            _view.Dispose();
-            _sessions.Dispose();
-        };
-        UpdateTitle();
+        ScheduleFocus();
     }
 
-    private void OnSessionChanged()
+    private UIElement Build(WorkspaceTab tab, SplitNode node, bool multiPane, HashSet<Guid> panes, HashSet<Guid> splits)
     {
-        UpdateTitle();
-        var running = _controller.Status.IsActive;
-        if (_wasRunning && !running)
+        switch (node)
         {
-            var code = _controller.Status is TerminalSessionStatus.Disconnected { Code: { } exit } ? exit.ToString() : "none";
+            case SplitNode.Leaf leaf:
+                panes.Add(leaf.PaneId);
+                if (!_panes.TryGetValue(leaf.PaneId, out var pane))
+                {
+                    pane = new PaneView(_coordinator, tab.Id, leaf.PaneId, leaf.SessionId);
+                    _panes[leaf.PaneId] = pane;
+                }
+                pane.Update(tab.Id, leaf.PaneId == tab.FocusedPaneId, multiPane);
+                if (ViewFor(leaf.SessionId) is { } view) pane.Show(view);
+                return pane;
+            case SplitNode.Split split:
+                splits.Add(split.SplitId);
+                if (!_splits.TryGetValue(split.SplitId, out var splitView))
+                {
+                    splitView = new SplitView(_coordinator, split.SplitId);
+                    _splits[split.SplitId] = splitView;
+                }
+                var first = Build(tab, split.First, multiPane, panes, splits);
+                var second = Build(tab, split.Second, multiPane, panes, splits);
+                splitView.Update(tab.Id, split.Axis, split.Ratio, first, second);
+                return splitView;
+            default:
+                throw new InvalidOperationException($"unknown split node {node}");
+        }
+    }
+
+    /// <summary>The session's view, made the first time the session is shown.</summary>
+    private TerminalView? ViewFor(Guid sessionId)
+    {
+        if (_views.TryGetValue(sessionId, out var view)) return view;
+        if (_sessions.Controller(sessionId) is not { } controller) return null;
+        view = new TerminalView(controller, _options.FontFamily, _options.FontSize, _stats) { Trace = _options.Trace };
+        _views[sessionId] = view;
+        return view;
+    }
+
+    // ---- Focus ----
+
+    private void OnFocusRequested(Guid sessionId)
+    {
+        _pendingFocus = sessionId;
+        ScheduleReconcile();
+    }
+
+    /// <summary>After the layout of a reconcile, so a view added by it can take focus.</summary>
+    private void ScheduleFocus()
+    {
+        if (_focusScheduled) return;
+        _focusScheduled = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ApplyFocus);
+    }
+
+    private void ApplyFocus()
+    {
+        _focusScheduled = false;
+        if (_closed) return;
+        // The views laid out by now have their grids.
+        TraceTree();
+        var model = _coordinator.FocusedSessionId;
+        var target = _pendingFocus;
+        _pendingFocus = null;
+        if (target is null && model != _appliedFocus) target = model;
+        if (target is null && model is { } shown && !_views.Values.Any(view => view.IsKeyboardFocusWithin)) target = shown;
+        _appliedFocus = model;
+        if (target is not { } sessionId || !_views.TryGetValue(sessionId, out var view) || !view.IsVisible || view.IsKeyboardFocusWithin) return;
+        if (IsActive) view.Focus();
+        else FocusManager.SetFocusedElement(this, view);
+        Trace($"focus {view.Controller.ShortSessionId}{(IsActive ? "" : " (window inactive)")}");
+    }
+
+    // ---- Sessions ----
+
+    /// <summary>Follows each session's title and status, which the tab strip and the panes show.</summary>
+    private void WatchSessions()
+    {
+        var live = _sessions.AllControllers().ToDictionary(controller => controller.SessionId);
+        foreach (var sessionId in _watched.Keys.Where(id => !live.ContainsKey(id)).ToList())
+        {
+            var (controller, handler, _) = _watched[sessionId];
+            controller.Changed -= handler;
+            _watched.Remove(sessionId);
+        }
+        foreach (var (sessionId, controller) in live)
+        {
+            if (_watched.ContainsKey(sessionId)) continue;
+            void Handler() => OnSessionChanged(controller);
+            controller.Changed += Handler;
+            _watched[sessionId] = (controller, Handler, controller.DynamicTitle);
+        }
+        ScheduleReconcile();
+    }
+
+    private void OnSessionChanged(TerminalSessionController controller)
+    {
+        if (_watched.TryGetValue(controller.SessionId, out var watched) && watched.Title != controller.DynamicTitle)
+        {
+            _watched[controller.SessionId] = watched with { Title = controller.DynamicTitle };
+            Trace($"title {controller.ShortSessionId}: {controller.DynamicTitle}");
+        }
+        if (controller.SessionId == _exitSession && !controller.Status.IsActive && !_exitLogged)
+        {
+            _exitLogged = true;
+            var code = controller.Status is TerminalSessionStatus.Disconnected { Code: { } exit } ? exit.ToString() : "none";
             _stats.Write($"exit {code}: {_stats.Summary()}");
             // Not from inside the session's event: closing disposes the session.
-            if (_exitOnEnd) Dispatcher.BeginInvoke(Close);
+            if (_options.ExitOnEnd) Dispatcher.BeginInvoke(Close);
         }
-        _wasRunning = running;
+        ScheduleReconcile();
     }
 
-    private void UpdateTitle()
-    {
-        var title = _controller.CustomTitle ?? _controller.DynamicTitle ?? AppTitle;
-        Title = _controller.Status is TerminalSessionStatus.Disconnected { Code: var code }
-            ? $"{title} [exited{(code is { } exit ? $" {exit}" : "")}]"
-            : title;
-    }
+    // ---- Keys, alerts, closing ----
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key != Key.R || Keyboard.Modifiers != (ModifierKeys.Control | ModifierKeys.Shift)) return;
-        e.Handled = true;
-        try
+        if (Shortcuts.TryRun(e, _coordinator, out var name)) Trace($"shortcut {name}");
+    }
+
+    private void ShowAlert(string message)
+    {
+        Trace($"alert: {message}");
+        MessageBox.Show(this, message, L10n.Tr("common.notice"), MessageBoxButton.OK, MessageBoxImage.Information);
+        _alertShowing = false;
+        if (!_closed) _coordinator.DismissAlert();
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _closed = true;
+        _stats.Write($"closed: {_stats.Summary()}");
+        foreach (var (controller, handler, _) in _watched.Values) controller.Changed -= handler;
+        _watched.Clear();
+        _sessions.SessionsChanged -= WatchSessions;
+        _coordinator.Dispose();
+        foreach (var pane in _panes.Values) pane.Dispose();
+        foreach (var view in _views.Values) view.Dispose();
+        _sessions.Dispose();
+    }
+
+    private UIElement EmptyView()
+    {
+        var newTab = new Button
         {
-            _sessions.Reconnect(_controller.SessionId, _profile);
-        }
-        catch (TerminalSessionException error)
+            Content = $"{L10n.Tr("menu.new_local_tab")} (Ctrl+Shift+T)",
+            Focusable = false,
+            Padding = new Thickness(14, 5, 14, 5),
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        newTab.Click += (_, _) => _coordinator.QuickNewLocalTerminal();
+        var title = new TextBlock { FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = Palette.Primary, HorizontalAlignment = HorizontalAlignment.Center };
+        var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        panel.Children.Add(title);
+        panel.Children.Add(new TextBlock { Text = L10n.Tr("main.empty.subtitle"), Foreground = Palette.Secondary, Margin = new Thickness(0, 6, 0, 14), HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(newTab);
+        var view = new Border { Background = Palette.Window, Child = panel };
+        // The title names the shown group, which changes while the view is up.
+        view.IsVisibleChanged += (_, _) => title.Text = _coordinator.ActiveGroup is { } group
+            ? L10n.Tr("main.empty.group_title", group.Name)
+            : L10n.Tr("main.empty.title");
+        return view;
+    }
+
+    // ---- Trace ----
+
+    private void Trace(string line)
+    {
+        if (_options.TraceUI) _stats.Write($"[ui] {line}");
+    }
+
+    /// <summary>
+    /// The shown tree in one line, when it changed: <c>group=Local tabs=[1*(ab12) 2(h cd34|ef56*)] focus=ef56
+    /// grids=ab12:120x30,…</c>; <c>*</c> marks the selected tab and the focused pane, <c>h</c>/<c>v</c> a
+    /// side-by-side/stacked split.
+    /// </summary>
+    private void TraceTree()
+    {
+        if (!_options.TraceUI) return;
+        string Short(Guid sessionId) => _sessions.Controller(sessionId)?.ShortSessionId ?? "gone";
+        string Node(SplitNode node, Guid focusedPane) => node switch
         {
-            _controller.AppendSystemNotice(error.Message, "31");
+            SplitNode.Leaf leaf => Short(leaf.SessionId) + (leaf.PaneId == focusedPane ? "*" : ""),
+            SplitNode.Split split => $"({(split.Axis == SplitAxis.Horizontal ? "h" : "v")} {Node(split.First, focusedPane)}{(split.Axis == SplitAxis.Horizontal ? "|" : "/")}{Node(split.Second, focusedPane)})",
+            _ => "?",
+        };
+        var line = new StringBuilder($"group={_coordinator.ActiveGroup?.Name ?? "none"} tabs=[");
+        var selected = _coordinator.SelectedTab?.Id;
+        var index = 0;
+        foreach (var tab in _coordinator.ActiveGroupTabs)
+        {
+            if (index++ > 0) line.Append(' ');
+            line.Append(index).Append(tab.Id == selected ? "*" : "").Append('(').Append(Node(tab.RootNode, tab.FocusedPaneId)).Append(')');
         }
+        line.Append("] focus=").Append(_coordinator.FocusedSessionId is { } focused ? Short(focused) : "none");
+        line.Append(" grids=").AppendJoin(',', _sessions.AllControllers().OrderBy(c => c.ShortSessionId, StringComparer.Ordinal)
+            .Select(controller => $"{controller.ShortSessionId}:{controller.Cols}x{controller.Rows}"));
+        var text = line.ToString();
+        if (text == _lastTrace) return;
+        _lastTrace = text;
+        Trace(text);
     }
 }

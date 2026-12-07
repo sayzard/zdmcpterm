@@ -3,14 +3,17 @@ using System.IO;
 namespace ZDMCPTerm.App;
 
 /// <summary>
-/// Command-line options of the GUI spike.
+/// Command-line options of the window.
 /// </summary>
 /// <remarks>
-/// <c>--shell &lt;program&gt;</c> the session's shell, one program path (default: PowerShell 7 if installed, else Windows
-/// PowerShell); <c>--startup "&lt;command&gt;"</c> a command typed into it once it starts, as a profile's startup command;
+/// <c>--store &lt;path&gt;</c> the workspace file (default: <c>%LOCALAPPDATA%\zdmcpterm\workspace.json</c>), so a test run
+/// starts from a new workspace; <c>--shell &lt;program&gt;</c> and <c>--startup "&lt;command&gt;"</c> make the first
+/// terminal a new local terminal named <c>spike</c> in the workspace with this shell (one program path; default: the
+/// default shell) and startup command, instead of the workspace's first terminal;
 /// <c>--font &lt;family&gt;</c>, <c>--font-size &lt;dip&gt;</c>; <c>--size &lt;width&gt;x&lt;height&gt;</c> the window in DIPs;
-/// <c>--log &lt;path&gt;</c> render timings; <c>--trace</c> also keyboard and IME events;
-/// <c>--exit-on-end</c> close when the program exits (benchmarks);
+/// <c>--log &lt;path&gt;</c> render timings; <c>--trace</c> also keyboard and IME events; <c>--trace-ui</c> also the tabs,
+/// panes, focus and grid sizes after each change, and sessions' titles;
+/// <c>--exit-on-end</c> close when the first terminal's program exits (benchmarks);
 /// <c>--headless &lt;cols&gt;x&lt;rows&gt;</c> run <c>--command "&lt;command line&gt;"</c> (default: the default shell) in the
 /// terminal engine with no window and log how long it took;
 /// <c>--text-rendering auto|aliased|grayscale|cleartype</c>, <c>--text-hinting auto|fixed|animated</c> WPF text options, for
@@ -18,7 +21,9 @@ namespace ZDMCPTerm.App;
 /// </remarks>
 internal sealed record AppOptions
 {
-    /// <summary>The window's shell; <c>null</c> for the default one.</summary>
+    /// <summary>The workspace file; <c>null</c> for the app's own.</summary>
+    public string? StorePath { get; init; }
+    /// <summary>The first terminal's shell; <c>null</c> for the default one.</summary>
     public string? Shell { get; init; }
     public string? StartupCommand { get; init; }
     /// <summary>What <c>--headless</c> runs.</summary>
@@ -33,6 +38,8 @@ internal sealed record AppOptions
 
     /// <summary>Log keyboard and IME events (<c>--trace</c>), for checking real typing.</summary>
     public bool Trace { get; init; }
+    /// <summary>Log the window's tabs, panes and focus (<c>--trace-ui</c>), for checking them without looking.</summary>
+    public bool TraceUI { get; init; }
     public (ushort Cols, ushort Rows)? Headless { get; init; }
     /// <summary>
     /// Grayscale by default, as in Windows Terminal: WPF rasterizes every changed GlyphRun again on its render
@@ -49,6 +56,7 @@ internal sealed record AppOptions
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
             options = args[i] switch
             {
+                "--store" => options with { StorePath = Next() },
                 "--shell" => options with { Shell = Next() },
                 "--startup" => options with { StartupCommand = Next() },
                 "--command" => options with { CommandLine = Next() },
@@ -58,6 +66,7 @@ internal sealed record AppOptions
                 "--log" => options with { LogPath = Next() },
                 "--exit-on-end" => options with { ExitOnEnd = true },
                 "--trace" => options with { Trace = true },
+                "--trace-ui" => options with { TraceUI = true },
                 "--headless" => options with { Headless = ParseGrid(Next()) },
                 "--text-rendering" => options with { TextRendering = Enum.Parse<System.Windows.Media.TextRenderingMode>(Next(), ignoreCase: true) },
                 "--text-hinting" => options with { TextHinting = Enum.Parse<System.Windows.Media.TextHintingMode>(Next(), ignoreCase: true) },

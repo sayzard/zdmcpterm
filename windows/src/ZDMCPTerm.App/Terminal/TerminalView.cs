@@ -13,7 +13,7 @@ namespace ZDMCPTerm.App.Terminal;
 /// belongs to the <see cref="SessionManager"/> and outlives its program, so the view stays on it across restarts.
 /// </summary>
 /// <remarks>
-/// <para>Drawing: output only flags a frame; the next <see cref="CompositionTarget.Rendering"/> copies the
+/// <para>Drawing: output only flags a frame, and only a shown view draws (macOS hides the surfaces of tabs that are not shown); the next <see cref="CompositionTarget.Rendering"/> copies the
 /// screen into a <see cref="TerminalSnapshot"/> (holding the engine's lock only for that) and redraws the
 /// rows whose version changed, one <see cref="DrawingVisual"/> per row. Engine events arrive on the PTY
 /// reader thread and are only ever posted to the UI thread (BeginInvoke), never waited on.</para>
@@ -115,6 +115,12 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         controller.Disposing += OnControllerDisposing;
         controller.IsAttachedToView = true;
         Loaded += (_, _) => ApplyDpi(VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        IsVisibleChanged += (_, e) =>
+        {
+            if (!(bool)e.NewValue || _disposed) return;
+            Volatile.Write(ref _frameRequested, 0);
+            RequestFrame();
+        };
         RequestFrame();
     }
 
@@ -215,6 +221,8 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private void ScheduleFrame()
     {
         if (_disposed || _renderingHooked || _frameDelay.IsEnabled) return;
+        // A view in a tab that is not shown draws nothing; the request stays and is made again when it is shown.
+        if (!IsVisible) return;
         var wait = _lastFrame + MinFrameTicks - Stopwatch.GetTimestamp();
         if (wait > 0)
         {

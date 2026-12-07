@@ -117,6 +117,7 @@ internal static unsafe partial class Program
         "delete" => 0x2E,
         "hangul" => 0x15,
         "[" => 0xDB,
+        "]" => 0xDD,
         var f when f.Length >= 2 && f[0] == 'f' && int.TryParse(f[1..], out var n) => (ushort)(0x70 + n - 1),
         var single when single.Length == 1 => char.ToUpperInvariant(single[0]),
         _ => throw new ArgumentException($"unknown key {name}"),
