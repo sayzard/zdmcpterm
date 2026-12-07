@@ -267,7 +267,7 @@ flowchart LR
 
     subgraph App["zdmcpterm.app (Native Swift 6 · SwiftUI + AppKit + Metal)"]
         SERVER["MCPHTTPServer<br/>127.0.0.1:24580 + Bearer Auth"]
-        ROUTER["MCPToolRouter<br/>16 Tools · 3 Resources"]
+        ROUTER["MCPToolRouter<br/>21 Tools · 3 Resources"]
         GOV["CommandRiskClassifier +<br/>MCPApprovalManager"]
         KEYGOV["SpecialKeyStore (RAM-only) +<br/>SpecialKeyApprovalManager"]
         SESS["SessionManager +<br/>GhosttySessionController"]

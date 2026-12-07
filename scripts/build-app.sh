@@ -9,8 +9,8 @@ MACOS_DIR="$CONTENTS/MacOS"
 HELPERS_DIR="$CONTENTS/Helpers"
 RESOURCES_DIR="$CONTENTS/Resources"
 
-APP_VERSION="${APP_VERSION:-1.1.0}"
-APP_BUILD="${APP_BUILD:-2}"
+APP_VERSION="${APP_VERSION:-1.2.0}"
+APP_BUILD="${APP_BUILD:-3}"
 ARCH="${ARCH:-host}"
 
 # Auto-detect Developer ID Application identity if SIGN_IDENTITY is not explicitly set.
