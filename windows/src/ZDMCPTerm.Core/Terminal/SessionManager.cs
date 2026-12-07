@@ -193,7 +193,7 @@ public sealed class SessionManager : ITerminalSessionManager, IDisposable
         if (!_controllers.ContainsKey(sessionId)) return;
         var cancellation = new CancellationTokenSource();
         _autoReconnects[sessionId] = cancellation;
-        _ = RunAutoReconnectAsync(sessionId, profile, timeoutSeconds, retryIntervalSeconds, cancellation);
+        _ = _thread.Run(() => RunAutoReconnectAsync(sessionId, profile, timeoutSeconds, retryIntervalSeconds, cancellation));
     }
 
     public bool IsAutoReconnectRunning(Guid sessionId)
@@ -299,7 +299,20 @@ public sealed class SessionManager : ITerminalSessionManager, IDisposable
 
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     /// <exception cref="TerminalSessionException">The session was closed meanwhile, or its program could not start.</exception>
-    public async Task<SessionReconnectResult> ReconnectSessionAsync(
+    public Task<SessionReconnectResult> ReconnectSessionAsync(
+        Guid? sessionId,
+        TerminalProfile profile,
+        bool focusTab,
+        bool force,
+        bool waitUntilConnected,
+        double initialDelaySeconds,
+        double timeoutSeconds,
+        double retryIntervalSeconds,
+        CancellationToken cancellationToken) =>
+        _thread.Run(() => ReconnectCoreAsync(sessionId, profile, focusTab, force, waitUntilConnected, initialDelaySeconds, timeoutSeconds,
+            retryIntervalSeconds, cancellationToken));
+
+    private async Task<SessionReconnectResult> ReconnectCoreAsync(
         Guid? sessionId,
         TerminalProfile profile,
         bool focusTab,
@@ -501,7 +514,10 @@ public sealed class SessionManager : ITerminalSessionManager, IDisposable
 
     public void SendInput(Guid sessionId, byte[] data) => RunningController(sessionId).SendRaw(data);
 
-    public async Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds)
+    public Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds) =>
+        _thread.Run(() => RunCommandCoreAsync(sessionId, command, timeoutSeconds, idleWaitMilliseconds));
+
+    private async Task<CommandRunResult> RunCommandCoreAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds)
     {
         var controller = RunningController(sessionId);
         var startSeq = controller.OutputBuffer.LatestSeq;

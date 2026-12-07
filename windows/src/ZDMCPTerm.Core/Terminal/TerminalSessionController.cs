@@ -241,7 +241,7 @@ public sealed class TerminalSessionController : IDisposable
         OnChanged();
 
         // As on macOS, a moment for the shell to show its prompt first.
-        if (SwiftText.Trim(profile.StartupCommand ?? "") is { Length: > 0 } startup) _ = SendStartupCommandAsync(token, startup);
+        if (SwiftText.Trim(profile.StartupCommand ?? "") is { Length: > 0 } startup) _ = _thread.Run(() => SendStartupCommandAsync(token, startup));
     }
 
     public void Restart(TerminalProfile profile)

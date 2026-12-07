@@ -35,4 +35,30 @@ public sealed class ThreadAffinity
 
     /// <summary>Runs <paramref name="action"/> later on the owning thread. Any thread.</summary>
     public void Post(Action action) => _context.Post(static state => ((Action)state!)(), action);
+
+    /// <summary>
+    /// Starts <paramref name="operation"/> with the owning thread's context current, so its awaits come back to this
+    /// thread even when the caller has no context: a WPF window is made before <c>Application.Run</c> installs the
+    /// dispatcher's, and a plain <c>await</c> there resumes on the thread pool.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Called from another thread.</exception>
+    public Task Run(Func<Task> operation) => Run<Task>(operation);
+
+    /// <inheritdoc cref="Run(Func{Task})"/>
+    public Task<T> Run<T>(Func<Task<T>> operation) => Run<Task<T>>(operation);
+
+    private TTask Run<TTask>(Func<TTask> operation)
+    {
+        Verify();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(_context);
+        try
+        {
+            return operation();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
 }

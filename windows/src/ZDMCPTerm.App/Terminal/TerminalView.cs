@@ -187,6 +187,7 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     /// <summary>Resizes the terminal to as many whole cells as fit.</summary>
     private void FitGrid(Size size)
     {
+        if (_disposed) return;
         var cols = (ushort)Math.Clamp((int)(size.Width / _fonts.CellWidth), 2, 1000);
         var rows = (ushort)Math.Clamp((int)(size.Height / _fonts.CellHeight), 1, 500);
         if (cols == _cols && rows == _rows) return;
@@ -393,11 +394,12 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     {
         base.OnMouseWheel(e);
         e.Handled = true;
-        if (_exited) return;
+        if (_disposed) return;
         var lines = -e.Delta / 40; // three lines per notch
         if (lines == 0) return;
         var engine = _controller.Engine;
-        if (engine.IsModeEnabled(1049) || engine.IsModeEnabled(1047) || engine.IsModeEnabled(47))
+        // After an exit the scrollback still scrolls: it holds the screens of earlier programs.
+        if (!_exited && (engine.IsModeEnabled(1049) || engine.IsModeEnabled(1047) || engine.IsModeEnabled(47)))
         {
             // Full-screen programs scroll themselves; give them arrow keys, as most terminals do.
             var arrow = engine.EncodeKey(new KeyInput(lines < 0 ? TerminalKey.ArrowUp : TerminalKey.ArrowDown));
@@ -514,6 +516,8 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        // Input handlers stop at an exited session; this one has no engine left.
+        _exited = true;
         _blink.Stop();
         _frameDelay.Stop();
         if (_renderingHooked) CompositionTarget.Rendering -= OnRendering;

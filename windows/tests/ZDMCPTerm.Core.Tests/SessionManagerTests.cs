@@ -460,6 +460,38 @@ public sealed class SessionManagerTests : IDisposable
         });
     }
 
+    /// <summary>
+    /// The app's window is made before <c>Application.Run</c> installs the dispatcher's context; the session's later
+    /// work (its startup command, a reconnect's waits) still comes back to the UI thread.
+    /// </summary>
+    [Fact]
+    public async Task WorkStartedBeforeTheThreadHasItsContextStillRunsThere()
+    {
+        RequireWindows();
+        await OnUIThread(async manager =>
+        {
+            // Only calls without awaits while the context is gone: the test's own awaits would leave the thread.
+            T WithoutContext<T>(Func<T> call)
+            {
+                var context = SynchronizationContext.Current;
+                SynchronizationContext.SetSynchronizationContext(null);
+                try
+                {
+                    return call();
+                }
+                finally
+                {
+                    SynchronizationContext.SetSynchronizationContext(context);
+                }
+            }
+
+            var controller = WithoutContext(() => manager.CreateAndStartSession(Local(startupCommand: "echo STARTUP_WITHOUT_CONTEXT")));
+            await Until(() => Lines(controller.Engine.ReadViewportText()).Contains("STARTUP_WITHOUT_CONTEXT"), "the startup command");
+            var run = WithoutContext(() => manager.RunCommandAsync(controller.SessionId, "echo RUN_WITHOUT_CONTEXT", 15, 400));
+            Assert.Contains("RUN_WITHOUT_CONTEXT", Lines((await run).ScreenTail));
+        });
+    }
+
     [Fact]
     public async Task OnlyItsOwnThreadMayUseIt()
     {
