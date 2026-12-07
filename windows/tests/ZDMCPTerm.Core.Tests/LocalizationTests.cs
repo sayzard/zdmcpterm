@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using ZDMCPTerm.Core.Json;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.Security;
 
 namespace ZDMCPTerm.Core.Tests;
 
@@ -10,7 +11,7 @@ namespace ZDMCPTerm.Core.Tests;
 [CollectionDefinition(nameof(LanguageCollection), DisableParallelization = true)]
 public sealed class LanguageCollection;
 
-/// <summary>Port of <c>Tests/ZDMCPTermCoreTests/LocalizationTests.swift</c> (the special-key checks come with slice 3).</summary>
+/// <summary>Port of <c>Tests/ZDMCPTermCoreTests/LocalizationTests.swift</c>.</summary>
 [Collection(nameof(LanguageCollection))]
 public sealed class LocalizationTests
 {
@@ -51,6 +52,11 @@ public sealed class LocalizationTests
             Assert.Equal("Always Allow", MCPAccessLevel.AutoApprove.DisplayName);
             Assert.Equal("Read-Only", MCPAccessLevel.ReadOnly.DisplayName);
 
+            var slot = new SpecialKeySlot(1, "sudo", "TopSecret!123", appendEnter: true);
+            Assert.Contains("Key #1", slot.MaskedSummary());
+            Assert.Contains("+Enter", slot.MaskedSummary());
+            Assert.DoesNotContain("TopSecret!123", slot.MaskedSummary());
+
             var enTimeout = L10n.Tr("router.pre_term.timeout_err", "prod-db", 45);
             Assert.Contains("45s", enTimeout);
             Assert.Contains("prod-db", enTimeout);
@@ -62,6 +68,13 @@ public sealed class LocalizationTests
             Assert.StartsWith("스마트", MCPSecurityMode.Smart.DisplayName);
             Assert.Equal("항상 허용", MCPAccessLevel.AutoApprove.DisplayName);
             Assert.Equal("읽기 전용", MCPAccessLevel.ReadOnly.DisplayName);
+
+            Assert.Contains("특수키 #1", slot.MaskedSummary());
+            Assert.Contains("Enter 포함", slot.MaskedSummary());
+            Assert.DoesNotContain("TopSecret!123", slot.MaskedSummary());
+
+            slot = slot with { Label = "" };
+            Assert.Equal("특수키 1", slot.DisplayName);
 
             // Positional arguments reordered (%2$d before %1$@ in Korean)
             var koTimeout = L10n.Tr("router.pre_term.timeout_err", "prod-db", 45);
@@ -98,7 +111,7 @@ public sealed class LocalizationTests
     [Fact]
     public void ReadsTheStringsFileEscapesAsFoundationDoes()
     {
-        Assert.Equal(519, L10n.Table("en").Count);
+        Assert.Equal(521, L10n.Table("en").Count);
         Assert.Equal(@"e.g., \bdeploy\b" + "\n" + @"e.g., \bterraform\s+apply\b", L10n.Table("en")["mcp_settings.custom_confirm_placeholder"]);
         Assert.Equal(@"e.g., \brm\s+-rf\s+/" + "\n" + @"e.g., \bDROP\s+DATABASE\b", L10n.Table("en")["mcp_settings.blocked_placeholder"]);
 

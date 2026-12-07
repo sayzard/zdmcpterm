@@ -1,8 +1,11 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ZDMCPTerm.Core.Json;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.Security;
 using ZDMCPTerm.Core.Storage;
 
 namespace ZDMCPTerm.Core.Tests;
@@ -245,5 +248,89 @@ public sealed class CrossPlatformFixtureTests
             """{"id":"aaaaaaaa-0000-4000-8000-000000000001","name":"a\/b","iconName":"x","accentColor":"#000000","sortOrder":0,"isExpanded":true,"defaultMCPAccess":"inheritPolicy"}"""));
         Assert.Equal(Guid.Parse("AAAAAAAA-0000-4000-8000-000000000001"), group.Id);
         Assert.Equal("a/b", group.Name);
+    }
+
+    // Command risk decisions: the macOS classifier wrote Tests/Fixtures/security/command-risk-macos.json.
+
+    /// <summary>Commands that reach every step of the decision and match no Windows-only pattern.</summary>
+    private static readonly (string? Command, string[] Extra)[] RiskCases =
+    [
+        (null, []), ("", []), ("uptime", []), ("uptime", ["extra"]),
+        ("git push --force && kubectl delete pod web-1", []), ("terraform apply", []), ("shutdown -h now", []),
+    ];
+
+    [Fact]
+    public void CommandRiskDecisionsMatchMacOS()
+    {
+        using var fixture = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(TestFiles.SecurityFixtures, "command-risk-macos.json")));
+        var expected = fixture.RootElement.GetProperty("rows").EnumerateArray().Select(row => row.GetString()!).ToList();
+        Assert.Equal(672, expected.Count);
+        Assert.Equal(expected, CommandRiskRows());
+    }
+
+    /// <summary>The same rows as <c>commandRiskRows()</c> in the Swift suite, in the same order.</summary>
+    private static List<string> CommandRiskRows()
+    {
+        var rows = new List<string>();
+        foreach (var mode in new[] { MCPSecurityMode.Strict, MCPSecurityMode.Smart, MCPSecurityMode.AutoApprove })
+        {
+            var policy = new MCPSecurityPolicy
+            {
+                Mode = mode, CustomConfirmPatterns = [@"\bterraform\s+apply\b"], BlockedPatterns = [@"\bshutdown\b"],
+            };
+            foreach (var access in new[] { MCPAccessLevel.InheritPolicy, MCPAccessLevel.AlwaysAsk, MCPAccessLevel.AutoApprove, MCPAccessLevel.ReadOnly })
+            foreach (var kind in new[] { TerminalKind.Local, TerminalKind.Ssh })
+            foreach (var broadcast in new[] { false, true })
+            foreach (var temporary in new[] { false, true })
+            {
+                for (var index = 0; index < RiskCases.Length; index++)
+                {
+                    var (command, extra) = RiskCases[index];
+                    var outcome = CommandRiskClassifier.Evaluate("run_command", command, kind, broadcast, access, policy, temporary, extra) switch
+                    {
+                        CommandRiskEvaluation.Safe => "safe",
+                        CommandRiskEvaluation.RequiresConfirmation confirm =>
+                            $"confirm[{string.Join(", ", confirm.Reasons.Select(reason => RiskToken(reason, policy)))}]",
+                        CommandRiskEvaluation.Blocked blocked => $"blocked[{RiskToken(blocked.Reason, policy)}]",
+                        _ => throw new UnreachableException(),
+                    };
+                    rows.Add($"{Raw(mode)} {Raw(access)} {Raw(kind)} broadcast={Bool(broadcast)} temporary={Bool(temporary)} case={index} => {outcome}");
+                }
+            }
+        }
+        return rows;
+
+        static string Raw<T>(T value) where T : struct, Enum => StrictEnumConverter<T>.RawValue(value);
+        static string Bool(bool value) => value ? "true" : "false";
+    }
+
+    /// <summary>A language-independent name for a reason (English or Korean), as the Swift suite names it.</summary>
+    private static string RiskToken(string reason, MCPSecurityPolicy policy)
+    {
+        bool Renders(string key, params object[] args) => L10n.SupportedCodes.Any(code =>
+        {
+            var template = L10n.Table(code)[key];
+            return reason == (args.Length == 0 ? template : PrintfFormat.Format(template, CultureInfo.GetCultureInfo(code), args));
+        });
+
+        if (reason == "extra") return "extra";
+        if (Renders("risk.read_only")) return "read_only";
+        if (Renders("risk.always_ask")) return "always_ask";
+        if (Renders("risk.broadcast")) return "broadcast";
+        if (Renders("risk.ssh_remote")) return "ssh";
+        if (Renders("risk.strict_mode", "run_command")) return "strict";
+        foreach (var (name, _) in MCPSecurityPolicy.DefaultDangerousPatterns.Concat(MCPSecurityPolicy.WindowsDangerousPatterns))
+        {
+            if (Renders("risk.dangerous_pattern", name)) return $"dangerous:{name}";
+        }
+        foreach (var pattern in policy.CustomConfirmPatterns)
+        {
+            if (Renders("risk.custom_pattern", pattern)) return $"custom:{pattern}";
+        }
+        foreach (var pattern in policy.BlockedPatterns)
+        {
+            if (Renders("risk.blocked_pattern", pattern)) return $"blocked:{pattern}";
+        }
+        return "?" + reason;
     }
 }

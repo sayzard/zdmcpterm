@@ -6,6 +6,9 @@ internal static class TestFiles
     /// <summary><c>Tests/Fixtures/workspace</c> at the repository root (shared with the macOS tests).</summary>
     public static string WorkspaceFixtures { get; } = FindUp(Path.Combine("Tests", "Fixtures", "workspace"));
 
+    /// <summary><c>Tests/Fixtures/security</c>: decisions the macOS classifier made.</summary>
+    public static string SecurityFixtures { get; } = FindUp(Path.Combine("Tests", "Fixtures", "security"));
+
     private static string FindUp(string relative)
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

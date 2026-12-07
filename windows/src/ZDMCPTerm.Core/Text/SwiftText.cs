@@ -15,6 +15,10 @@ public static class SwiftText
     public static bool IsControl(Rune rune) =>
         Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format;
 
+    /// <summary><c>CharacterSet.whitespaces</c>: general category Zs and U+0009 (no line breaks).</summary>
+    public static bool IsWhitespace(Rune rune) =>
+        rune.Value == 0x09 || Rune.GetUnicodeCategory(rune) == UnicodeCategory.SpaceSeparator;
+
     /// <summary><c>CharacterSet.whitespacesAndNewlines</c>: Unicode Z* separators, U+0009–U+000D and U+0085.</summary>
     public static bool IsWhitespaceOrNewline(Rune rune) =>
         rune.Value is >= 0x09 and <= 0x0D or 0x85

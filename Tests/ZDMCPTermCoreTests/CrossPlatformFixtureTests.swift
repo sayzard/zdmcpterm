@@ -156,4 +156,103 @@ struct CrossPlatformFixtureTests {
             ExportedGroupEntry(name: "Imported", terminals: [ExportedTerminalEntry(uniqueName: "web-1", kind: .local)]),
         ])
     }
+
+    // MARK: - Command risk decisions
+
+    static let securityFixtures = fixtures
+        .deletingLastPathComponent()
+        .appendingPathComponent("security", isDirectory: true)
+
+    /// Commands (and extra reasons) that reach every step of the decision. None of them matches a pattern the
+    /// Windows classifier adds for PowerShell and cmd, so both platforms must decide the same.
+    static let riskCases: [(command: String?, extra: [String])] = [
+        (nil, []), ("", []), ("uptime", []), ("uptime", ["extra"]),
+        ("git push --force && kubectl delete pod web-1", []), ("terraform apply", []), ("shutdown -h now", []),
+    ]
+
+    /// `reason` as rendered from `key` in `code`, the way `L10n.tr` renders it.
+    static func riskText(_ key: String, _ code: String, _ args: [CVarArg]) -> String {
+        let template = L10n.resourceBundle(forLanguageCode: code).localizedString(forKey: key, value: key, table: "Localizable")
+        return args.isEmpty ? template : String(format: template, locale: Locale(identifier: code), arguments: args)
+    }
+
+    /// A language-independent name for a reason (English or Korean), so the fixture does not depend on the
+    /// language another test may switch to.
+    static func riskToken(_ reason: String, policy: MCPSecurityPolicy) -> String {
+        func renders(_ key: String, _ args: CVarArg...) -> Bool {
+            L10n.supportedCodes.contains { reason == riskText(key, $0, args) }
+        }
+        if reason == "extra" { return "extra" }
+        if renders("risk.read_only") { return "read_only" }
+        if renders("risk.always_ask") { return "always_ask" }
+        if renders("risk.broadcast") { return "broadcast" }
+        if renders("risk.ssh_remote") { return "ssh" }
+        if renders("risk.strict_mode", "run_command") { return "strict" }
+        for (name, _) in MCPSecurityPolicy.defaultDangerousPatterns where renders("risk.dangerous_pattern", name) {
+            return "dangerous:\(name)"
+        }
+        for pattern in policy.customConfirmPatterns where renders("risk.custom_pattern", pattern) {
+            return "custom:\(pattern)"
+        }
+        for pattern in policy.blockedPatterns where renders("risk.blocked_pattern", pattern) {
+            return "blocked:\(pattern)"
+        }
+        return "?" + reason
+    }
+
+    /// One line per mode × access × kind × broadcast × temporary approval × case: `… => decision[reasons]`.
+    static func commandRiskRows() -> [String] {
+        var rows: [String] = []
+        for mode in [MCPSecurityMode.strict, .smart, .autoApprove] {
+            let policy = MCPSecurityPolicy(
+                mode: mode, customConfirmPatterns: [#"\bterraform\s+apply\b"#], blockedPatterns: [#"\bshutdown\b"#]
+            )
+            for access in [MCPAccessLevel.inheritPolicy, .alwaysAsk, .autoApprove, .readOnly] {
+                for kind in [TerminalKind.local, .ssh] {
+                    for broadcast in [false, true] {
+                        for temporary in [false, true] {
+                            for (index, riskCase) in riskCases.enumerated() {
+                                let result = CommandRiskClassifier.evaluate(
+                                    toolName: "run_command", command: riskCase.command, targetKind: kind,
+                                    isBroadcast: broadcast, effectiveAccess: access, policy: policy,
+                                    hasTemporaryApproval: temporary, extraRiskReasons: riskCase.extra
+                                )
+                                let outcome: String
+                                switch result {
+                                case .safe:
+                                    outcome = "safe"
+                                case .requiresConfirmation(let reasons):
+                                    outcome = "confirm[" + reasons.map { riskToken($0, policy: policy) }.joined(separator: ", ") + "]"
+                                case .blocked(let reason):
+                                    outcome = "blocked[" + riskToken(reason, policy: policy) + "]"
+                                }
+                                rows.append(
+                                    "\(mode.rawValue) \(access.rawValue) \(kind.rawValue) broadcast=\(broadcast) "
+                                        + "temporary=\(temporary) case=\(index) => \(outcome)"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return rows
+    }
+
+    /// The Windows classifier reproduces every row of `Fixtures/security/command-risk-macos.json`.
+    @Test func commandRiskDecisionsMatchTheFixture() throws {
+        let rows = Self.commandRiskRows()
+        #expect(!rows.contains { $0.contains("?") }, "a reason no token describes")
+        let url = Self.securityFixtures.appendingPathComponent("command-risk-macos.json")
+        if ProcessInfo.processInfo.environment["ZD_WRITE_FIXTURES"] == "1" {
+            try FileManager.default.createDirectory(at: Self.securityFixtures, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(
+                withJSONObject: ["rows": rows], options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            )
+            try data.write(to: url)
+            return
+        }
+        let fixture = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String]]
+        #expect(fixture?["rows"] == rows, "command-risk-macos.json no longer matches; if the change is deliberate, rewrite it")
+    }
 }

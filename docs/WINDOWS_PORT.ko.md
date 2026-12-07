@@ -48,9 +48,10 @@
 
 ### 결정 5. 문자열 표와 JSON 형식은 macOS와 한 벌로 유지
 
-- 번역은 `Sources/ZDMCPTermCore/Resources/{en,ko}.lproj/Localizable.strings`를 Core 어셈블리에 그대로 포함해 읽습니다. C# 파서는 `plutil` 변환 결과와 두 언어 1,038개 항목이 모두 같음을 확인했습니다. printf 형식(`%@`, `%d`, `%llu`, `%.1f`, `%2$d` 같은 위치 지정)은 `PrintfFormat`이 처리합니다.
+- 번역은 `Sources/ZDMCPTermCore/Resources/{en,ko}.lproj/Localizable.strings`를 Core 어셈블리에 그대로 포함해 읽습니다. C# 파서는 1단계에서 `plutil` 변환 결과와 두 언어 1,038개 항목이 모두 같음을 확인했습니다. 3단계에서 Windows가 쓰는 위험 판정 문구 2개(`risk.*_pattern_unusable`)를 같은 표에 en/ko로 추가했습니다(macOS는 아직 쓰지 않음). printf 형식(`%@`, `%d`, `%llu`, `%.1f`, `%2$d` 같은 위치 지정)은 `PrintfFormat`이 처리합니다.
 - `workspace.json`과 인벤토리 형식은 `Tests/Fixtures/workspace/`의 공용 픽스처로 양쪽 테스트가 고정합니다. `*-macos.json`은 Swift가, `*-windows.json`은 C#이 쓰고, 상대편이 읽어 같은 값인지 확인합니다. C#은 키 순서(정렬)와 `\n` 줄바꿈까지 Swift와 같게 씁니다. 픽스처 쌍을 비교하면 남는 차이는 `" : "`/`": "` 공백, Swift의 `\/` 이스케이프, 빈 배열의 줄바꿈(`[\n\n]`/`[]`) 세 가지이고, 모두 같은 값으로 읽힙니다.
 - 읽기는 Foundation처럼 UTF-8(BOM 유무)과 UTF-16(BOM 유무)을 받습니다. 메모장이나 Windows PowerShell 5.1의 `>`/`Out-File`로 저장한 인벤토리도 가져올 수 있습니다. enum 값은 Swift처럼 정확한 문자열만 받습니다(대소문자 차이, 앞뒤 공백, 쉼표 목록, 숫자는 거부).
+- MCP 명령 위험 판정은 `Tests/Fixtures/security/command-risk-macos.json`으로 고정합니다. Swift 분류기가 보안 모드 3 × 접근 수준 4 × 터미널 종류 2 × 브로드캐스트 × 임시 승인 × 명령 7가지, 672개 조합의 판정과 사유를 쓰고, C# 분류기가 같은 결과를 내는지 확인합니다. 사유는 언어와 무관한 이름으로 적습니다.
 - 형식을 일부러 바꿀 때는 양쪽에서 `ZD_WRITE_FIXTURES=1`로 테스트를 돌려 픽스처를 다시 쓰고 커밋합니다.
 
 ## 3. 구조
@@ -64,8 +65,9 @@ windows/
     Json/                      macOS JSONEncoder/Decoder와 같은 규칙 (SwiftJson), 값으로 비교하는 목록 (ValueList)
     Text/SwiftText.cs          Foundation 문자 집합, 그래핌 단위 길이 (이름 검증을 macOS와 같게)
     Localization/              .strings 파서, printf 형식, L10n
-    Models/                    프로필, 그룹, 보안 정책, 외관, 분할 레이아웃
+    Models/                    프로필, 그룹, 보안 정책과 위험 패턴(POSIX, PowerShell/cmd), 외관, 분할 레이아웃, MCP 활동 기록
     Storage/                   WorkspaceStore, 내보내기/가져오기, 이름 검증, 원자적 쓰기, 경로 동일성 검사
+    Security/                  위험 명령 분류, 승인 대기열(MCP 명령, 특수키), 특수키 저장소(메모리 전용)
     SSH/                       SSH 설정 검증 (나머지는 다음 단계)
     Native/GhosttyVt.cs        libghostty-vt P/Invoke (LibraryImport)
     Native/Win32.cs            ConPTY, CreateProcessW, Job Object
@@ -94,7 +96,7 @@ windows/
 
 - Mac: `cd windows && dotnet test ZDMCPTerm.slnx` — 엔진·명령줄 테스트를 실행하고 Windows 전용 테스트는 건너뜁니다.
 - Windows VM: `scripts/windows-vm.sh test` — `windows/`를 VM으로 보내 빌드하고 전체 테스트를 실행합니다. `-showLiveOutput`을 덧붙이면 테스트 로그(ConPTY 원시 출력 등)가 보입니다.
-- 공용 파일: VM 동기화는 `windows/`와 함께 `Sources/ZDMCPTermCore/Resources`(문자열 표)와 `Tests/Fixtures`(JSON 픽스처)도 보냅니다. Swift 쪽 픽스처 테스트는 `swift test --filter CrossPlatformFixtureTests`입니다.
+- 공용 파일: VM 동기화는 `windows/`와 함께 `Sources/ZDMCPTermCore/Resources`(문자열 표)와 `Tests/Fixtures`(JSON 픽스처, 위험 판정표)도 보냅니다. Swift 쪽 픽스처 테스트는 `swift test --filter CrossPlatformFixtureTests`입니다.
 - VM 접속 정보는 환경 변수 `ZD_WIN_VM`(`user@host`) 또는 `windows/vm.local.env`로 줍니다. 공개 저장소로 나가므로 스크립트에 주소를 적지 않습니다.
 - GUI 확인용 명령:
   - `launch <exe> [args]`: 예약 작업으로 로그인된 데스크톱 세션에서 실행합니다(SSH 세션에서는 창이 보이지 않음).
@@ -255,7 +257,7 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | :--- | :--- | :--- |
 | 1 | 공용 JSON 픽스처 (Swift 쪽 고정) | 완료 |
 | 2 | L10n, 모델, 이름 검증, 원자적 쓰기, `WorkspaceStore`, 내보내기/가져오기 | 완료 |
-| 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 예정 |
+| 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 완료 |
 | 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 예정 |
 | 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 예정 |
 
@@ -263,17 +265,20 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 
 | Swift 스위트 | Swift | C# | 비고 |
 | :--- | ---: | ---: | :--- |
-| CrossPlatformFixtureTests | 8 | 8 | C#은 macOS 파일 읽기, Windows 파일 고정. 추가 14건: 키 순서, 출력 형식, 입력 인코딩, 소문자 UUID, Swift가 거부하는 값 10종 |
+| CrossPlatformFixtureTests | 9 | 9 | C#은 macOS 파일 읽기, Windows 파일 고정, 위험 판정표 672행 재현. 추가 14건: 키 순서, 출력 형식, 입력 인코딩, 소문자 UUID, Swift가 거부하는 값 10종 |
 | WorkspaceStoreTests | 8 | 7 | `mcpExportAndImportTools…`는 5단계(MCP 라우터 필요). 추가 7건: 아래 차이점 1·2·5, BOM이 있는 파일 |
 | SplitLayoutTests | 1 | 1 | 추가 1건: 이웃 이동, 탭의 세션 대체 |
-| LocalizationTests | 3 | 3 | 특수키 문구 확인은 3단계. 추가 2건: `.strings` 이스케이프, 모든 형식 지정자 처리 |
+| LocalizationTests | 3 | 3 | 추가 2건: `.strings` 이스케이프, 모든 형식 지정자 처리 |
 | (Windows 전용) WindowsPathRulesTests | – | 5 + 24 | 사실 5건과 이론 행 24개: 보호 경로 표기, 하드/심볼릭 링크, 스냅샷 이름 규칙 |
-| SecurityPolicyTests, SecurityHardeningTests, SpecialKeyTests | 6, 3, 4 | – | 3단계 |
+| SecurityPolicyTests | 6 | 6 | 추가 5건: 승인과 시간 초과가 겹쳐도 한 번만 결정, 이벤트 처리기 안에서 바로 응답, 시간 초과 뒤 응답 무시, 임시 승인 만료, 활동 기록 300개 |
+| SpecialKeyTests | 4 | 2 | 라우터를 거치는 2건은 5단계. 추가 4건: `ToString`에 값 없음, 긴 비밀값부터 가리기, 슬롯 범위와 1회 허가 소모, 남은 시간 표시 |
+| SecurityHardeningTests | 3 | – | 5단계(HTTP 서버, `MCPAuthStore`, 라우터 필요) |
+| (Windows 전용) WindowsCommandRiskTests | – | 6 + 93 | 사실 6건과 이론 행 93개: PowerShell/cmd 위험 명령 52, 평범한 명령 30, POSIX와 중복 없음 4, 줄바꿈 뒤 `sudo` 3, `\r` 줄바꿈 4, 검사하지 못한 패턴 3, 빈 패턴, 패턴 컴파일, macOS 픽스처 패턴 |
 | SSHConfigParserTests, SessionTitleTests, OutputRingBufferTests, PastedImageStagingTests | 5, 3, 2, 6 | – | 4단계 |
 | MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-07): C# 118개 — Mac 103 통과 / 15 건너뜀(Windows 전용), VM 117 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests` 8/8 통과.
+결과(2026-12-08): C# 235개 — Mac 220 통과 / 15 건너뜀(Windows 전용), VM 234 통과 / 1 건너뜀(심볼릭 링크 생성에 개발자 모드 필요). Swift `CrossPlatformFixtureTests`, `LocalizationTests`, `SecurityPolicyTests` 18/18 통과. 분류기의 두 차이점(아래 6, 9)을 일부러 되돌리면 C# 테스트 6개가 실패하는 것도 확인했습니다.
 
 ### macOS와 일부러 다르게 한 점
 
@@ -284,18 +289,27 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 3. 내보내기 보호 경로: macOS는 표준화한 경로 문자열을 대소문자 구분으로 비교하므로, 대소문자를 구분하지 않는 기본 APFS에서 `Workspace.json`으로 내보내면 `workspace.json`을 덮어쓸 수 있습니다. Windows는 대소문자 무시, 슬래시 종류, `..`, 끝의 점과 공백, `\\?\`/`\\.\` 접두사, 명명된 스트림(`::$DATA`), 파일 id(짧은 이름, 링크, 하드 링크)까지 같은 파일로 봅니다.
 4. 스냅샷 이름: macOS 규칙에 Windows 파일 이름 규칙을 더했습니다. `<>:"|?*`(특히 `:`는 명명된 스트림에 쓰게 됨)와 `CON`, `NUL`, `COM1` 같은 장치 이름(`com1.backup`처럼 확장자가 있어도)을 거부합니다.
 5. 변경 알림: macOS의 `@MainActor @Observable` 대신 잠금 하나로 스레드 안전하게 하고, 잠금을 푼 뒤 `Changed`/`InventoryImported` 이벤트를 변경한 스레드에서 한 번씩 냅니다(중첩 호출도 한 번).
+6. 검사하지 못한 사용자 패턴: macOS는 컴파일되지 않는 정규식을 건너뛰므로, 차단 패턴을 잘못 쓰면 아무것도 막지 않습니다. Windows는 컴파일되지 않거나 250ms 안에 끝나지 않는 패턴을 "일치"로 봅니다. 차단 패턴이면 모든 명령을 막고(사유: "차단 패턴을 검사하지 못해 명령을 차단했습니다"), 확인 패턴이면 확인을 요청합니다. 설정 화면은 `CommandRiskClassifier.PatternError`로 저장 전에 알려야 합니다.
+7. PowerShell/cmd 위험 패턴: POSIX 목록에 Windows 패턴 18개(재귀 삭제, 다운로드 후 실행, 인코딩/정책 우회 실행, 디스크·부팅·섀도 복사본, 전원, 권한 상승, 작업/서비스/Run 키 지속성, Defender·방화벽·이벤트 로그 변경, 계정·권한 변경, 강제 종료, 스크립트 호스트)를 더해 모든 터미널에 적용합니다. 터미널 종류로 셸을 알 수 없기 때문입니다(로컬 프로필이 WSL bash일 수 있고, SSH 대상이 Windows일 수 있음). 대소문자 무시, 줄인 매개변수(`-r`, `-rec`, `-enc`), 별칭(`rm`, `ri`, `del`, `rd`)을 받고, POSIX 목록이 이미 잡는 명령(`rm -rf`, 소문자 `shutdown`)은 다시 적지 않습니다. 이름이나 문자열 조합으로 피할 수 있는 휴리스틱이라는 점은 POSIX 목록과 같고, 모두 확인받으려면 엄격 모드를 씁니다.
+8. `sudo` 패턴: macOS는 `sudo`/`su`/`doas`를 맨 앞이나 `;`, `&`, `|` 뒤에서만 찾아 `"ls\nsudo x"`와 `"  sudo x"`를 놓칩니다(Swift에서 확인). Windows는 줄바꿈 뒤와 앞 공백도 봅니다.
+9. 줄바꿈 해석: ICU(macOS)는 `\r`, `\r\n`, U+2028도 줄 끝으로 보고 .NET은 `\n`만 봅니다. 그대로 두면 `(?m)^rm` 차단 패턴이 `"echo\rrm -rf /"`(터미널에서는 두 줄)를 놓칩니다. Windows는 명령 원문과 줄바꿈을 `\n`으로 바꾼 문자열 둘 중 하나라도 맞으면 일치로 봅니다.
+10. 승인 대기열: 응답 대기를 등록한 뒤 `ApprovalRequested`를 내므로 처리기 안에서 바로 응답해도 됩니다(macOS는 이 경우 시간 초과까지 기다림). 승인과 시간 초과가 겹쳐도 결정은 한 번만 나고, 늦은 응답은 `false`를 돌려주며 아무것도 바꾸지 않습니다.
+11. 특수키: macOS처럼 메모리에만 둡니다(DPAPI나 자격 증명 관리자에 저장하지 않음). C# 레코드의 기본 `ToString`이 값을 출력하므로 `SpecialKeySlot`은 값을 빼고 출력합니다.
 
-1~3은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다.
+1~3, 6, 8은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 사용자 정규식에 시간 제한도 없어, 오래 걸리는 패턴이 메인 스레드를 멈출 수 있습니다.
 
 ### 알려진 차이 (고치지 않음)
 
 - 정수: Swift `Int`는 64비트, C# 모델은 `int`(32비트)입니다. `sortOrder` 등에 ±2³¹을 넘는 값이 있는 파일은 Windows에서 읽지 못합니다. 앱이 그런 값을 쓰지 않습니다.
 - 기본값이 있는 설정 키(`securityPolicy`, `appearance`의 항목)에 `null`이 있으면 Swift는 기본값을 쓰고 C#은 파일 읽기에 실패합니다. 두 앱 모두 `null`을 쓰지 않으므로(값이 없으면 키를 생략) 손으로 고친 파일에서만 생깁니다.
+- 정규식 문법(ICU와 .NET, 33개 구문을 양쪽에서 실행해 비교):
+  - .NET이 거부하는 ICU 문법은 위 6에 따라 "일치"로 처리됩니다. 소유 수량자(`a++`), `\h`, `\R`, `\Q…\E`, `\x{41}`, `\p{Alphabetic}`, `\N{…}`, `(?w)`, `\X`가 해당합니다. macOS에서 이런 차단 패턴을 쓴 `workspace.json`을 Windows에서 열면 모든 MCP 명령이 막히고 사유에 그 패턴이 나옵니다.
+  - 양쪽 모두 받지만 뜻이 다른 것: `[[:alpha:]]`(.NET에서는 POSIX 문자 클래스가 아님), `(?i)straße`가 `STRASSE`와 일치(ICU만), `[a-z-[aeiou]]`(.NET은 차집합), `\0101`(ICU는 8진수), `a{,3}`(ICU는 오류, .NET은 글자 그대로), `.`이 `\r`·U+2028과 일치(.NET만, 일치가 늘어나는 쪽). 줄 끝 처리 차이는 위 9로 맞췄습니다.
 
 ## 9. 다음 단계
 
-1. Core 포팅 3~5단계(8절): 보안 → 터미널/SSH 보조 기능 → MCP 서버와 라우터.
+1. Core 포팅 4~5단계(8절): 터미널/SSH 보조 기능 → MCP 서버와 라우터. MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다.
 2. UI 셸: 탭/그룹, 설정, 승인 다이얼로그 오버레이. 터미널 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).
-5. Windows 전용 기능(셸 통합 cwd, PowerShell/cmd 위험 패턴, Focus Context, 알림), 패키징.
+5. Windows 전용 기능(셸 통합 cwd, Focus Context, 알림), 패키징.

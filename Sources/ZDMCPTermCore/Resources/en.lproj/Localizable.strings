@@ -458,11 +458,13 @@
 "reconnect.waiting_retry" = "Waiting for host... retrying attempt #%d in %ds";
 "risk.read_only" = "This terminal (or group) is locked as MCP Read-Only.";
 "risk.blocked_pattern" = "Matched blocked command pattern: %@";
+"risk.blocked_pattern_unusable" = "Blocked pattern could not be checked, so the command is blocked: %@";
 "risk.always_ask" = "Terminal/group policy: Always Ask";
 "risk.broadcast" = "Group broadcast command";
 "risk.ssh_remote" = "Remote SSH session command";
 "risk.dangerous_pattern" = "Dangerous command pattern: %@";
 "risk.custom_pattern" = "Custom confirmation pattern: %@";
+"risk.custom_pattern_unusable" = "Confirmation pattern could not be checked, so confirmation is required: %@";
 "risk.custom_shell" = "Non-standard shell or custom executable: %@";
 "risk.privilege_change" = "Moving terminal into an Always Allow group";
 "risk.strict_mode" = "Strict security mode (%@)";
