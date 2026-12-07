@@ -283,14 +283,14 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | (Windows 전용) SshPseudoconsoleTests | – | 이론 행 2개 | 실행 사양 → ConPTY(번들/기본, 30열) → 실제 `ssh.exe` → 출력 버퍼 → 감지기. 아래 "SSH 출력과 줄 접힘" 참고 |
 | MCPWireFixtureTests | 1 | 5 | Swift가 JSON 값 58개와 요청 24개의 해석, 값 40개의 출력(라우터의 들여쓴 형식, 서버의 압축 형식), 응답 4개, 도구 21개와 리소스 목록을 `Tests/Fixtures/mcp/wire-macos.json`에 고정하고 C#이 재현. 도구 설명은 아래 18의 두 곳만 다름 |
 | MCPRouterFixtureTests | 1 | 1 | Swift 라우터가 `workspace-macos.json`(엄격 모드, 세션 없음, 영어)에 대해 답한 요청 57개를 `Tests/Fixtures/mcp/router-macos.json`에 고정하고, C# 라우터가 같은 순서로 같은 JSON(도구 결과 문자열 포함)을 내는지 확인. JSON-RPC 메서드, 리소스, 목록 도구, 각 도구의 인자·조회 오류, 만들기와 이름 바꾸기. 파일 경로와 시각이 들어가는 내보내기·스냅샷 결과는 옮긴 macOS 테스트가 맡음. 다른 것은 아래 25 하나. Swift 쪽은 언어를 바꾸므로 한 번에 하나씩 도는 `LocalizationTests` 스위트에 넣음 |
-| (Windows 포트) MCPToolRouterTests | – | 16 + 26 | 사실 16건과 이론 행 26개: 알림·`initialize`·`ping`·없는 메서드, 도구 21개, 리소스 목록의 이름 인코딩(Foundation `urlPathAllowed`)과 읽기 오류, 퍼센트 디코딩, 분할 창 세션을 이름으로 고르지 않음, 세션 id 접두어, 승인 화면에 지금까지 친 한 줄 전체가 보임, 줄 끝 전송(아래 20), 끊긴 세션의 종료 코드, 브로드캐스트 제외와 읽기 전용, 포커스 세션의 작업 폴더, 목록 필터, 범위 밖 `ssh_port`, 시작하지 못한 터미널을 남기지 않음(아래 19) |
+| (Windows 포트) MCPToolRouterTests | – | 18 + 26 | 사실 18건과 이론 행 26개: 알림·`initialize`·`ping`·없는 메서드, 도구 21개, 리소스 목록의 이름 인코딩(Foundation `urlPathAllowed`)과 읽기 오류, 퍼센트 디코딩, 분할 창 세션을 이름으로 고르지 않음, 세션 id 접두어, 승인 화면에 지금까지 친 한 줄 전체가 보임, 줄 끝 전송(아래 20), 끊긴 세션의 종료 코드, 브로드캐스트 제외와 읽기 전용, 포커스 세션의 작업 폴더, 목록 필터, 범위 밖 `ssh_port`, 시작하지 못한 터미널을 남기지 않음(아래 19), 나눠 보낸 명령을 셸이 실행할 줄로 판정(아래 26) |
 | (Windows 포트) TerminalControlKeyTests | – | 이론 행 44개 | `send_input`의 `key` 이름. 결합 문자와 켈빈 기호 같은 경계는 Swift로 확인한 값 |
-| (Windows 전용) HeadlessSessionManagerTests | – | 7 + 4 | 실제 cmd/Windows PowerShell(번들/기본 ConPTY)로 명령 실행과 출력, 줄 끝은 CR에서만, 여러 줄 명령과 시작 명령이 판정한 줄 그대로 실행됨(아래 20), 종료 코드와 다시 열기, 재연결, 시작하지 못하는 프로그램(아래 19) |
+| (Windows 전용) HeadlessSessionManagerTests | – | 7 + 12 | 실제 cmd/Windows PowerShell(번들/기본 ConPTY)로 명령 실행과 출력, 줄 끝은 CR에서만, 여러 줄 명령과 시작 명령이 판정한 줄 그대로 실행됨(아래 20), 입력 중인 줄을 지우는 키와 남기는 키(아래 26), 종료 코드와 다시 열기, 재연결, 시작하지 못하는 프로그램(아래 19) |
 | SecurityHardeningTests | 3 | – | 5단계 남은 부분(HTTP 서버, `MCPAuthStore`) |
 | MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 남은 부분 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
 
-결과(2026-12-08, 라우터 단계): C# 402개 — Mac 370 통과 / 32 건너뜀(Windows 전용), VM 관리자 권한 402 통과, VM 일반 권한 400 통과 / 2 건너뜀(심볼릭 링크 생성에 개발자 모드나 관리자 권한 필요). Swift 68개 전체 통과. 라우터 픽스처의 기대값 하나를 바꾸면 C# 테스트가 실패하는 것도 확인했습니다. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
+결과(2026-12-08, 라우터 단계): C# 412개 — Mac 372 통과 / 40 건너뜀(Windows 전용), VM 관리자 권한 412 통과, VM 일반 권한 410 통과 / 2 건너뜀(심볼릭 링크 생성에 개발자 모드나 관리자 권한 필요). Swift 68개 전체 통과. 라우터 픽스처의 기대값 하나를 바꾸면 C# 테스트가 실패하는 것도, 아래 26의 수정(거절 뒤 줄 유지와 `run_command` 판정, `ctrl+u`)을 하나씩 되돌리면 라우터 테스트 2개가, 2048글자 자르기를 되돌리면 1개가 실패하는 것도 확인했습니다. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
 
 픽스처는 `ZD_WRITE_FIXTURES=1 swift test --filter TerminalTextFixtureTests`로 다시 씁니다. 평소에는 Swift 테스트가 파일과 현재 macOS 출력이 같은지 확인하므로, macOS 쪽 동작이 바뀌면 Swift 테스트가 먼저 실패합니다.
 
@@ -347,11 +347,19 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 23. 라우터 스레드: macOS 라우터는 메인 액터에서 돌고, 요청은 `await` 지점에서 섞일 수 있습니다. Windows 라우터도 요청이 겹칠 수 있다고 보고 입력 중인 줄 버퍼를 잠금으로 보호합니다. 다만 버퍼를 읽고 승인을 기다린 뒤 다시 쓰므로, 같은 세션에 `send_input`이 동시에 오면 섞이는 정도는 macOS와 같습니다. 위험 판정(`CommandRiskClassifier.Evaluate`, 최악의 경우 패턴 34개 × 형태 3개 × 250ms)은 `Task.Run`으로 UI 스레드 밖에서 부릅니다.
 24. `read_focused_terminal`의 `working_directory`: 16에 따라 아직 항상 `null`입니다(세션 관리자의 `WorkingDirectory` 기본 구현).
 25. `import_terminals`의 JSON 해석 오류: 앞부분(`Invalid terminal inventory JSON format: `)은 같고, 뒤에 붙는 설명은 macOS가 Foundation 문장(시스템 언어), Windows가 .NET 문장입니다.
+26. 입력 중인 줄: 라우터는 `send_input`으로 보냈지만 아직 줄이 끝나지 않은 글자를 기억했다가 다음 입력과 합쳐 위험 판정합니다(명령을 여러 번에 나눠 보내는 우회를 막기 위함). macOS에는 이 추적에 빈틈이 있어, 아래 경우 셸이 실제로 실행하는 줄과 판정한 줄이 다릅니다. 모두 Windows 포트 테스트로 재현했고(macOS 코드도 같은 흐름), Windows는 고쳤습니다.
+    - 거절: `"rm "` 다음 `"-rf X"`+Enter가 거절되면 macOS는 기억한 `"rm "`을 버립니다. 셸에는 `"rm "`이 남아 있으므로, 같은 `"-rf X"`+Enter를 다시 보내면 `"-rf X"`만 판정되고 셸은 `rm -rf X`를 실행합니다. Windows는 거절해도 기억한 줄을 유지합니다.
+    - `run_command`와 `broadcast_to_group`: macOS는 기억한 줄을 보지 않습니다. Windows는 기억한 줄 뒤에 명령을 붙인 줄을 판정하고 승인 화면에도 보여 주며, 보낸 뒤 기억을 지웁니다. 브로드캐스트는 세션마다 줄이 다를 수 있어 서로 다른 줄을 모두 판정합니다.
+    - 줄 끝: macOS는 글자에 줄 끝이 하나라도 있으면 기억을 모두 지웁니다(`"echo hi\rrm "`이면 `"rm "`도 잊음). `"\r\n"`은 한 글자로 보아 줄 끝으로 치지 않습니다. Windows는 마지막 `\r`/`\n` 뒤의 글자를 기억합니다.
+    - 길이: macOS는 기억한 줄의 마지막 2048글자만 남깁니다. `"rm "` 뒤에 공백 3000개를 보내고 `"-rf X"`+Enter를 보내면 `rm`이 잘려 나간 줄이 판정됩니다. Windows는 줄 전체를 기억하고, 끝나지 않은 줄이 65,536글자(UTF-16)를 넘게 될 입력은 보내지 않고 오류로 돌려줍니다.
+    - 키: macOS는 `ctrl+u`, `ctrl+d`도 줄을 지우는 키로 봅니다. cmd와 Windows PowerShell(PSReadLine 없이 확인)은 두 키를 줄에 글자로 넣을 뿐 줄을 지우지 않으므로(VM에서 확인), Windows는 `enter`, `return`, `ctrl+c`만 줄을 끝내는 키로 봅니다. `esc`도 두 셸에서 줄을 지우지만, 셸 밖 프로그램(SSH로 연결한 셸 등)에서는 그렇지 않으므로 넣지 않았습니다.
 
-1~3, 6, 8, 9의 줄 이음은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 네 가지가 있습니다.
+    셸이 이미 지운 글자를 기억하고 있으면 승인 요청이 늘 뿐 막을 명령이 빠지지는 않습니다. macOS도 같은 수정이 필요합니다.
+
+1~3, 6, 8, 9의 줄 이음, 26은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 네 가지가 있습니다.
 - `rm -r -f`처럼 플래그를 나눠 쓰면 놓칩니다(Swift에서 확인). Windows에서는 PowerShell 재귀 삭제 패턴(`rm … -r`)이 잡습니다.
 - 사용자 정규식에 시간 제한이 없어, 오래 걸리는 패턴이 메인 스레드를 멈출 수 있습니다.
-- `send_input`이 줄 끝을 알아보는 방법: 라우터는 `text`에 `\r`이나 `\n` 문자가 있으면 입력 중인 줄이 끝났다고 봅니다. Swift에서 `"\r\n"`은 문자 하나이고 `\r`도 `\n`도 아니므로, `"ls\r\n"`으로 끝낸 줄은 끝난 것으로 보지 않습니다(Swift에서 확인). 그래서 다음 `send_input`의 승인 화면과 위험 판정에 앞 줄이 붙어 나옵니다. Windows도 같은 판정을 따릅니다(`MCPToolRouterTests.ApprovalsSeeTheWholeLineTypedSoFar`).
+- `send_input`이 줄 끝을 알아보는 방법: 라우터는 `text`에 `\r`이나 `\n` 문자가 있으면 입력 중인 줄이 끝났다고 봅니다. Swift에서 `"\r\n"`은 문자 하나이고 `\r`도 `\n`도 아니므로, `"ls\r\n"`으로 끝낸 줄은 끝난 것으로 보지 않습니다(Swift에서 확인). 그래서 다음 `send_input`의 승인 화면과 위험 판정에 앞 줄이 붙어 나옵니다. Windows는 26에 따라 마지막 줄 끝 뒤의 글자만 기억합니다(`MCPToolRouterTests.ApprovalsSeeTheWholeLineTypedSoFar`).
 - 재연결: 세션이 없는 프로필을 `wait_until_connected`로 재연결하면, 새 세션을 열고 그 세션이 아직 연결 중(SSH)이면 재시도 반복문이 프로그램을 한 번 더 시작합니다. Windows도 같게 두었습니다.
 
 ### 알려진 차이 (고치지 않음)

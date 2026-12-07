@@ -272,15 +272,20 @@ public sealed class MCPToolRouterTests : IDisposable
         await Send("ls");
         await Send("x", key: "ctrl+c");
         await Send("pwd\r");
-        // As on macOS, "\r\n" is one character that is neither "\r" nor "\n", so the line stays pending.
         await Send("a\r\n");
         await Send("b");
         await Send("c\n");
+        await Send("echo hi\rgit sta");
+        await Send("tus");
+        await Send(key: "enter");
         await Send("d");
         reject = true;
         await Send("e");
         reject = false;
         await Send("f");
+        await Send(key: "ctrl+u");
+        await Send("g", key: "ctrl+d");
+        await Send("h");
 
         Assert.Equal(
         [
@@ -290,14 +295,114 @@ public sealed class MCPToolRouterTests : IDisposable
             "ls",
             "lsx <ctrl+c>",
             "pwd\r",
+            // A line end inside the text leaves only what follows it on the line.
             "a\r\n",
-            "a\r\nb",
-            "a\r\nbc\n",
+            "b",
+            "bc\n",
+            "echo hi\rgit sta",
+            "git status",
+            "git status <enter>",
             "d",
             "de",
-            // A refused input is dropped from the line.
-            "f",
+            // Refused input was not sent, but the shell still holds the line typed before it.
+            "df",
+            // cmd and Windows PowerShell type ctrl+U and ctrl+D into the line instead of clearing it.
+            "df <ctrl+u>",
+            "dfg <ctrl+d>",
+            "dfgh",
         ], previews);
+    }
+
+    /// <summary>
+    /// A command split across calls is checked as the shell will run it: text typed with send_input stays in front of
+    /// the next input, run_command and broadcast_to_group, also after a refusal and after ctrl+U.
+    /// </summary>
+    [Fact]
+    public async Task EveryCommandIsCheckedWithTheLineTypedBeforeIt()
+    {
+        _harness.Mode = MCPSecurityMode.Smart;
+        var previews = new List<string>();
+        _harness.Approvals.ApprovalRequested += request =>
+        {
+            previews.Add(request.CommandPreview);
+            _harness.Approvals.Reject(request.Id, "no");
+        };
+        var sessionId = SwiftText.UuidString(Sessions.OpenSession(LocalMain, focusTab: false, forceNew: false));
+        var group = _harness.Store.GroupById(LocalMain.GroupId)!.Name;
+
+        Task<ToolCallResult> Send(string text, string? key = null)
+        {
+            var args = new JSONObject { ["session_id"] = sessionId, ["text"] = text };
+            if (key is not null) args["key"] = key;
+            return _harness.CallAsync("send_input", args);
+        }
+
+        Assert.False((await Send("rm ")).IsError);
+        Assert.Contains("USER_REJECTED", (await Send("-rf /tmp/x", key: "enter")).Text);
+        Assert.Contains("USER_REJECTED", (await Send("-rf /tmp/x", key: "enter")).Text);
+        Assert.Contains("USER_REJECTED", (await _harness.CallAsync("run_command",
+            new JSONObject { ["session_id"] = sessionId, ["command"] = "-rf /tmp/x" })).Text);
+        Assert.Contains("USER_REJECTED", (await _harness.CallAsync("broadcast_to_group",
+            new JSONObject { ["group"] = group, ["command"] = "-rf /tmp/x" })).Text);
+        Assert.False((await Send("", key: "ctrl+u")).IsError);
+        Assert.Contains("USER_REJECTED", (await Send("-rf /tmp/x", key: "enter")).Text);
+
+        // ctrl+c discards the line; so does a line end inside the text, keeping what follows it.
+        Assert.False((await Send("", key: "ctrl+c")).IsError);
+        Assert.False((await Send("echo hi\rrm ")).IsError);
+        Assert.Contains("USER_REJECTED", (await Send("-rf /tmp/x\r")).Text);
+        Assert.False((await Send("", key: "ctrl+c")).IsError);
+        Assert.False((await Send("-rf /tmp/x", key: "enter")).IsError);
+
+        Assert.Equal(
+        [
+            "rm -rf /tmp/x <enter>",
+            "rm -rf /tmp/x <enter>",
+            "rm -rf /tmp/x",
+            "rm -rf /tmp/x",
+            "rm -rf /tmp/x <enter>",
+            "rm -rf /tmp/x\r",
+        ], previews);
+        Assert.Equal("rm \u0015\u0003echo hi\rrm \u0003-rf /tmp/x\r",
+            string.Concat(Sessions.Sent.Select(sent => Encoding.UTF8.GetString(sent.Data))));
+    }
+
+    /// <summary>
+    /// The line typed so far is kept whole, so padding cannot push a command name out of the check; input that would
+    /// leave a line longer than the limit is refused before anything is sent.
+    /// </summary>
+    [Fact]
+    public async Task ALongTypedLineIsCheckedWhole()
+    {
+        _harness.Mode = MCPSecurityMode.Smart;
+        var previews = new List<string>();
+        _harness.Approvals.ApprovalRequested += request =>
+        {
+            previews.Add(request.CommandPreview);
+            _harness.Approvals.Reject(request.Id, "no");
+        };
+        var sessionId = SwiftText.UuidString(Sessions.OpenSession(LocalMain, focusTab: false, forceNew: false));
+
+        Task<ToolCallResult> Send(string text, string? key = null)
+        {
+            var args = new JSONObject { ["session_id"] = sessionId, ["text"] = text };
+            if (key is not null) args["key"] = key;
+            return _harness.CallAsync("send_input", args);
+        }
+
+        var padding = new string(' ', 3000);
+        Assert.False((await Send("rm " + padding)).IsError);
+        Assert.Contains("USER_REJECTED", (await Send("-rf /tmp/x", key: "enter")).Text);
+        Assert.Equal(["rm " + padding + "-rf /tmp/x <enter>"], previews);
+
+        var sentBefore = Sessions.Sent.Count;
+        var tooLong = await Send(new string('a', MCPToolRouter.MaxTypedLineLength));
+        Assert.True(tooLong.IsError);
+        Assert.Contains("ctrl+c", tooLong.Text);
+        Assert.Equal(sentBefore, Sessions.Sent.Count);
+        // The limit counts what is left on the line: a long input that ends its line goes on to the usual check.
+        var ended = await Send(new string('a', MCPToolRouter.MaxTypedLineLength + 1), key: "ctrl+c");
+        Assert.DoesNotContain("unfinished", ended.Text);
     }
 
     [Fact]

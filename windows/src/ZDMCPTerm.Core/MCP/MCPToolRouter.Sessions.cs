@@ -150,9 +150,13 @@ public sealed partial class MCPToolRouter
         }
 
         var normalizedKey = key is null ? null : SwiftText.Lower(SwiftText.Trim(key));
-        string priorBuffered;
-        lock (_pendingInputGate) priorBuffered = _pendingInputBySession.GetValueOrDefault(target.Session.Id) ?? "";
-        var combinedLine = priorBuffered + (text ?? "");
+        var combinedLine = TypedLine(target.Session.Id) + (text ?? "");
+        var lineLeft = EndsTypedLine(normalizedKey) ? "" : AfterLastLineEnd(combinedLine);
+        if (lineLeft.Length > MaxTypedLineLength)
+        {
+            return ToolError(id, Invariant(
+                $"send_input would leave a line of more than {MaxTypedLineLength} characters unfinished; end it with key 'enter' or discard it with key 'ctrl+c' first."));
+        }
         var keyText = key is null ? null : $"<{key}>";
         var preview = string.Join(" ", new[] { text, keyText }.OfType<string>());
         var evaluationText = string.Join(" ", new[] { combinedLine.Length == 0 ? null : combinedLine, keyText }.OfType<string>());
@@ -161,19 +165,11 @@ public sealed partial class MCPToolRouter
                 "send_input", evaluationText, target.Profile,
                 targetName: target.Label, targetGroup: _store.GroupById(target.Profile.GroupId)?.Name, targetKind: target.Profile.Kind) is { } denial)
         {
-            lock (_pendingInputGate) _pendingInputBySession.Remove(target.Session.Id);
+            // Nothing was sent, so the shell still holds the line typed so far.
             return ToolError(id, denial);
         }
 
-        // As on macOS, a line break is a character of its own: "\r\n" is one character, so text that ends a line
-        // with it does not count as submitting the line.
-        var submitsOrInterrupts = (text is not null && SwiftText.Characters(text).Any(character => character is "\r" or "\n"))
-            || normalizedKey is "enter" or "return" or "ctrl+c" or "ctrl+d" or "ctrl+u";
-        lock (_pendingInputGate)
-        {
-            if (submitsOrInterrupts) _pendingInputBySession.Remove(target.Session.Id);
-            else if (combinedLine.Length > 0) _pendingInputBySession[target.Session.Id] = SwiftText.Suffix(combinedLine, 2048);
-        }
+        SetTypedLine(target.Session.Id, lineLeft);
 
         try
         {
@@ -209,8 +205,9 @@ public sealed partial class MCPToolRouter
         if (Str(args, "command") is not { } command) return ToolError(id, "run_command requires 'command'.");
         var timeout = Dbl(args, "timeout_seconds") ?? 5.0;
 
+        // The shell runs the line typed so far with the command appended, so that whole line is checked and shown.
         if (await CheckSecurityGateAsync(
-                "run_command", command, target.Profile,
+                "run_command", TypedLine(target.Session.Id) + command, target.Profile,
                 targetName: target.Label, targetGroup: _store.GroupById(target.Profile.GroupId)?.Name, targetKind: target.Profile.Kind) is { } denial)
         {
             return ToolError(id, denial);
@@ -219,6 +216,7 @@ public sealed partial class MCPToolRouter
         try
         {
             var result = await _sessions.RunCommandAsync(target.Session.Id, ForConsole(command), timeout, idleWaitMilliseconds: 350);
+            SetTypedLine(target.Session.Id, "");
             var exitText = result.ExitCode is { } code ? Invariant($"{code}") : null;
             Record("run_command", target.Label, MCPActivityOutcome.Succeeded,
                 result.Disconnected
@@ -291,8 +289,10 @@ public sealed partial class MCPToolRouter
         if (writableTargets.Count == 0) return ToolError(id, L10n.Tr("router.broadcast.all_readonly", group.Name));
 
         var hasSSH = writableTargets.Any(target => target.Profile.Kind == TerminalKind.Ssh);
+        // Each shell runs its line typed so far with the command appended; every such line is checked.
+        var linesRun = writableTargets.Select(target => TypedLine(target.Session.Id) + command).Distinct(StringComparer.Ordinal).ToList();
         if (await CheckSecurityGateAsync(
-                "broadcast_to_group", command, profile: null,
+                "broadcast_to_group", string.Join("\n", linesRun), profile: null,
                 targetName: Invariant($"Group: {group.Name} ({writableTargets.Count} sessions)"), targetGroup: group.Name,
                 targetKind: hasSSH ? TerminalKind.Ssh : TerminalKind.Local, isBroadcast: true) is { } denial)
         {
@@ -306,6 +306,7 @@ public sealed partial class MCPToolRouter
             try
             {
                 _sessions.SendInput(target.Session.Id, payload);
+                SetTypedLine(target.Session.Id, "");
                 perSessionResults.Add(new JSONObject
                 {
                     ["terminal_id"] = U(target.Session.Id),

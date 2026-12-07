@@ -59,6 +59,37 @@ public sealed partial class MCPToolRouter
     /// <summary>Command text as the session should receive it (see <see cref="LineFeedsAsEnter"/>).</summary>
     private string ForConsole(string text) => LineFeedsAsEnter ? ConsoleLineEnds.EnterForLineFeeds(text) : text;
 
+    // The line typed so far: text sent with send_input since the session's last line end. The shell runs it in
+    // front of whatever comes next, so every command check sees it too. It stays when a command is refused (the
+    // shell still holds it) and is dropped only at a line end or ctrl+c. Ctrl+U and ctrl+D do not count: cmd and
+    // Windows PowerShell type them into the line (checked on Windows), so dropping it there would let the rest of a
+    // command through unchecked. Keeping text the shell has discarded only asks for approval more often. The line is
+    // kept whole (macOS keeps its last 2048 characters, so padding could push a command name out of the check);
+    // input that would leave a longer line than MaxTypedLineLength is refused.
+
+    /// <summary>The longest line typed so far that <c>send_input</c> leaves unfinished, in UTF-16 units.</summary>
+    internal const int MaxTypedLineLength = 65_536;
+
+    private string TypedLine(Guid sessionId)
+    {
+        lock (_pendingInputGate) return _pendingInputBySession.GetValueOrDefault(sessionId) ?? "";
+    }
+
+    private void SetTypedLine(Guid sessionId, string line)
+    {
+        lock (_pendingInputGate)
+        {
+            if (line.Length == 0) _pendingInputBySession.Remove(sessionId);
+            else _pendingInputBySession[sessionId] = line;
+        }
+    }
+
+    /// <summary>What is left on the line after <paramref name="text"/> is typed: the part after its last line end.</summary>
+    private static string AfterLastLineEnd(string text) => text[(text.LastIndexOfAny(['\r', '\n']) + 1)..];
+
+    /// <summary>Keys that end the line being typed (<c>ctrl+c</c> discards it in a shell).</summary>
+    private static bool EndsTypedLine(string? normalizedKey) => normalizedKey is "enter" or "return" or "ctrl+c";
+
     /// <summary>Answers one JSON-RPC request; <c>null</c> for a notification (no id, method <c>notifications/…</c>).</summary>
     public async Task<JSONRPCResponse?> HandleAsync(JSONRPCRequest request)
     {

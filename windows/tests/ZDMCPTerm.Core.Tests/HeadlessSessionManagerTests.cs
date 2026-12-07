@@ -115,6 +115,39 @@ public sealed class HeadlessSessionManagerTests
         Assert.True(HasLine(afterEnter, "LF_MARK"), afterEnter);
     }
 
+    /// <summary>
+    /// Which keys clear a half-typed line, so the router knows when to forget it: ctrl+U and ctrl+D (line kill and
+    /// end of file in a Unix terminal) stay on the line in cmd and Windows PowerShell; Esc and ctrl+C clear it.
+    /// </summary>
+    [Theory]
+    [InlineData("cmd", "ctrl+u", true)]
+    [InlineData("cmd", "ctrl+d", true)]
+    [InlineData("cmd", "esc", false)]
+    [InlineData("cmd", "ctrl+c", false)]
+    [InlineData("powershell", "ctrl+u", true)]
+    [InlineData("powershell", "ctrl+d", true)]
+    [InlineData("powershell", "esc", false)]
+    [InlineData("powershell", "ctrl+c", false)]
+    public async Task KeysThatKeepOrClearTheLineBeingTyped(string shell, string key, bool lineKept)
+    {
+        RequireWindows();
+        using var manager = new HeadlessSessionManager();
+        var sessionId = manager.OpenSession(Local(shell == "cmd" ? Cmd : PowerShell), focusTab: false, forceNew: false);
+        await WaitForPromptAsync(manager, sessionId);
+
+        manager.SendInput(sessionId, "echo PART1"u8.ToArray());
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        manager.SendInput(sessionId, TerminalControlKey.Encode(key)!);
+        await Task.Delay(800, TestContext.Current.CancellationToken);
+        manager.SendInput(sessionId, "_TAIL\r"u8.ToArray());
+
+        // The echo prints a line starting with PART1 only if the line was kept; otherwise "_TAIL" runs on its own.
+        static bool Joined(string text) => text.Split('\n').Any(line => line.StartsWith("PART1", StringComparison.Ordinal) && line.Contains("_TAIL"));
+        var screen = await WaitForScreenAsync(manager, sessionId, text => Joined(text) || text.Contains("'_TAIL'") || text.Contains("_TAIL :"), seconds: 10);
+        Log?.WriteLine(screen);
+        Assert.Equal(lineKept, Joined(screen));
+    }
+
     [Fact]
     public async Task SendInputSendsALineFeedAsEnter()
     {
