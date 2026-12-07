@@ -162,13 +162,16 @@ public sealed unsafe class TerminalEngine : IDisposable
         }
     }
 
-    /// <summary>Runs <paramref name="action"/> with the raw terminal handle while holding the gate (renderer use).</summary>
-    public T WithTerminal<T>(Func<nint, T> action)
+    /// <summary>
+    /// The first half of a render-state update, the only half that reads the terminal, so the only one that
+    /// holds the gate (see <see cref="TerminalRenderState"/>).
+    /// </summary>
+    internal void BeginRenderUpdate(nint renderState)
     {
         lock (_gate)
         {
             ThrowIfDisposed();
-            return action(_terminal);
+            Check(GhosttyVt.RenderStateBeginUpdate(renderState, _terminal), "ghostty_render_state_begin_update");
         }
     }
 

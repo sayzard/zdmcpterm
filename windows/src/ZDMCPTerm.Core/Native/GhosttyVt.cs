@@ -157,6 +157,169 @@ internal static unsafe partial class GhosttyVt
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial void FormatterFree(nint formatter);
 
+    // ---- Render state (render.h, style.h, color.h, screen.h) ----
+
+    // GhosttyRenderStateData
+    public const int RenderDataCols = 1;
+    public const int RenderDataRows = 2;
+    public const int RenderDataDirty = 3;
+    public const int RenderDataRowIterator = 4;
+    public const int RenderDataCursor = 18;
+    public const int RenderDataColors = 19;
+
+    // GhosttyRenderStateDirty
+    public const int DirtyFalse = 0;
+    public const int DirtyPartial = 1;
+    public const int DirtyFull = 2;
+
+    // GhosttyRenderStateRowData
+    public const int RowDataCells = 3;
+
+    // GhosttyRenderStateRowCellsData
+    public const int CellsDataRaw = 1;
+    public const int CellsDataStyle = 2;
+    public const int CellsDataGraphemesLen = 3;
+    public const int CellsDataGraphemesBuf = 4;
+    public const int CellsDataBgColor = 5;
+    public const int CellsDataFgColor = 6;
+    public const int CellsDataSelected = 7;
+    public const int CellsDataHasStyling = 8;
+
+    // GhosttyCellData, GhosttyCellWide
+    public const int CellDataWide = 3;
+
+    // GhosttyStyleFlags
+    public const int StyleUnderlineShift = 8;
+    public const ushort StyleUnderlineMask = 0x7 << StyleUnderlineShift;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ColorRgb
+    {
+        public byte R;
+        public byte G;
+        public byte B;
+    }
+
+    /// <summary>GhosttyRenderStateColors (sized): background, foreground, cursor, cursor_has_value, palette[256].</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RenderStateColors
+    {
+        public nuint Size;
+        public ColorRgb Background;
+        public ColorRgb Foreground;
+        public ColorRgb Cursor;
+        public byte CursorHasValue;
+        public fixed byte Palette[256 * 3];
+    }
+
+    /// <summary>GhosttyRenderStateCursor (sized).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RenderStateCursor
+    {
+        public nuint Size;
+        public byte ViewportHasValue;
+        public ushort ViewportX;
+        public ushort ViewportY;
+        public byte WideTail;
+        public byte Visible;
+        public byte Blinking;
+        public byte PasswordInput;
+        public int VisualStyle;
+    }
+
+    /// <summary>GhosttyStyleColor: { uint8 tag; union { uint8 palette; GhosttyColorRgb rgb; } }.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct StyleColor
+    {
+        public byte Tag;
+        public ColorRgb Value;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Style
+    {
+        public StyleColor Foreground;
+        public StyleColor Background;
+        public StyleColor Underline;
+        public ushort Flags;
+        public ushort Reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CodepointBuffer
+    {
+        public uint* Ptr;
+        public nuint Cap;
+        public nuint Len;
+    }
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_new")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RenderStateNew(void* allocator, out nint state);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_free")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void RenderStateFree(nint state);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_begin_update")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RenderStateBeginUpdate(nint state, nint terminal);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_end_update")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RenderStateEndUpdate(nint state);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_clean")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RenderStateClean(nint state);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_get")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RenderStateGet(nint state, int data, void* output);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_iterator_new")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RowIteratorNew(void* allocator, out nint iterator);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_iterator_free")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void RowIteratorFree(nint iterator);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_iterator_next")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool RowIteratorNext(nint iterator);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_iterator_next_dirty")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool RowIteratorNextDirty(nint iterator, out ushort y);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_get")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RowGet(nint iterator, int data, void* output);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_cells_new")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RowCellsNew(void* allocator, out nint cells);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_cells_free")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void RowCellsFree(nint cells);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_cells_next")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool RowCellsNext(nint cells);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_render_state_row_cells_get")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int RowCellsGet(nint cells, int data, void* output);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_cell_get")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int CellGet(ulong cell, int data, void* output);
+
     public static string ReadString(in GhosttyString value)
     {
         if (value.Ptr == null || value.Len == 0) return string.Empty;
