@@ -313,7 +313,7 @@ public sealed class MCPHTTPServerTests : IDisposable
     }
 
     [Fact]
-    public async Task AnswersARequestAlreadyWithTheRouterWhenStopped()
+    public async Task AnswersARequestAlreadyWithTheRouterWhenStoppedAndSaysWhenItIsWritten()
     {
         _harness.Mode = MCPSecurityMode.Strict;
         var requested = new List<Guid>();
@@ -322,6 +322,7 @@ public sealed class MCPHTTPServerTests : IDisposable
             lock (requested) requested.Add(request.Id);
         };
         var sessionId = _harness.Sessions.OpenSession(_harness.Store.ProfileNamed("local-main")!, focusTab: false, forceNew: false);
+        Assert.True(_server.WhenConnectionsClosed().IsCompleted);
         var port = Start();
         var waiting = HTTPWire.ExchangeAsync(port, HTTPWire.Post(port,
             ToolCall("send_input", new JSONObject { ["session_id"] = SwiftText.UuidString(sessionId), ["text"] = "ls", ["key"] = "enter" })));
@@ -331,9 +332,15 @@ public sealed class MCPHTTPServerTests : IDisposable
         }, "the approval request");
 
         _server.Stop();
+        // The connection being answered stays open, and is waited for, until its answer is written.
+        var closed = _server.WhenConnectionsClosed();
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.False(closed.IsCompleted);
         await OnMainActor(() => _harness.Approvals.ApproveOnce(requested[0]));
+        await closed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(await waiting));
+        Assert.True(_server.WhenConnectionsClosed().IsCompleted);
         var restarted = Start();
         Assert.Equal("HTTP/1.1 200 OK", HTTPWire.Status(await HTTPWire.ExchangeAsync(restarted, Health(restarted))));
     }

@@ -128,6 +128,9 @@ public sealed class AppCoordinator : IDisposable
 
     public void DismissAlert() => Mutate(() => SetAlert(null));
 
+    /// <summary>Shows a message from outside the coordinator's commands (the MCP server's).</summary>
+    public void ShowAlert(string message) => Mutate(() => SetAlert(message));
+
     /// <summary>Opens the first local terminal so the user starts in a shell (macOS <c>bootstrapIfNeeded</c>).</summary>
     public void Bootstrap() => Mutate(() =>
     {

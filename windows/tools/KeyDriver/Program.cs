@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Automation;
 
 namespace ZDMCPTerm.Tools.KeyDriver;
 
@@ -11,9 +13,11 @@ namespace ZDMCPTerm.Tools.KeyDriver;
 /// <para>Steps: <c>text:echo hi</c> (ASCII through the keyboard layout), <c>keys:gks</c> (letter keys, which the
 /// Korean IME composes in Hangul mode), <c>key:Enter</c>, <c>chord:Ctrl+C</c>, <c>hangul:on</c> / <c>hangul:off</c>,
 /// <c>gap:25</c> (milliseconds between keys), <c>wait:500</c>, <c>size:1000x700</c> (the target window's outer size
-/// in pixels).</para>
+/// in pixels), <c>invoke:approval-1a2b3c4d-once</c> (presses the button with that automation id in any window of the
+/// target's process, such as a dialog, with UI Automation; for buttons that take no focus).</para>
 /// <para>SendInput goes to whatever window is in the foreground, so every key is sent only after checking that
-/// the target window is the foreground window; the run stops at the first key that would go elsewhere.</para>
+/// the target window is the foreground window; the run stops at the first key that would go elsewhere. The target
+/// is brought to the front before the first key; a run of other steps leaves the foreground alone.</para>
 /// <para>Run it in the signed-in desktop session (<c>scripts/windows-vm.sh drive</c>).</para>
 /// </remarks>
 internal static unsafe partial class Program
@@ -21,6 +25,7 @@ internal static unsafe partial class Program
     private static StreamWriter? _log;
     private static nint _target;
     private static int _gap = 40;
+    private static bool _foregroundTaken;
 
     public static int Main(string[] args)
     {
@@ -40,7 +45,6 @@ internal static unsafe partial class Program
             _target = Process.GetProcessesByName(process).Select(p => p.MainWindowHandle).FirstOrDefault(h => h != 0);
             if (_target == 0) throw new InvalidOperationException($"no window of process {process}");
             Log($"target 0x{_target:x}; foreground {Describe(GetForegroundWindow())}");
-            TakeForeground();
             foreach (var step in steps) Run(step);
             Log("done");
             return 0;
@@ -61,6 +65,11 @@ internal static unsafe partial class Program
         Log($"step {step}");
         var colon = step.IndexOf(':');
         var (kind, value) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
+        if (kind is "text" or "keys" or "key" or "chord" or "hangul" && !_foregroundTaken)
+        {
+            TakeForeground();
+            _foregroundTaken = true;
+        }
         switch (kind)
         {
             case "text":
@@ -98,8 +107,40 @@ internal static unsafe partial class Program
                     throw new InvalidOperationException($"SetWindowPos failed: {Marshal.GetLastPInvokeError()}");
                 }
                 break;
+            case "invoke":
+                Invoke(value);
+                break;
             default:
                 throw new ArgumentException($"unknown step {step}");
+        }
+    }
+
+    /// <summary>
+    /// Presses the button <paramref name="automationId"/> of the target's process with UI Automation's Invoke, waiting
+    /// up to 5 seconds for it to appear. No input is sent. A dialog is a window of its own, so every top-level window
+    /// of the process is searched.
+    /// </summary>
+    private static void Invoke(string automationId)
+    {
+        GetWindowThreadProcessId(_target, out var processId);
+        var ofProcess = new PropertyCondition(AutomationElement.ProcessIdProperty, (int)processId);
+        var withId = new PropertyCondition(AutomationElement.AutomationIdProperty, automationId);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, ofProcess))
+            {
+                if (window.FindFirst(TreeScope.Descendants, withId) is not { } element) continue;
+                if (!element.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern))
+                {
+                    throw new InvalidOperationException($"{automationId} cannot be invoked");
+                }
+                ((InvokePattern)pattern).Invoke();
+                Log($"invoked {automationId} in \"{window.Current.Name}\"");
+                return;
+            }
+            if (clock.Elapsed > TimeSpan.FromSeconds(5)) throw new InvalidOperationException($"no element {automationId}");
+            Thread.Sleep(200);
         }
     }
 
@@ -126,6 +167,7 @@ internal static unsafe partial class Program
         "hangul" => 0x15,
         "[" => 0xDB,
         "]" => 0xDD,
+        "," or "comma" => 0xBC,
         var f when f.Length >= 2 && f[0] == 'f' && int.TryParse(f[1..], out var n) => (ushort)(0x70 + n - 1),
         var single when single.Length == 1 => char.ToUpperInvariant(single[0]),
         _ => throw new ArgumentException($"unknown key {name}"),

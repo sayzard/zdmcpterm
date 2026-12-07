@@ -10,12 +10,14 @@ namespace ZDMCPTerm.App.Workspace;
 /// ⌘ becomes Ctrl+Shift, so plain Ctrl and Alt combinations stay with the terminal. The exceptions are tab
 /// switching's Windows keys, Ctrl+Tab and Ctrl+Alt+digit (Ctrl+Shift+digit can belong to the input language
 /// switcher); Ctrl+PageUp/PageDown stay with programs that switch their own tabs with them.
-/// Ctrl+Shift+C and Ctrl+Shift+V are kept free for copy and paste.
+/// Ctrl+Shift+C and Ctrl+Shift+V are kept free for copy and paste. A macOS shortcut with Shift or Option besides ⌘
+/// takes Ctrl+Alt+Shift: split down, the MCP activity log (⌘⇧M) and the MCP settings (⌘⌥,).
 /// </summary>
 internal static class Shortcuts
 {
-    /// <summary>Runs the shortcut <paramref name="e"/> is, if any.</summary>
-    public static bool TryRun(KeyEventArgs e, AppCoordinator coordinator, out string? name)
+    /// <summary>Runs the shortcut <paramref name="e"/> is, if any; the MCP ones run the window's
+    /// <paramref name="toggleActivity"/> and <paramref name="openMCPSettings"/>.</summary>
+    public static bool TryRun(KeyEventArgs e, AppCoordinator coordinator, Action toggleActivity, Action openMCPSettings, out string? name)
     {
         // A key the IME is composing with still names a shortcut (Ctrl+Shift+D in Hangul mode).
         var key = e.Key switch
@@ -48,8 +50,13 @@ internal static class Shortcuts
                 _ => null,
             },
             // Ctrl+Alt is AltGr to Windows: a key that types with it is typing.
-            CtrlAltShift when key == Key.D && !KeyMapper.AltGrTypes(key, shift: true) =>
-                ("split-down", () => coordinator.SplitFocusedPane(SplitAxis.Vertical)),
+            CtrlAltShift when !KeyMapper.AltGrTypes(key, shift: true) => key switch
+            {
+                Key.D => ("split-down", () => coordinator.SplitFocusedPane(SplitAxis.Vertical)),
+                Key.M => ("activity-log", toggleActivity),
+                Key.OemComma => ("mcp-settings", openMCPSettings),
+                _ => null,
+            },
             CtrlAlt when key is >= Key.D1 and <= Key.D9 && !KeyMapper.AltGrTypes(key, shift: false) =>
                 ($"tab-{key - Key.D0}", () => coordinator.SelectTabAt(key - Key.D1)),
             _ => null,
@@ -64,6 +71,7 @@ internal static class Shortcuts
     /// <summary>The shared strings name macOS keys; these are the ones the window has on Windows.</summary>
     public static string ForWindows(string text) => text
         .Replace("⌘⇧D", "Ctrl+Alt+Shift+D", StringComparison.Ordinal)
+        .Replace("⌘⇧M", "Ctrl+Alt+Shift+M", StringComparison.Ordinal)
         .Replace("⌘D", "Ctrl+Shift+D", StringComparison.Ordinal)
         .Replace("⌘W", "Ctrl+Shift+W", StringComparison.Ordinal)
         .Replace("⌘R", "Ctrl+Shift+R", StringComparison.Ordinal);

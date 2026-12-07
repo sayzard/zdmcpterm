@@ -51,6 +51,8 @@ public sealed class MCPHTTPServer : IDisposable
     private CancellationTokenSource? _stopping;
     private ushort _port;
     private MCPHTTPServerState _state = new MCPHTTPServerState.Stopped();
+    private int _connections;
+    private TaskCompletionSource? _connectionsClosed;
 
     /// <param name="routerScheduler">Where router calls run; it must run one task at a time.</param>
     public MCPHTTPServer(MCPToolRouter router, string authToken, bool requireAuthToken = true, TaskScheduler? routerScheduler = null)
@@ -159,6 +161,34 @@ public sealed class MCPHTTPServer : IDisposable
 
     public void Dispose() => Stop();
 
+    /// <summary>
+    /// Completes once no connection is open, at once when none is. After <see cref="Stop"/> that is when the
+    /// requests still being answered have their answers written: reading and streams end with the server, and
+    /// each connection closes after its one answer.
+    /// </summary>
+    public Task WhenConnectionsClosed()
+    {
+        lock (_gate)
+        {
+            if (_connections == 0) return Task.CompletedTask;
+            return (_connectionsClosed ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+        }
+    }
+
+    private void ConnectionClosed()
+    {
+        TaskCompletionSource? closed = null;
+        lock (_gate)
+        {
+            if (--_connections == 0)
+            {
+                closed = _connectionsClosed;
+                _connectionsClosed = null;
+            }
+        }
+        closed?.TrySetResult();
+    }
+
     private void SetState(MCPHTTPServerState state, ushort port)
     {
         lock (_gate)
@@ -198,6 +228,8 @@ public sealed class MCPHTTPServer : IDisposable
                 }
                 continue;
             }
+            // Counted before it is served, so that no accepted connection is missed by WhenConnectionsClosed.
+            lock (_gate) _connections++;
             _ = Task.Run(() => ServeAsync(client, stop));
         }
     }
@@ -215,6 +247,10 @@ public sealed class MCPHTTPServer : IDisposable
         catch (Exception)
         {
             // The client went away or the server stopped; a connection never takes the server down.
+        }
+        finally
+        {
+            ConnectionClosed();
         }
     }
 

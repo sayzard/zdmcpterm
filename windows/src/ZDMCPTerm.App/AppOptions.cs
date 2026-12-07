@@ -14,6 +14,8 @@ namespace ZDMCPTerm.App;
 /// <c>--log &lt;path&gt;</c> render timings; <c>--trace</c> also keyboard and IME events; <c>--trace-ui</c> also the tabs,
 /// panes, focus and grid sizes after each change, and sessions' titles;
 /// <c>--exit-on-end</c> close when the first terminal's program exits (benchmarks);
+/// <c>--mcp-port &lt;port&gt;</c> the MCP server listens there instead of on the saved port, which stays as it is (a test
+/// run beside the app); with <c>--trace-ui</c> the log also has the server's state and the approval cards;
 /// <c>--headless &lt;cols&gt;x&lt;rows&gt;</c> run <c>--command "&lt;command line&gt;"</c> (default: the default shell) in the
 /// terminal engine with no window and log how long it took;
 /// <c>--text-rendering auto|aliased|grayscale|cleartype</c>, <c>--text-hinting auto|fixed|animated</c> WPF text options, for
@@ -35,6 +37,8 @@ internal sealed record AppOptions
     public string LogPath { get; init; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "zdmcpterm-spike", "render.log");
     public bool ExitOnEnd { get; init; }
+    /// <summary>The MCP port for this run; <c>null</c> for the saved one.</summary>
+    public ushort? McpPort { get; init; }
 
     /// <summary>Log keyboard and IME events (<c>--trace</c>), for checking real typing.</summary>
     public bool Trace { get; init; }
@@ -65,6 +69,7 @@ internal sealed record AppOptions
                 "--size" => ParseSize(options, Next()),
                 "--log" => options with { LogPath = Next() },
                 "--exit-on-end" => options with { ExitOnEnd = true },
+                "--mcp-port" => options with { McpPort = ushort.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture) },
                 "--trace" => options with { Trace = true },
                 "--trace-ui" => options with { TraceUI = true },
                 "--headless" => options with { Headless = ParseGrid(Next()) },

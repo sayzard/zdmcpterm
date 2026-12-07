@@ -486,6 +486,8 @@
 "err.backup.file_not_found" = "File not found: %@";
 "approval.default_reject_mcp" = "User denied the MCP execution request.";
 "approval.default_reject_key" = "User denied the Special Key request.";
+"approval.app_closing_windows" = "The request was cancelled because zdmcpterm is closing.";
+"mcp.auth_unreadable_windows" = "zdmcpterm could not read the MCP token file (%@), so the MCP server was not started. A new token would cut off every client already set up, so check the file and start the server from MCP Settings.\n\n%@";
 
 /* MCP Router Activity & Diagnostics */
 "router.list_terminals.detail" = "Listed %d items";

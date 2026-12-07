@@ -486,6 +486,8 @@
 "err.backup.file_not_found" = "파일을 찾을 수 없습니다: %@";
 "approval.default_reject_mcp" = "사용자가 MCP 실행 요청을 거절했습니다.";
 "approval.default_reject_key" = "사용자가 특수키 사용 요청을 거절했습니다.";
+"approval.app_closing_windows" = "zdmcpterm이 종료되어 승인 요청이 취소되었습니다.";
+"mcp.auth_unreadable_windows" = "MCP 인증 파일(%@)을 읽지 못해 MCP 서버를 켜지 않았습니다. 새 토큰을 만들면 이미 설정한 클라이언트가 모두 끊기므로, 파일을 확인한 뒤 MCP 설정에서 서버를 시작하세요.\n\n%@";
 
 /* MCP Router Activity & Diagnostics */
 "router.list_terminals.detail" = "%d개 항목 조회";

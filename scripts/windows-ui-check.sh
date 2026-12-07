@@ -5,8 +5,10 @@
 #
 #   scripts/windows-ui-check.sh [--no-build] [--shots <dir>]
 #
-# Screenshots that need a look (the disconnected banner, the screen after a clear and a resize) go to --shots
-# (default: a new temporary folder). What only a mouse does stays a manual check.
+# Screenshots that need a look (the disconnected banner, the screen after a clear and a resize, an approval card)
+# go to --shots (default: a new temporary folder). Buttons that take no focus (the approval cards, the MCP bar,
+# the MCP settings) are pressed with UI Automation (KeyDriver invoke:); MCP requests come from PowerShell in the VM.
+# What only a mouse does stays a manual check.
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -167,6 +169,31 @@ marker() {
     fi
 }
 
+# A tools/call from PowerShell in the VM, as an MCP client makes it, with the run's token; prints isError=True|False
+# and the text. Arguments are a PowerShell hashtable. Waits as long as the request does.
+mcp_call() {
+    vm_ps "
+        [System.Net.ServicePointManager]::Expect100Continue = \$false
+        \$auth = Get-Content -Raw '$run/mcp-auth.json' | ConvertFrom-Json
+        \$body = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = '$1'; arguments = $2 } } | ConvertTo-Json -Depth 6 -Compress
+        # Windows PowerShell reads a body without a charset as ISO-8859-1 and writes in the console's code page:
+        # the body is read as UTF-8 here, and written as UTF-8.
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        try {
+            \$w = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:$mcp_port/mcp' -Method Post -ContentType 'application/json' -Headers @{ Authorization = 'Bearer ' + \$auth.token } -Body \$body -TimeoutSec 150
+            \$r = [System.Text.Encoding]::UTF8.GetString(\$w.RawContentStream.ToArray()) | ConvertFrom-Json
+            'isError=' + [bool]\$r.result.isError
+            \$r.result.content[0].text
+        } catch { 'failed: ' + \$_.Exception.Message }
+    "
+}
+
+# Waits for the card of the next request and prints its id (the trace's 8 hex digits).
+card_id() {
+    if ! wait_for "\[ui\] approval $1" 20; then return 1; fi
+    new_lines | grep -m1 -E "\[ui\] approval $1" | sed -E 's/.*\[ui\] approval (mcp|key) ([0-9a-f]{8}) .*/\2/'
+}
+
 shot() {
     "$vm" guest-screenshot "$shots/$1.png" < /dev/null > /dev/null 2>&1 && echo "shot  $shots/$1.png ($2)"
 }
@@ -294,6 +321,114 @@ if wait_for 'exit 0:' 20; then ok "--startup exit: exit 0"; else fail "--startup
 if wait_for 'closed:' 10; then ok "--exit-on-end: closed"; else fail "--exit-on-end" "no closed line"; fi
 sleep 2
 expect "--exit-on-end: app processes" "$(app_tree | tr ',' '\n' | grep -c . || true)" 0
+
+# ---- MCP: the server, cards that wait for an answer, the log, closing with a client waiting ----
+mcp_port=24611
+launch mcp --shell cmd.exe --mcp-port $mcp_port
+if wait_for "\[ui\] mcp running $mcp_port" 20; then ok "mcp: running on $mcp_port (--mcp-port)"; else fail "mcp" "no running line"; fi
+wait_for '\[ui\] focus ' 20 || true
+M=$(focus)
+reply=$(mktemp)
+
+step
+drive invoke:mcp-settings || true
+if wait_for '\[ui\] mcp settings open' 10; then ok "mcp settings: open (MCP bar)"; else fail "mcp settings" "did not open"; fi
+step
+drive invoke:mcp-settings-stop || true
+if wait_for '\[ui\] mcp stopped' 10; then ok "mcp settings: Stop"; else fail "mcp settings: Stop" "no stopped line"; fi
+step
+drive invoke:mcp-settings-start || true
+if wait_for "\[ui\] mcp running $mcp_port" 10; then ok "mcp settings: Start"; else fail "mcp settings: Start" "no running line"; fi
+step
+drive invoke:mcp-settings-done || true
+if wait_for '\[ui\] mcp settings closed' 10; then ok "mcp settings: Done"; else fail "mcp settings: Done" "still open"; fi
+
+# A command Smart mode asks about, denied: the client gets the denial and nothing runs.
+risky='rd /s /q C:\zdmcpterm-nonexistent-check & echo MCP-RAN-ONCE'
+step
+mcp_call run_command "@{ unique_name = 'spike'; command = '$risky'; timeout_seconds = 10 }" > "$reply" &
+client=$!
+if id=$(card_id "mcp [0-9a-f]{8} run_command spike"); then
+    ok "run_command: card $id"
+    if wait_for "\[ui\] status $M: awaitingapproval" 5; then ok "run_command: $M awaits approval"; else fail "run_command" "no awaitingapproval status"; fi
+    drive "invoke:approval-$id-reject" || true
+    wait_for "\[ui\] approval gone $id" 10 || fail "deny" "the card stayed"
+else
+    fail "run_command" "no card"
+fi
+wait $client
+expect "deny: the client's answer" "$(head -1 "$reply")" "isError=True"
+if grep -q 'USER_REJECTED' "$reply"; then ok "deny: $(sed -n 2p "$reply")"; else fail "deny" "$(tr '\n' ' ' < "$reply" | cut -c1-120)"; fi
+
+# The same command, allowed once.
+step
+mcp_call run_command "@{ unique_name = 'spike'; command = '$risky'; timeout_seconds = 10 }" > "$reply" &
+client=$!
+if id=$(card_id "mcp [0-9a-f]{8} run_command spike"); then
+    drive "invoke:approval-$id-once" || true
+else
+    fail "allow once" "no card"
+fi
+wait $client
+expect "allow once: the client's answer" "$(head -1 "$reply")" "isError=False"
+if grep -q 'MCP-RAN-ONCE' "$reply"; then ok "allow once: the command ran"; else fail "allow once" "$(tr '\n' ' ' < "$reply" | cut -c1-120)"; fi
+if wait_for "\[ui\] status $M: running" 10; then ok "allow once: $M running again"; else fail "allow once" "no running status"; fi
+
+# A pre-approval for 60 minutes; keys go to the terminal while the card is up.
+step
+mcp_call request_terminal_approval "@{ unique_name = 'spike'; reason = 'UI check' }" > "$reply" &
+client=$!
+if id=$(card_id "mcp [0-9a-f]{8} request_terminal_approval spike pre"); then
+    sleep 1
+    shot approval "the pre-approval card over the terminal"
+    marker cmd MKM1
+    expect "pre-approval card: focus" "$(focus)" "$M"
+    drive "invoke:approval-$id-minutes-60" "invoke:approval-$id-duration" || true
+else
+    fail "pre-approval" "no card"
+fi
+wait $client
+expect "allow for 60 minutes: the client's answer" "$(head -1 "$reply")" "isError=False"
+if grep -qE '"granted_minutes" ?: ?60' "$reply"; then ok "allow for 60 minutes: granted 60"; else fail "allow for 60 minutes" "$(tr '\n' ' ' < "$reply" | cut -c1-160)"; fi
+
+# The activity log, from the bar and with its shortcut.
+step
+drive invoke:mcp-activity || true
+if wait_for '\[ui\] activity open' 10; then ok "activity log: open (MCP bar)"; else fail "activity log" "did not open"; fi
+sleep 1
+shot activity "the MCP activity log: a denial, two approvals"
+drive invoke:mcp-activity-close || true
+if wait_for '\[ui\] activity closed' 10; then ok "activity log: closed"; else fail "activity log" "did not close"; fi
+shortcut Ctrl+Alt+Shift+M
+if wait_for '\[ui\] activity open' 5; then ok "activity log: Ctrl+Alt+Shift+M"; else fail "Ctrl+Alt+Shift+M" "did not open"; fi
+shortcut Ctrl+Alt+Shift+M
+marker cmd MKM2
+
+# The grant revoked in the settings, a request waits again, and the window closes: the client gets an answer.
+step
+shortcut 'Ctrl+Alt+Shift+Comma'
+if wait_for '\[ui\] mcp settings open' 10; then ok "mcp settings: Ctrl+Alt+Shift+,"; else fail "Ctrl+Alt+Shift+," "did not open"; fi
+drive invoke:mcp-settings-revoke invoke:mcp-settings-done || true
+wait_for '\[ui\] mcp settings closed' 10 || fail "mcp settings" "still open"
+step
+mcp_call request_terminal_approval "@{ unique_name = 'spike' }" > "$reply" &
+client=$!
+if id=$(card_id "mcp [0-9a-f]{8} request_terminal_approval spike pre"); then ok "after revoke: a card again ($id)"; else fail "after revoke" "no card"; fi
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+if wait_for 'closed:' 10; then ok "close with a request waiting: closed"; else fail "close with a request waiting" "no closed line"; fi
+if answered=$(grep -aoE '\[ui\] mcp clients (answered in [0-9]+ ms|cut after 2 s)' <(new_lines) | tail -1) && [[ $answered == *answered* ]]; then
+  ok "close with a request waiting: ${answered#\[ui\] }"
+else
+  fail "close with a request waiting" "the answers were not let out first (${answered:-no line})"
+fi
+wait $client
+expect "close with a request waiting: the client's answer" "$(head -1 "$reply")" "isError=True"
+expect "close with a request waiting: the reason" "$(sed -n 2p "$reply")" "USER_REJECTED: zdmcpterm이 종료되어 승인 요청이 취소되었습니다."
+sleep 2
+expect "close with a request waiting: processes left" "$(alive "$processes")" 0
+rm -f "$reply"
 
 echo "==> $failures failed"
 [ "$failures" = 0 ]

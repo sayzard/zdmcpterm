@@ -1,12 +1,16 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ZDMCPTerm.App.Mcp;
 using ZDMCPTerm.App.Terminal;
 using ZDMCPTerm.App.Workspace;
 using ZDMCPTerm.Core.Localization;
+using ZDMCPTerm.Core.MCP;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.State;
 using ZDMCPTerm.Core.Storage;
@@ -16,8 +20,10 @@ namespace ZDMCPTerm.App;
 
 /// <summary>
 /// The workspace window (macOS <c>MainWindowView</c>'s tab bar and terminal area): the shown group's tabs and the
-/// selected tab's split panes, from an <see cref="AppCoordinator"/> on this window's thread. The sidebar, MCP and
-/// the other macOS menus come in later UI slices (docs/WINDOWS_PORT.ko.md).
+/// selected tab's split panes, from an <see cref="AppCoordinator"/> on this window's thread, and its MCP part: the
+/// server's state and the activity log at the right of the tab bar, the log beside the terminals and the waiting
+/// requests' cards over them, from an <see cref="MCPCoordinator"/>. The sidebar and the other macOS menus come in
+/// later UI slices (docs/WINDOWS_PORT.ko.md).
 /// </summary>
 /// <remarks>
 /// <para>The coordinator's <see cref="AppCoordinator.Changed"/> only schedules a reconcile, which runs once for a
@@ -30,6 +36,8 @@ namespace ZDMCPTerm.App;
 /// session, the model's focused session when it changed (a closed pane), or that session when nothing in the window
 /// has focus. A control of the window that has focus (a menu, a field) keeps it. The window is never activated for
 /// it; an inactive window only remembers the element for when it is activated.</para>
+/// <para>The approval cards take neither focus nor keys: a request waits for the mouse, as on macOS. A request that
+/// starts waiting while the window is in the background flashes its taskbar button.</para>
 /// </remarks>
 internal sealed class MainWindow : Window
 {
@@ -38,7 +46,11 @@ internal sealed class MainWindow : Window
     private readonly RenderStats _stats;
     private readonly SessionManager _sessions;
     private readonly AppCoordinator _coordinator;
+    private readonly MCPCoordinator _mcp;
     private readonly TabStrip _tabStrip;
+    private readonly McpBar _mcpBar;
+    private readonly ApprovalOverlay _approvals;
+    private readonly ActivityDrawer _activity;
     private readonly Border _paneArea = new() { Background = Brushes.Black };
     private readonly UIElement _emptyView;
     private readonly Dictionary<Guid, TerminalView> _views = [];
@@ -55,6 +67,9 @@ internal sealed class MainWindow : Window
     private bool _alertShowing;
     private Guid? _exitSession;
     private bool _exitLogged;
+    private string? _mcpState;
+    private bool _mcpClosed;
+    private bool _mcpAnswering;
     private bool _closed;
 
     public MainWindow(AppOptions options)
@@ -76,13 +91,34 @@ internal sealed class MainWindow : Window
         _coordinator.Changed += ScheduleReconcile;
         _coordinator.FocusRequested += OnFocusRequested;
         _sessions.SessionsChanged += WatchSessions;
+        _mcp = new MCPCoordinator(_coordinator, options.McpPort);
+        _mcp.Changed += OnMCPChanged;
+        _mcp.AttentionRequested += OnAttentionRequested;
 
         _tabStrip = new TabStrip(_coordinator);
+        _mcpBar = new McpBar(ToggleActivity, OpenMCPSettings);
+        _approvals = new ApprovalOverlay(_mcp, () => store.SecurityPolicy.TemporaryApprovalMinutes, Trace);
+        _activity = new ActivityDrawer(_mcp, ToggleActivity, OpenMCPSettings);
         _emptyView = EmptyView();
+        var top = new DockPanel { Background = Palette.Window };
+        DockPanel.SetDock(_mcpBar, Dock.Right);
+        top.Children.Add(_mcpBar);
+        top.Children.Add(_tabStrip);
+        var terminals = new Grid();
+        terminals.Children.Add(_paneArea);
+        terminals.Children.Add(_approvals);
+        var body = new DockPanel();
+        var drawerLine = new Border { Width = 1, Background = Palette.Separator };
+        drawerLine.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = _activity });
+        DockPanel.SetDock(_activity, Dock.Right);
+        body.Children.Add(_activity);
+        DockPanel.SetDock(drawerLine, Dock.Right);
+        body.Children.Add(drawerLine);
+        body.Children.Add(terminals);
         var layout = new DockPanel();
-        DockPanel.SetDock(_tabStrip, Dock.Top);
-        layout.Children.Add(_tabStrip);
-        layout.Children.Add(_paneArea);
+        DockPanel.SetDock(top, Dock.Top);
+        layout.Children.Add(top);
+        layout.Children.Add(body);
         Content = layout;
         PreviewKeyDown += OnPreviewKeyDown;
         Closed += OnClosed;
@@ -91,6 +127,8 @@ internal sealed class MainWindow : Window
         _stats.Write($"start: store {store.StoragePath}; font {fonts.FamilyName} {options.FontSize} dip, cell {fonts.CellWidth:F2}x{fonts.CellHeight:F2}, "
             + $"WPF render tier {RenderCapability.Tier >> 16}, text {options.TextRendering}/{options.TextHinting}");
         OpenFirstTerminal(store);
+        _mcp.Bootstrap();
+        OnMCPChanged();
         _exitSession = _coordinator.FocusedSessionId;
         WatchSessions();
         ScheduleReconcile();
@@ -321,11 +359,62 @@ internal sealed class MainWindow : Window
         _ => status.GetType().Name.ToLowerInvariant(),
     };
 
+    // ---- MCP ----
+
+    /// <summary>The server's state, the waiting requests or the log changed.</summary>
+    private void OnMCPChanged()
+    {
+        if (_closed) return;
+        var state = _mcp.State switch
+        {
+            MCPHTTPServerState.Running running => $"running {running.Port}",
+            MCPHTTPServerState.Failed failed => $"failed: {failed.Message}",
+            _ => "stopped",
+        };
+        if (state != _mcpState)
+        {
+            _mcpState = state;
+            Trace($"mcp {state}");
+        }
+        _mcpBar.Refresh(_mcp.State, _mcp.Approvals.PendingRequests.Count);
+        _activity.Refresh();
+        // A card that went may have had the focus (its text was selected): the terminal takes it back.
+        if (_approvals.Refresh()) ScheduleFocus();
+    }
+
+    private void OnAttentionRequested()
+    {
+        if (_closed || IsActive) return;
+        Trace("attention");
+        TaskbarFlash.Start(this);
+    }
+
+    private void ToggleActivity()
+    {
+        _activity.Show(!_activity.IsOpen);
+        Trace($"activity {(_activity.IsOpen ? "open" : "closed")}");
+        if (!_activity.IsOpen) ScheduleFocus();
+    }
+
+    /// <summary>Not from inside a key or click handler: the dialog runs its own loop.</summary>
+    private void OpenMCPSettings() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_closed || OwnedWindows.OfType<McpSettingsDialog>().Any()) return;
+        Trace("mcp settings open");
+        new McpSettingsDialog(_coordinator, _mcp, HelperPath) { Owner = this }.ShowDialog();
+        Trace("mcp settings closed");
+        ScheduleFocus();
+    });
+
+    /// <summary>Where MCP clients find the stdio bridge: beside the app, where packaging puts it
+    /// (docs/WINDOWS_PORT.ko.md, 33).</summary>
+    private static string HelperPath => System.IO.Path.Combine(AppContext.BaseDirectory, "zdmcpterm-mcp.exe");
+
     // ---- Keys, alerts, closing ----
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Shortcuts.TryRun(e, _coordinator, out var name)) Trace($"shortcut {name}");
+        if (Shortcuts.TryRun(e, _coordinator, ToggleActivity, OpenMCPSettings, out var name)) Trace($"shortcut {name}");
     }
 
     private void ShowAlert(string message)
@@ -336,6 +425,55 @@ internal sealed class MainWindow : Window
         if (!_closed) _coordinator.DismissAlert();
     }
 
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel) return;
+        // A second close (Alt+F4 again) while the first lets the answers out: the first one closes. WPF takes it
+        // in again without a guard of its own.
+        if (_mcpAnswering)
+        {
+            e.Cancel = true;
+            return;
+        }
+        CloseMCP();
+    }
+
+    /// <summary>
+    /// The server first, while the window and the sessions are still up: the clients still waiting are turned down,
+    /// and their answers, which the router writes from this thread, go out before the window does. By
+    /// <see cref="Window.Closed"/> the app has asked to shut down, and this thread would not run them. A call still
+    /// running after 2 s is cut.
+    /// </summary>
+    private void CloseMCP()
+    {
+        if (_mcpClosed) return;
+        _mcpClosed = true;
+        _approvals.Stop();
+        _mcp.Changed -= OnMCPChanged;
+        _mcp.AttentionRequested -= OnAttentionRequested;
+        _mcp.Dispose();
+        var answered = _mcp.WhenClientsAnswered();
+        if (answered.IsCompleted) return;
+
+        var clock = Stopwatch.StartNew();
+        var frame = new DispatcherFrame();
+        _ = Task.WhenAny(answered, Task.Delay(TimeSpan.FromSeconds(2)))
+            .ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+        _mcpAnswering = true;
+        try
+        {
+            Dispatcher.PushFrame(frame);
+        }
+        finally
+        {
+            _mcpAnswering = false;
+        }
+        Trace(answered.IsCompleted
+            ? $"mcp clients answered in {clock.ElapsedMilliseconds} ms"
+            : "mcp clients cut after 2 s");
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         _closed = true;
@@ -343,6 +481,8 @@ internal sealed class MainWindow : Window
         foreach (var (controller, handler, _, _) in _watched.Values) controller.Changed -= handler;
         _watched.Clear();
         _sessions.SessionsChanged -= WatchSessions;
+        // Done in OnClosing already, unless the window closed without it.
+        CloseMCP();
         _coordinator.Dispose();
         foreach (var pane in _panes.Values) pane.Dispose();
         foreach (var view in _views.Values) view.Dispose();

@@ -47,6 +47,14 @@ public sealed class ThreadAffinity
     /// <inheritdoc cref="Run(Func{Task})"/>
     public Task<T> Run<T>(Func<Task<T>> operation) => Run<Task<T>>(operation);
 
+    /// <summary>
+    /// A scheduler that runs tasks on the owning thread, so they interleave only at their awaits (the MCP server's
+    /// router scheduler). Made from the owning context, not the caller's current one, which a window constructor
+    /// does not have yet.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Called from another thread.</exception>
+    public TaskScheduler Scheduler() => Run(TaskScheduler.FromCurrentSynchronizationContext);
+
     private TTask Run<TTask>(Func<TTask> operation)
     {
         Verify();
