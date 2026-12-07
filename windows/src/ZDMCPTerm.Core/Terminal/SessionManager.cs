@@ -25,6 +25,9 @@ namespace ZDMCPTerm.Core.Terminal;
 public sealed class SessionManager : ITerminalSessionManager, IDisposable
 {
     private readonly ThreadAffinity _thread;
+
+    /// <summary>The thread the manager belongs to, which objects that work with it (the coordinator) share.</summary>
+    internal ThreadAffinity Thread => _thread;
     private readonly Dictionary<Guid, TerminalSessionController> _controllers = [];
     private readonly Dictionary<Guid, CancellationTokenSource> _autoReconnects = [];
 

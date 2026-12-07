@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.MCP;
 using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.State;
 using ZDMCPTerm.Core.Terminal;
 using ZDMCPTerm.Core.Text;
 
@@ -375,13 +376,15 @@ public sealed class MCPServerIntegrationTests() : MCPServerIntegrationScenarios(
 
 /// <summary>
 /// The scenarios with the app's manager on a UI thread, the router and the HTTP server's calls posted to it, as in
-/// the app: any call that leaves the thread fails the test.
+/// the app: any call that leaves the thread fails the test. The app's coordinator is attached, so the scenarios also
+/// run with its tab bookkeeping answering the manager's callbacks.
 /// </summary>
 [SupportedOSPlatform("windows")]
 [Collection(nameof(LanguageCollection))]
 public sealed class SessionManagerMCPTests : MCPServerIntegrationScenarios
 {
     private readonly TestUIThread _ui;
+    private readonly AppCoordinator? _coordinator;
 
     public SessionManagerMCPTests()
         : this(new TestUIThread())
@@ -392,6 +395,12 @@ public sealed class SessionManagerMCPTests : MCPServerIntegrationScenarios
         : base(HarnessOn(ui))
     {
         _ui = ui;
+        if (OperatingSystem.IsWindows())
+        {
+            AppCoordinator? coordinator = null;
+            _ui.Invoke(() => coordinator = new AppCoordinator(Harness.Store, (SessionManager)Harness.Sessions));
+            _coordinator = coordinator;
+        }
     }
 
     private protected override Task OnSessionThread(Func<Task> body) => _ui.RunAsync(body);
@@ -405,7 +414,11 @@ public sealed class SessionManagerMCPTests : MCPServerIntegrationScenarios
     {
         try
         {
-            _ui.Invoke(harness.Dispose);
+            _ui.Invoke(() =>
+            {
+                _coordinator?.Dispose();
+                harness.Dispose();
+            });
         }
         finally
         {
@@ -420,4 +433,59 @@ public sealed class SessionManagerMCPTests : MCPServerIntegrationScenarios
             OperatingSystem.IsWindows() ? new SessionManager(ui.Context) : new EchoSessionManager()));
         return harness!;
     }
+
+    /// <summary>
+    /// Terminals the tools open get tabs without taking the user's focus; <c>read_focused_terminal</c> follows the tab
+    /// the user selects; a closed session leaves its tab. A move by <c>rename_terminal</c> leaves the tab in the old
+    /// group, as on macOS, where the router changes the store without telling the coordinator.
+    /// </summary>
+    [Fact]
+    public Task ToolOpenedTerminalsGetTabsThatFocusOnlyWhenSelected() => OnSessionThread(async () =>
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "needs Windows ConPTY");
+        var coordinator = _coordinator!;
+        var focusRequests = new List<Guid>();
+        coordinator.FocusRequested += focusRequests.Add;
+        Harness.Mode = MCPSecurityMode.Smart;
+
+        var create = await Harness.CallAsync("create_terminal", new JSONObject
+        {
+            ["unique_name"] = "tabbed-host", ["group"] = "TabTest", ["kind"] = "local", ["shell"] = TestSessions.Shell, ["open_now"] = true,
+        });
+        Assert.False(create.IsError, create.Text);
+        var session1 = Guid.Parse((string)create.Json!["session_id"]!);
+        var open2 = await Harness.CallAsync("open_terminal", new JSONObject { ["unique_name"] = "tabbed-host", ["new_session"] = true });
+        Assert.False(open2.IsError, open2.Text);
+        var session2 = Guid.Parse((string)open2.Json!["session_id"]!);
+
+        var groupId = Harness.Store.GroupNamed("TabTest")!.Id;
+        var tabs = coordinator.TabsIn(groupId);
+        Assert.Equal(2, tabs.Count);
+        Assert.Equal([session1], tabs[0].RootNode.AllSessionIds);
+        Assert.Equal([session2], tabs[1].RootNode.AllSessionIds);
+        Assert.Equal(tabs[0].Id, coordinator.SelectedTabId(groupId));
+        Assert.NotEqual(groupId, coordinator.ActiveGroupId);
+        Assert.Empty(focusRequests);
+        Assert.Equal(false, (bool?)(await Harness.CallAsync("read_focused_terminal")).Json!["focused"]);
+
+        coordinator.SelectTab(tabs[1].Id);
+        Assert.Equal([session2], focusRequests);
+        var focused = (await Harness.CallAsync("read_focused_terminal")).Json!;
+        Assert.Equal(true, (bool?)focused["focused"]);
+        Assert.Equal(session2.ToString().ToUpperInvariant(), ((string)focused["session_id"]!).ToUpperInvariant());
+
+        Assert.False((await Harness.CallAsync("close_terminal", new JSONObject { ["session_id"] = session2.ToString() })).IsError);
+        var left = Assert.Single(coordinator.TabsIn(groupId));
+        Assert.Equal([session1], left.RootNode.AllSessionIds);
+        Assert.Equal(session1, coordinator.FocusedSessionId);
+
+        var move = await Harness.CallAsync("rename_terminal", new JSONObject { ["unique_name"] = "tabbed-host", ["new_group"] = "MovedTabTest" });
+        Assert.False(move.IsError, move.Text);
+        Assert.Equal(Harness.Store.GroupNamed("MovedTabTest")!.Id, Harness.Store.ProfileNamed("tabbed-host")!.GroupId);
+        Assert.Single(coordinator.TabsIn(groupId));
+        Assert.Empty(coordinator.TabsIn(Harness.Store.GroupNamed("MovedTabTest")!.Id));
+
+        Harness.Sessions.CloseSessions(Harness.Store.ProfileNamed("tabbed-host")!.Id);
+        Assert.Empty(coordinator.TabsIn(groupId));
+    });
 }
