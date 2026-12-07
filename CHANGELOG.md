@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Press ⌘F to search a terminal's screen and scrollback. The find bar highlights the matches and shows the count; Return or ⌘G moves to the next match, Shift-Return to the previous one, and Esc closes the bar.
 - Voice and AI tools such as PedalVoice can get the focused terminal as context through `zdmcpterm-mcp focus-context`, which the app declares with the `FocusContextCommand` key in its `Info.plist`. See `docs/FOCUS_CONTEXT.md`.
 
+### Changed
+
+- The terminal cursor is a blinking block instead of a blinking bar. Programs that set their own cursor shape, such as an editor in insert mode, still change it.
+
 ### Fixed
 
 - Dragging a terminal within a group can now place it at the very bottom. Dropping on the lower half of a row inserts the terminal after that row, and the drop indicator shows the matching edge.

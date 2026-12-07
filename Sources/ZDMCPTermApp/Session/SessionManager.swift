@@ -66,7 +66,7 @@ final class SessionManager: TerminalSessionManaging {
                 builder.withFontFamily(appearance.fontFamily)
             }
             builder.withFontSize(Float(min(max(appearance.fontSize, 9.0), 32.0)))
-            builder.withCursorStyle(.bar)
+            builder.withCursorStyle(.block)
             builder.withCursorStyleBlink(true)
             builder.withWindowPaddingX(10)
             builder.withWindowPaddingY(8)
