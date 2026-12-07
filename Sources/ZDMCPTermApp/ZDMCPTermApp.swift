@@ -7,6 +7,13 @@ final class ZDMCPTermAppDelegate: NSObject, NSApplicationDelegate {
         // Ensure app activates properly whether launched from .app bundle or `swift run`
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        // Pasted image files from an earlier run: its shells are gone, so nothing can read them.
+        PastedImageStaging.removeAllFiles()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // The app's shells end with it, so no program can still read a pasted image file.
+        PastedImageStaging.removeAllFiles()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

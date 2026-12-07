@@ -11,6 +11,28 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
     /// Opens the session's find bar for ⌘F.
     var onFindRequested: (() -> Void)?
 
+    /// Whether pasting an image-only clipboard writes the image to a file and pastes the file's path,
+    /// which Claude Code attaches as an image. Only local sessions turn it on: a path on this Mac
+    /// means nothing to a program on a remote host.
+    var pastesClipboardImagesAsFiles = false
+
+    override func paste(_ sender: Any?) {
+        if pastesClipboardImagesAsFiles, let image = ClipboardImage.read(from: .general) {
+            pasteImageFile(image)
+            return
+        }
+        super.paste(sender)
+    }
+
+    private func pasteImageFile(_ image: ClipboardImage) {
+        do {
+            let url = try PastedImageStaging.stage(image.data, fileExtension: image.fileExtension)
+            _ = paste(text: PastedImageStaging.shellEscaped(url.path))
+        } catch {
+            NSSound.beep()
+        }
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, window?.firstResponder === self else {
             return super.performKeyEquivalent(with: event)
@@ -48,6 +70,7 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
             return true
         case #selector(paste(_:)):
             return NSPasteboard.general.string(forType: .string) != nil
+                || (pastesClipboardImagesAsFiles && ClipboardImage.isAvailable(in: .general))
         case #selector(selectAll(_:)):
             return true
         default:
@@ -168,6 +191,7 @@ final class GhosttySessionController {
         terminalView.onFindRequested = { [weak self] in
             self?.presentSearch()
         }
+        terminalView.pastesClipboardImagesAsFiles = profile.kind == .local
     }
 
     func updateProfileName(_ newName: String) {
@@ -227,6 +251,7 @@ final class GhosttySessionController {
         status = profile.kind == .ssh ? .connecting : .running
         lastExitCode = nil
         profileName = profile.uniqueName
+        terminalView.pastesClipboardImagesAsFiles = profile.kind == .local
 
         if wasDisconnected {
             appendSystemNotice(L10n.tr("pty.notice.reconnecting"), ansiColor: "36")

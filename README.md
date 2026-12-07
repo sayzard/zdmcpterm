@@ -95,6 +95,7 @@ Kernel upgrades, driver installations, and bare-metal provisioning routinely reb
 
 ### 6. Native macOS Craftsmanship & Live Bilingual UI
 - **Ghostty (`libghostty`) Metal Engine**: GPU-accelerated rendering, crisp CoreText typography (`⌘+` / `⌘-` / `⌘0`), full CJK/Korean IME composition, screen and scrollback search with highlighted matches (`⌘F`), and 480+ built-in Ghostty color themes with live preview.
+- **Image Paste for AI CLIs**: Press `⌘V` with an image on the clipboard, such as a screenshot, in a local terminal. zdmcpterm saves it to a private temporary file, deleted when the app quits, and pastes the path, which Claude Code attaches as `[Image #N]`.
 - **Live English & Korean Localization**: English by default with full Korean localization; switch languages instantly inside **Appearance & Language (`⌘⌥T`)** without restarting or dropping live SSH connections.
 
 ---
