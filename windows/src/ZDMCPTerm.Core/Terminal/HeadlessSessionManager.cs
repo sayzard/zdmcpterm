@@ -463,6 +463,6 @@ public sealed class HeadlessSessionManager : ITerminalSessionManager, IDisposabl
             }
         }, TaskScheduler.Default);
 
-        if (profile.StartupCommand is { Length: > 0 } startup) terminal.Send(startup + "\r");
+        if (profile.StartupCommand is { Length: > 0 } startup) terminal.Send(ConsoleLineEnds.EnterForLineFeeds(startup) + "\r");
     }
 }

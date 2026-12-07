@@ -13,9 +13,17 @@ public static class MCPToolRegistry
         "Optional local shell executable path or program name found in the system folders or PATH "
         + "(default: PowerShell 7 if installed, else Windows PowerShell).";
 
+    private const string InputTextDescription =
+        "UTF-8 text to write to the terminal. A line feed (\"\\n\" or \"\\r\\n\") is sent as Enter (\"\\r\"), since Windows "
+        + "consoles end a line only there; use key 'lf' to send a line feed itself.";
+
     /// <summary>Descriptions that differ from macOS, by tool and property: what clients are told about Windows.</summary>
     public static IReadOnlyDictionary<(string Tool, string Property), string> WindowsDescriptions { get; } =
-        new Dictionary<(string, string), string> { [("create_terminal", "shell")] = ShellDescription };
+        new Dictionary<(string, string), string>
+        {
+            [("create_terminal", "shell")] = ShellDescription,
+            [("send_input", "text")] = InputTextDescription,
+        };
 
     public static ValueList<JSONValue> AllTools() =>
     [
@@ -154,7 +162,7 @@ public static class MCPToolRegistry
                 ["session_id"] = StrProp("Exact live session UUID or 8-char short_id (preferred so split panes never mix)."),
                 ["terminal_id"] = StrProp("Alias for session_id (or profile UUID)."),
                 ["unique_name"] = StrProp("Unique name of the terminal (fails if multiple sessions are open for that profile)."),
-                ["text"] = StrProp("Raw UTF-8 text to write to the terminal PTY."),
+                ["text"] = StrProp(InputTextDescription),
                 ["key"] = StrProp("Optional special key name (enter, tab, escape, backspace, ctrl+c, ctrl+d, up, down, left, right)."),
             },
             []

@@ -142,7 +142,7 @@ public sealed partial class MCPToolRouter
         if (text is null && key is null) return ToolError(id, "send_input requires 'text' or 'key'.");
 
         var payload = new List<byte>();
-        if (text is not null) payload.AddRange(Encoding.UTF8.GetBytes(LineFeedsAsEnter ? EnterForLineFeeds(text) : text));
+        if (text is not null) payload.AddRange(Encoding.UTF8.GetBytes(ForConsole(text)));
         if (key is not null)
         {
             if (TerminalControlKey.Encode(key) is not { } encoded) return ToolError(id, new TerminalSessionError.InvalidControlKey(key).Message);
@@ -199,10 +199,6 @@ public sealed partial class MCPToolRouter
         }
     }
 
-    /// <summary>Text with each "\r\n" and each lone "\n" turned into "\r", as a terminal pastes text into a console.</summary>
-    internal static string EnterForLineFeeds(string text) =>
-        text.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r');
-
     private async Task<JSONRPCResponse> HandleRunCommandAsync(JSONRPCId? id, JSONObject args)
     {
         if (!TryResolveLiveSession(args, out var target, out var error)) return ToolError(id, error);
@@ -222,7 +218,7 @@ public sealed partial class MCPToolRouter
 
         try
         {
-            var result = await _sessions.RunCommandAsync(target.Session.Id, command, timeout, idleWaitMilliseconds: 350);
+            var result = await _sessions.RunCommandAsync(target.Session.Id, ForConsole(command), timeout, idleWaitMilliseconds: 350);
             var exitText = result.ExitCode is { } code ? Invariant($"{code}") : null;
             Record("run_command", target.Label, MCPActivityOutcome.Succeeded,
                 result.Disconnected
@@ -304,7 +300,7 @@ public sealed partial class MCPToolRouter
         }
 
         var perSessionResults = new List<JSONValue>();
-        var payload = Encoding.UTF8.GetBytes(command + "\r");
+        var payload = Encoding.UTF8.GetBytes(ForConsole(command) + "\r");
         foreach (var target in writableTargets)
         {
             try

@@ -142,6 +142,42 @@ public sealed class HeadlessSessionManagerTests
     }
 
     [Fact]
+    public async Task CommandLinesRunAsTheyWereChecked()
+    {
+        RequireWindows();
+        using var harness = new RouterHarness(new HeadlessSessionManager { Flavor = ConPtyFlavor.Bundled });
+        harness.Approvals.ApprovalRequested += request => harness.Approvals.ApproveOnce(request.Id);
+        var manager = (HeadlessSessionManager)harness.Sessions;
+
+        // A startup command of two lines runs both.
+        var create = await harness.CallAsync("create_terminal", new JSONObject
+        {
+            ["unique_name"] = "lines-box",
+            ["group"] = "Local",
+            ["kind"] = "local",
+            ["shell"] = "cmd.exe",
+            ["startup_command"] = "echo S1\necho S2",
+        });
+        Assert.False(create.IsError, create.Text);
+        var sessionId = (string)create.Json!["session_id"]!;
+        var screen = await WaitForScreenAsync(manager, Guid.Parse(sessionId), text => HasLine(text, "S2"));
+        Assert.True(HasLine(screen, "S1") && HasLine(screen, "S2"), screen);
+
+        // The console would run "ec\nho SPLIT_OK" as "echo SPLIT_OK"; sent as two lines it runs what was checked.
+        var split = await harness.CallAsync("run_command", new JSONObject { ["session_id"] = sessionId, ["command"] = "ec\nho SPLIT_OK" });
+        Log?.WriteLine(split.Text);
+        Assert.False(split.IsError, split.Text);
+        // cmd names the unknown command "ho" in any language.
+        var afterSplit = await WaitForScreenAsync(manager, Guid.Parse(sessionId), text => text.Contains("'ho'", StringComparison.Ordinal));
+        Assert.Contains("'ho'", afterSplit);
+        Assert.False(HasLine(afterSplit, "SPLIT_OK"), afterSplit);
+
+        var twoLines = await harness.CallAsync("run_command", new JSONObject { ["session_id"] = sessionId, ["command"] = "echo A1\necho B2" });
+        var output = (string)twoLines.Json!["output"]!;
+        Assert.True(HasLine(output, "A1") && HasLine(output, "B2"), output);
+    }
+
+    [Fact]
     public async Task AnExitedShellIsDisconnectedWithItsExitCodeUntilOpenedAgain()
     {
         RequireWindows();
@@ -245,8 +281,16 @@ public sealed class HeadlessSessionManagerTests
             });
             Assert.True(create.IsError);
             Assert.StartsWith("Failed to start terminal session: ", create.Text);
-            // As on macOS, the terminal is saved even though it did not open.
-            Assert.NotNull(harness.Store.ProfileNamed("bad-folder"));
+            // Unlike macOS, a terminal that did not open is not kept, so it can be created again with other settings.
+            Assert.Null(harness.Store.ProfileNamed("bad-folder"));
+            var retry = await harness.CallAsync("create_terminal", new JSONObject
+            {
+                ["unique_name"] = "bad-folder",
+                ["group"] = "Local",
+                ["kind"] = "local",
+                ["working_dir"] = Path.GetTempPath(),
+            });
+            Assert.False(retry.IsError, retry.Text);
         }
         finally
         {

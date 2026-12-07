@@ -214,7 +214,21 @@ public sealed partial class MCPToolRouter
                 startupCommand: startupCommand,
                 ssh: sshConfig);
 
-            Guid? openedSessionId = openNow ? _sessions.OpenSession(profile, focusTab, forceNew: true) : null;
+            Guid? openedSessionId = null;
+            if (openNow)
+            {
+                try
+                {
+                    openedSessionId = _sessions.OpenSession(profile, focusTab, forceNew: true);
+                }
+                catch (TerminalSessionException)
+                {
+                    // Not on macOS: a terminal whose program cannot start is not kept, so the client can create it
+                    // again with other settings (MCP has no tool to change a saved terminal's shell or folder).
+                    _store.DeleteProfile(profile.Id);
+                    throw;
+                }
+            }
             var effectiveId = openedSessionId ?? profile.Id;
             var effectiveShort = TerminalSessionText.ShortId(effectiveId);
 

@@ -48,11 +48,16 @@ public sealed partial class MCPToolRouter
     }
 
     /// <summary>
-    /// Whether <c>send_input</c> text sends a line feed (alone or after a carriage return) as the carriage return Enter
-    /// sends. On macOS the terminal driver ends a line at either; cmd and PowerShell in a pseudoconsole only at a
-    /// carriage return, so on Windows "dir\n" would sit typed but not run. A <c>key</c> of <c>lf</c> is sent as is.
+    /// Whether command text (<c>send_input</c> text, <c>run_command</c>, <c>broadcast_to_group</c>) is sent with each
+    /// line feed as Enter (<see cref="ConsoleLineEnds"/>). On macOS the terminal driver ends a line at "\r" or "\n";
+    /// a Windows console only at "\r", and it drops a "\n" inside a line, which would join lines the risk check saw
+    /// apart. Approval previews and the risk check use the text as sent by the client. A <c>key</c> of <c>lf</c> and
+    /// special key values are sent as they are.
     /// </summary>
     public bool LineFeedsAsEnter { get; init; } = OperatingSystem.IsWindows();
+
+    /// <summary>Command text as the session should receive it (see <see cref="LineFeedsAsEnter"/>).</summary>
+    private string ForConsole(string text) => LineFeedsAsEnter ? ConsoleLineEnds.EnterForLineFeeds(text) : text;
 
     /// <summary>Answers one JSON-RPC request; <c>null</c> for a notification (no id, method <c>notifications/…</c>).</summary>
     public async Task<JSONRPCResponse?> HandleAsync(JSONRPCRequest request)

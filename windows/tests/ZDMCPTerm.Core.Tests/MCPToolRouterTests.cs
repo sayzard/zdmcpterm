@@ -10,7 +10,7 @@ namespace ZDMCPTerm.Core.Tests;
 
 /// <summary>
 /// The Windows port's checks of <c>MCPToolRouter</c> beyond the ported macOS tests: the JSON-RPC methods, resources,
-/// which session a call reaches, the typed-line buffer behind <c>send_input</c> approvals, and broadcasts. Sessions are
+/// which session a call reaches, the typed-line buffer behind <c>send_input</c> approvals, line ends, and broadcasts. Sessions are
 /// the echoing stand-in, so these run on any system. English, so the language collection.
 /// </summary>
 [Collection(nameof(LanguageCollection))]
@@ -343,6 +343,32 @@ public sealed class MCPToolRouterTests : IDisposable
         Assert.Equal([sentText, "\n"], sessions.Sent.Select(sent => Utf8(sent.Data)));
     }
 
+    [Theory]
+    [InlineData(true, "echo A\recho B\r", "uptime\rwhoami\r")]
+    [InlineData(false, "echo A\necho B\r", "uptime\nwhoami\r")]
+    public async Task SendsCommandLinesAsEnterButChecksThemAsWritten(bool lineFeedsAsEnter, string sentCommand, string sentBroadcast)
+    {
+        using var harness = new RouterHarness(lineFeedsAsEnter: lineFeedsAsEnter);
+        harness.Mode = MCPSecurityMode.Strict;
+        var previews = new List<string>();
+        harness.Approvals.ApprovalRequested += request =>
+        {
+            previews.Add(request.CommandPreview);
+            harness.Approvals.ApproveOnce(request.Id);
+        };
+        var sessions = (EchoSessionManager)harness.Sessions;
+        var sessionId = SwiftText.UuidString(sessions.OpenSession(harness.Store.ProfileNamed("local-main")!, focusTab: false, forceNew: false));
+
+        var run = await harness.CallAsync("run_command", new JSONObject { ["session_id"] = sessionId, ["command"] = "echo A\necho B" });
+        Assert.False(run.IsError, run.Text);
+        Assert.Equal("echo A\necho B", (string)run.Json!["command"]!);
+        var broadcast = await harness.CallAsync("broadcast_to_group", new JSONObject { ["group"] = "Local", ["command"] = "uptime\nwhoami" });
+        Assert.False(broadcast.IsError, broadcast.Text);
+
+        Assert.Equal([sentCommand, sentBroadcast], sessions.Sent.Select(sent => Utf8(sent.Data)));
+        Assert.Equal(["echo A\necho B", "uptime\nwhoami"], previews);
+    }
+
     [Fact]
     public async Task ReportsADisconnectedSessionWithItsExitCode()
     {
@@ -480,6 +506,22 @@ public sealed class MCPToolRouterTests : IDisposable
         Assert.Equal("10.1.2.3", (string)sshEntry["ssh_host"]!);
         Assert.Equal(2222, (int)sshEntry["ssh_port"]!);
         Assert.Equal(SwiftText.UuidString(ssh.Id), (string)sshEntry["terminal_id"]!);
+    }
+
+    [Fact]
+    public async Task DoesNotKeepACreatedTerminalWhoseProgramCannotStart()
+    {
+        Sessions.StartFailure = "no such folder";
+        var args = new JSONObject { ["unique_name"] = "fresh", ["group"] = "Local", ["kind"] = "local" };
+        var failed = await _harness.CallAsync("create_terminal", args);
+        Assert.True(failed.IsError);
+        Assert.Equal("Failed to start terminal session: no such folder", failed.Text);
+        Assert.Null(_harness.Store.ProfileNamed("fresh"));
+
+        // Saved without opening, it is kept.
+        var saved = await _harness.CallAsync("create_terminal", new JSONObject { ["unique_name"] = "fresh", ["group"] = "Local", ["kind"] = "local", ["open_now"] = false });
+        Assert.False(saved.IsError, saved.Text);
+        Assert.NotNull(_harness.Store.ProfileNamed("fresh"));
     }
 
     [Theory]

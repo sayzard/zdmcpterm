@@ -37,6 +37,9 @@ internal sealed class EchoSessionManager : ITerminalSessionManager
 
     public Dictionary<Guid, string> WorkingDirectories { get; } = [];
 
+    /// <summary>Why <see cref="OpenSession"/> fails, as a program that cannot start; <c>null</c> to open.</summary>
+    public string? StartFailure { get; set; }
+
     public string? WorkingDirectory(Guid sessionId) => WorkingDirectories.GetValueOrDefault(sessionId);
 
     public void SetStatus(Guid sessionId, TerminalSessionStatus status)
@@ -80,6 +83,7 @@ internal sealed class EchoSessionManager : ITerminalSessionManager
 
     public Guid OpenSession(TerminalProfile profile, bool focusTab, bool forceNew)
     {
+        if (StartFailure is { } reason) throw new TerminalSessionException(new TerminalSessionError.FailedToStart(reason));
         lock (_gate)
         {
             var mine = _sessions.Values.Where(s => s.ProfileId == profile.Id).OrderBy(s => s.Index).ToList();

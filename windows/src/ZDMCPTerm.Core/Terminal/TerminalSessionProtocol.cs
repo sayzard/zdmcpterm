@@ -87,6 +87,19 @@ public static class TerminalControlKey
     }
 }
 
+/// <summary>
+/// Line ends for a Windows console. cmd and PowerShell in a pseudoconsole end a line only at a carriage return and
+/// drop a line feed inside one, so "ec\nho x" runs as "echo x" while the risk check sees two lines "ec" and "ho x".
+/// Text meant as lines is sent with each line feed as the carriage return Enter sends, so the shell runs the lines
+/// that were checked (and, as on macOS, "ls\n" runs).
+/// </summary>
+public static class ConsoleLineEnds
+{
+    /// <summary>Each "\r\n" and each lone "\n" as "\r", as a terminal pastes text into a console.</summary>
+    public static string EnterForLineFeeds(string text) =>
+        text.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r');
+}
+
 /// <summary>Why a session call failed. <see cref="Message"/> is localized when read.</summary>
 public abstract record TerminalSessionError
 {
