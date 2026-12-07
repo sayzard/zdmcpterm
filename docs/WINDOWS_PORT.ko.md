@@ -260,7 +260,7 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | 2 | L10n, 모델, 이름 검증, 원자적 쓰기, `WorkspaceStore`, 내보내기/가져오기 | 완료 |
 | 3 | 보안: 위험 명령 분류, 승인 관리자, 특수키 저장소 | 완료 |
 | 4 | 터미널 보조 기능, SSH 설정 파서/명령 생성/감지 | 완료 |
-| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 진행 중: 와이어 형식, 도구 목록, 라우터(macOS 응답 57개로 고정)와 창 없는 세션 관리자 완료. HTTP 서버와 인증, Focus Context 남음 |
+| 5 | MCP 모델, 인증, 레지스트리, 라우터, HTTP 서버, 통합 테스트, Focus Context | 진행 중: 와이어 형식, 도구 목록, 라우터(macOS 응답 57개로 고정), 창 없는 세션 관리자, HTTP 서버와 인증(macOS 응답 136개로 고정) 완료. Focus Context와 stdio 브리지 남음 |
 
 ### 테스트 대응표
 
@@ -286,9 +286,15 @@ macOS 테스트를 수용 기준으로 삼아 단계별로 옮깁니다. 단계�
 | (Windows 포트) MCPToolRouterTests | – | 18 + 26 | 사실 18건과 이론 행 26개: 알림·`initialize`·`ping`·없는 메서드, 도구 21개, 리소스 목록의 이름 인코딩(Foundation `urlPathAllowed`)과 읽기 오류, 퍼센트 디코딩, 분할 창 세션을 이름으로 고르지 않음, 세션 id 접두어, 승인 화면에 지금까지 친 한 줄 전체가 보임, 줄 끝 전송(아래 20), 끊긴 세션의 종료 코드, 브로드캐스트 제외와 읽기 전용, 포커스 세션의 작업 폴더, 목록 필터, 범위 밖 `ssh_port`, 시작하지 못한 터미널을 남기지 않음(아래 19), 나눠 보낸 명령을 셸이 실행할 줄로 판정(아래 26) |
 | (Windows 포트) TerminalControlKeyTests | – | 이론 행 44개 | `send_input`의 `key` 이름. 결합 문자와 켈빈 기호 같은 경계는 Swift로 확인한 값 |
 | (Windows 전용) HeadlessSessionManagerTests | – | 7 + 12 | 실제 cmd/Windows PowerShell(번들/기본 ConPTY)로 명령 실행과 출력, 줄 끝은 CR에서만, 여러 줄 명령과 시작 명령이 판정한 줄 그대로 실행됨(아래 20), 입력 중인 줄을 지우는 키와 남기는 키(아래 26), 종료 코드와 다시 열기, 재연결, 시작하지 못하는 프로그램(아래 19) |
-| SecurityHardeningTests | 3 | – | 5단계 남은 부분(HTTP 서버, `MCPAuthStore`) |
-| MCPServerIntegrationTests, FocusContextTests | 5, 9 | – | 5단계 남은 부분 |
+| MCPHTTPFixtureTests, MCPAuthStoreTests | 2 | 이론 행 2개 + 7 | Swift 서버가 원시 HTTP 요청 136개(인증 변경 3단계를 더해 139단계)에 답한 내용을 `Tests/Fixtures/mcp/http-macos.json`에, `mcp-auth.json`과 클라이언트 설정 문자열, 손으로 쓴 인증 파일 15개를 읽은 결과를 `auth-macos.json`에 고정. 경로와 순서, Bearer 변형, JSON-RPC 본문, 요청 해석(메서드 대소문자, `Content-Length`를 Swift `Int`로 읽기, BOM, 잘못된 UTF-8, 16 KiB 경계, 쓰기 반쪽 닫기), Host 22개, Origin 37개, 인증 변경. JSON 본문은 Swift `JSONEncoder`의 키 순서가 실행마다 달라 해석한 값으로 저장. C#은 같은 바이트를 한 번에, 또 세 번에 나눠 보내 헤더 전체와 본문이 같은지 확인. 다른 것은 아래 27의 Origin 3개. 인증 저장소 추가 5건: 포트가 바뀌어도 토큰 유지, 설정이 없는 파일 교체, 잠긴 파일 때문에 토큰을 바꾸지 않음(32), 파일 권한(Windows는 `%LOCALAPPDATA%` 아래 파일의 ACL이 사용자·SYSTEM·Administrators만인지 일반 권한 실행에서도 확인), Windows 도우미 경로 이스케이프(33). Swift 쪽은 `LocalizationTests` 스위트 |
+| (Windows 포트) MCPHTTPServerTests | – | 9 + 5 | 사실 9건과 이론 행 5개: 127.0.0.1에서만 받음(이 컴퓨터의 다른 주소로는 연결 안 됨)과 상태 변화, 쓰는 중인 포트는 `Failed`, 15초(테스트는 0.3초) 안에 요청을 다 보내지 않으면 답 없이 닫음, 4 MiB + 16 KiB 경계(한 바이트 넘으면 413), 중첩 511단계는 200·512단계와 100,000단계는 400, 스트림 32개 제한과 클라이언트가 닫은 자리 재사용·`Stop`에서 닫기, 라우터 호출이 넘겨받은 스케줄러에서 돌고 승인을 기다리는 동안 다른 요청에 답함(34), 라우터가 처리 중인 요청은 `Stop` 뒤에도 답함, 같은 이름 `create_terminal` 8개 동시 요청에 하나만 생성, `HttpClient`로 `initialize`·`tools/list`·알림·`/health`, macOS `SecurityHardeningTests`의 원시 요청 4개 |
+| (Windows 포트) MCPHTTPRequestReaderTests | – | 4 + 38 | 요청 해석의 정확한 경계: 헤더 16,384/16,385바이트, 빈 줄을 기다리는 한계, 크기 초과를 먼저 판정, `Content-Length` 8가지, Swift `Int(_:)` 규칙 22가지(부호, 64비트 경계, 공백·아랍 숫자·전각 숫자·U+2212 거부), 남는 바이트 무시, 헤더 이름·값 다듬기(탭, NBSP), 결합 문자가 붙은 콜론, BOM 하나만 건너뜀, 잘못된 UTF-8(과잉 길이, 서로게이트) |
+| SecurityHardeningTests | 3 | 1 | 원시 HTTP 부분은 `MCPHTTPServerTests`, 파일 권한은 `MCPAuthStoreTests`와 `WorkspaceStoreTests`가 맡음. 라우터 부분(SSH 옵션 주입, 표준이 아닌 셸 승인, 읽기 전용 그룹, 그룹 이동으로 권한 올리기, 나눠 보낸 `rm -rf`, 특수 키 가리기)은 Windows에서 실제 cmd.exe, 다른 OS에서 메모리 속 세션으로 돌림. 표준이 아닌 셸은 `notepad.exe`, 입력 중인 줄은 `ctrl+u` 대신 `ctrl+c`로 지움(26). cmd.exe가 뜨기 전에 `ctrl+c`가 가면 cmd.exe가 끝나므로(일반 권한 실행에서 재현, macOS의 `/bin/sh`와 SIGINT도 같은 경합) 프롬프트를 기다린 뒤 입력 |
+| (Windows 전용) MCPServerIntegrationTests | 5 | 4 | 실제 cmd.exe로 HTTP 전체 흐름(`HttpClient`), 이름 바꾼 탭 제목, 분할 세션을 세션 id로만 고르기, 끊김 감지와 같은 세션 id로 재연결. 명령 시간 제한은 macOS의 3초 대신 10초, 위험 명령은 `rd /s /q`, 종료는 `echo … & exit 255`. stdio 브리지 테스트는 브리지와 함께 5d에서 옮김 |
+| FocusContextTests | 9 | – | 5단계 남은 부분 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
+
+결과(2026-12-08, HTTP 서버 단계): C# 482개 — Mac 438 통과 / 44 건너뜀(Windows 전용), VM 관리자 권한 482 통과, VM 일반 권한 480 통과 / 2 건너뜀(아래 라우터 단계와 같은 2개). Swift 70개 전체 통과. 일부러 되돌려 실패하는 C# 테스트 수: 라우터 호출을 기본 스케줄러로 1, Origin 사용자 정보를 첫 `@`까지로 2, Origin 스킴 확인 빼기 2, 대괄호 Host 처리 빼기 2, 헤더 콜론을 문자 단위가 아닌 UTF-16 단위로 찾기 3, BOM 건너뛰기 빼기 3, 잠긴 인증 파일을 없는 파일로 보기 1, Bearer 토큰 다듬기 빼기 2.
 
 결과(2026-12-08, 라우터 단계): C# 412개 — Mac 372 통과 / 40 건너뜀(Windows 전용), VM 관리자 권한 412 통과, VM 일반 권한 410 통과 / 2 건너뜀(심볼릭 링크 생성에 개발자 모드나 관리자 권한 필요). Swift 68개 전체 통과. 라우터 픽스처의 기대값 하나를 바꾸면 C# 테스트가 실패하는 것도, 아래 26의 수정(거절 뒤 줄 유지와 `run_command` 판정, `ctrl+u`)을 하나씩 되돌리면 라우터 테스트 2개가, 2048글자 자르기를 되돌리면 1개가 실패하는 것도 확인했습니다. 분류기의 두 차이점(아래 6, 9의 줄바꿈)을 일부러 되돌리면 C# 테스트 6개가, 줄 합치기(9)를 끄면 7개가 실패하는 것도 확인했습니다.
 
@@ -355,11 +361,24 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
     - 키: macOS는 `ctrl+u`, `ctrl+d`도 줄을 지우는 키로 봅니다. cmd와 Windows PowerShell(PSReadLine 없이 확인)은 두 키를 줄에 글자로 넣을 뿐 줄을 지우지 않으므로(VM에서 확인), Windows는 `enter`, `return`, `ctrl+c`만 줄을 끝내는 키로 봅니다. `esc`도 두 셸에서 줄을 지우지만, 셸 밖 프로그램(SSH로 연결한 셸 등)에서는 그렇지 않으므로 넣지 않았습니다.
 
     셸이 이미 지운 글자를 기억하고 있으면 승인 요청이 늘 뿐 막을 명령이 빠지지는 않습니다. macOS도 같은 수정이 필요합니다.
+27. HTTP `Origin` 확인: macOS는 Foundation `URLComponents`로 읽으므로 호스트의 퍼센트 인코딩을 풀고 전각 글자를 IDNA로 바꿉니다. 그래서 `http://%6Cocalhost`, `http://loc%41lhost`, `http://ｌocalhost`를 받습니다. Windows는 엄격한 ASCII 검사로 읽고 애매하면 거부합니다. 스킴은 `http`/`https`(대소문자 무관), `//` 필수, 권한 부분은 ASCII 영숫자와 `-._~!$&'()*+,;=:@%`만, 사용자 정보는 마지막 `@`까지(macOS와 같음), 포트는 숫자만(비어도 됨), 호스트는 글자 그대로 `127.0.0.1`이나 `localhost`(대소문자 무관)여야 합니다. 그 밖의 Origin 34개는 macOS와 같게 답합니다. `http://[::1]:5173` 같은 IPv6 Origin은 양쪽 모두 거부합니다. macOS는 `URLComponents.host`가 대괄호를 남겨(`[::1]`) `::1`과 비교하므로 늘 거부되며, 이는 Foundation 버전에 따라 달라질 수 있습니다. `Host`(대괄호 `[::1]` 허용)는 macOS와 같습니다.
+28. HTTP 메서드 대문자 변환: Swift `uppercased()`는 전체 대소문자 매핑이라 `poﬆ`를 `POST`로 바꿉니다. Windows는 단순 매핑(`ToUpperInvariant`)이라 그런 메서드는 모르는 메서드(404/405)가 됩니다. ASCII가 아닌 메서드에서만 다릅니다.
+29. HTTP 연결 처리:
+    - `Stop`: macOS는 리스너와 스트림만 닫고, 아직 요청을 읽고 있는 연결은 15초 제한까지 계속 읽어 답합니다. Windows는 읽고 있는 연결도 답 없이 닫습니다. 라우터가 이미 처리 중인 요청은 양쪽 모두 끝까지 답합니다.
+    - 스트림(`GET /mcp`): macOS는 클라이언트가 스트림을 닫아도 연결이 실패하기 전에는 알지 못해, 닫힌 스트림이 32개 제한의 자리를 차지할 수 있습니다. Windows는 끝까지 읽다가 닫히면 자리를 비웁니다.
+    - 답을 보낸 뒤: macOS는 바로 연결을 닫으므로, 클라이언트가 아직 보내는 중이면(413 등) 연결이 리셋되어 답을 못 받을 수 있습니다. Windows는 보내는 쪽만 닫고 남은 입력을 최대 2초 읽어 버린 뒤 닫습니다.
+    - 세션 id: macOS는 `initialize`에서 만든 `Mcp-Session-Id`를 집합에 넣고 `DELETE`에서 빼지만 읽지는 않습니다(지우지 않으면 계속 늘어남). Windows는 이 집합을 두지 않습니다. 응답은 같습니다.
+30. 포트: macOS는 `NWListener`에 주소 재사용을 켭니다. Windows는 `ExclusiveAddressUse`로 다른 프로그램이 같은 포트를 함께 열지 못하게 합니다. 쓰는 중인 포트는 양쪽 모두 `Failed` 상태가 되며, Windows의 `Start`는 예외를 던지지 않습니다. 상태 알림(`StateChanged`)은 아무 스레드에서나 오므로 UI는 `Dispatcher`로 넘깁니다.
+31. HTTP 요청 크기와 중첩: 한도(헤더 16 KiB, 본문 4 MiB, 합 4 MiB + 16 KiB 초과는 413)와 판정 순서는 같습니다. JSON 본문의 중첩은 양쪽 모두 512단계부터 400이지만, macOS는 아래와 같이 그보다 얕은 중첩에서 앱이 끝납니다. Windows는 512단계까지 읽고(`Utf8JsonReader`는 재귀하지 않고 `JSONValue`의 재귀는 512단계로 제한) 그 너머는 400입니다.
+32. `mcp-auth.json`을 읽지 못할 때: macOS는 잠김이나 권한 오류도 파일이 없는 것으로 보고 새 토큰을 만들어 저장하므로, 이미 설정한 클라이언트가 모두 401을 받습니다. Windows는 다른 프로그램이 잡고 있는 파일을 공유 읽기로 다섯 번까지 다시 시도한 뒤 `IOException`(권한이면 `UnauthorizedAccessException`)을 호출한 쪽에 던집니다. 파일이 없거나 내용이 설정이 아니면(토큰이 문자열이 아님, 포트가 0~65535 정수가 아님 등, `auth-macos.json`의 15가지) macOS처럼 새 토큰을 만듭니다. 위치는 `%LOCALAPPDATA%\zdmcpterm\mcp-auth.json`(결정 4)이고, 이전 이름(`MCPTerm`) 폴더에서 옮겨 오는 처리는 Windows에 이전 버전이 없으므로 두지 않았습니다. `updatedAt`은 Foundation `Date`처럼 2001-01-01부터의 초(실수)로 쓰고, `DateTimeOffset` 범위 밖 값은 범위 끝으로 읽습니다.
+33. stdio 클라이언트 설정의 도우미 경로: macOS는 경로를 그대로 넣습니다. Windows 경로에는 `\`가 있으므로 JSON 문자열로 이스케이프합니다(`\`, `"`, 제어 문자. `/`는 그대로). 그런 글자가 없는 경로는 macOS와 같은 문자열입니다(픽스처).
+34. 라우터 호출 순서: macOS는 모든 요청을 메인 액터에서 처리하므로 라우터 호출은 `await`에서만 서로 끼어듭니다. Windows 서버는 라우터 호출을 하나씩만 실행하는 `TaskScheduler`에서 돌립니다(기본은 서버 전용 `ConcurrentExclusiveSchedulerPair`, 앱은 UI 스레드의 스케줄러를 넘김). 승인을 기다리는 동안에는 다른 요청에 답합니다. 라우터 안의 `ContinueWith`는 `TaskScheduler.Default`를 쓰고 `ConfigureAwait(false)`는 쓰지 않으므로 이 스케줄러를 벗어나지 않습니다.
 
-1~3, 6, 8, 9의 줄 이음, 26은 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 네 가지가 있습니다.
+1~3, 6, 8, 9의 줄 이음, 26, 29의 스트림 자리, 32는 macOS 앱에도 있는 문제이므로 macOS 쪽에서도 고칠지 따로 정해야 합니다. macOS는 이 밖에도 다음 다섯 가지가 있습니다.
 - `rm -r -f`처럼 플래그를 나눠 쓰면 놓칩니다(Swift에서 확인). Windows에서는 PowerShell 재귀 삭제 패턴(`rm … -r`)이 잡습니다.
 - 사용자 정규식에 시간 제한이 없어, 오래 걸리는 패턴이 메인 스레드를 멈출 수 있습니다.
 - `send_input`이 줄 끝을 알아보는 방법: 라우터는 `text`에 `\r`이나 `\n` 문자가 있으면 입력 중인 줄이 끝났다고 봅니다. Swift에서 `"\r\n"`은 문자 하나이고 `\r`도 `\n`도 아니므로, `"ls\r\n"`으로 끝낸 줄은 끝난 것으로 보지 않습니다(Swift에서 확인). 그래서 다음 `send_input`의 승인 화면과 위험 판정에 앞 줄이 붙어 나옵니다. Windows는 26에 따라 마지막 줄 끝 뒤의 글자만 기억합니다(`MCPToolRouterTests.ApprovalsSeeTheWholeLineTypedSoFar`).
+- 깊게 중첩된 JSON 본문: HTTP 서버가 본문을 디스패치 큐 스레드에서 해석하는데 그 스택이 넘쳐 앱 전체가 끝납니다(Swift에서 확인: 디버그 빌드는 약 250단계부터, 릴리스 빌드는 300단계는 괜찮고 511단계에서 끝남. 메인 스레드에서는 511단계까지 읽고 512단계에서 오류). 유효한 토큰이 있어야 본문까지 가지만, 토큰을 요구하지 않는 설정에서는 로컬의 아무 프로그램이나 앱을 끝낼 수 있습니다. 픽스처에는 100단계만 고정했습니다.
 - 재연결: 세션이 없는 프로필을 `wait_until_connected`로 재연결하면, 새 세션을 열고 그 세션이 아직 연결 중(SSH)이면 재시도 반복문이 프로그램을 한 번 더 시작합니다. Windows도 같게 두었습니다.
 
 ### 알려진 차이 (고치지 않음)
@@ -373,7 +392,8 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 
 ## 9. 다음 단계
 
-1. Core 포팅 5단계(8절)의 남은 부분: HTTP 서버와 인증(`MCPAuthStore`, `SecurityHardeningTests` 3건, `MCPServerIntegrationTests` 5건을 창 없는 세션 관리자로), Focus Context(9건, 현재 폴더가 없을 수 있음). MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
+1. Core 포팅 5단계(8절)의 남은 부분: Focus Context(9건, 현재 폴더가 없을 수 있음)와 stdio 브리지(`zdmcpterm-mcp` 실행 파일, macOS `stdioBridgeForwardsJSONRPCOverStdinStdout` 테스트). MCP 서버는 3단계의 Windows 위험 패턴이 들어간 뒤에만 열 수 있습니다. 5단계와 UI에서 지킬 것:
+   - `MCPHTTPServer`에는 UI 스레드의 스케줄러(`TaskScheduler.FromCurrentSynchronizationContext()`)를 넘기고, 승인 결정(`ApproveOnce`/`Reject`)도 UI 스레드에서 합니다(34). `StateChanged`는 `Dispatcher`로 넘깁니다(30). `MCPAuthStore.LoadOrCreate`가 던지는 예외는 서버를 켜지 않고 사용자에게 알립니다(32).
    - 승인 시간 초과는 타이머 스레드에서 `ApprovalResolved`와 `Changed`를 냅니다. 처리기가 WPF 객체를 직접 건드리면 예외가 처리되지 않아 앱이 끝나므로, 처리기는 `Dispatcher`로 넘겨야 합니다.
    - `Evaluate`에는 전체 시간 제한이 없습니다. 라우터는 `Task.Run`으로 부르고(23), UI에서 직접 부를 때도 UI 스레드 밖에서 부릅니다.
    - GUI 세션 관리자는 `ITerminalSessionManager`를 구현합니다. `LocalTerminalSession`을 잠금 안에서 `Dispose`하지 않습니다(`HeadlessSessionManager`처럼 잠금 안에서 떼어 내고 밖에서 정리). 정리는 읽기 스레드를 기다리고, 읽기 스레드의 출력 처리기가 같은 잠금을 잡을 수 있기 때문입니다. 시작 명령은 `ConsoleLineEnds`로 줄 끝을 바꿔 보냅니다(20).

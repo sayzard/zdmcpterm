@@ -1,0 +1,92 @@
+{
+  "authFile" : "{\n  \"port\" : 24580,\n  \"token\" : \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\n  \"updatedAt\" : 786543210.125\n}",
+  "httpConfig" : "{\n  \"mcpServers\": {\n    \"zdmcpterm\": {\n      \"url\": \"http://127.0.0.1:24580/mcp\",\n      \"headers\": {\n        \"Authorization\": \"Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n      }\n    }\n  }\n}",
+  "httpConfigWithoutAuth" : "{\n  \"mcpServers\": {\n    \"zdmcpterm\": {\n      \"url\": \"http://127.0.0.1:24580/mcp\"\n    }\n  }\n}",
+  "reads" : [
+    {
+      "file" : "{\"port\":24580,\"token\":\"abc\",\"updatedAt\":786543210.125}",
+      "read" : {
+        "port" : 24580,
+        "token" : "abc",
+        "updatedAt" : 786543210.125
+      }
+    },
+    {
+      "file" : "{\"port\":24580,\"token\":\"abc\",\"updatedAt\":786543210}",
+      "read" : {
+        "port" : 24580,
+        "token" : "abc",
+        "updatedAt" : 786543210
+      }
+    },
+    {
+      "file" : "{\"port\":24580.0,\"token\":\"abc\",\"updatedAt\":1}",
+      "read" : {
+        "port" : 24580,
+        "token" : "abc",
+        "updatedAt" : 1
+      }
+    },
+    {
+      "file" : "{\"port\":70000,\"token\":\"abc\",\"updatedAt\":1}",
+      "read" : null
+    },
+    {
+      "file" : "{\"port\":-1,\"token\":\"abc\",\"updatedAt\":1}",
+      "read" : null
+    },
+    {
+      "file" : "{\"port\":\"24580\",\"token\":\"abc\",\"updatedAt\":1}",
+      "read" : null
+    },
+    {
+      "file" : "{\"port\":24580,\"token\":null,\"updatedAt\":1}",
+      "read" : null
+    },
+    {
+      "file" : "{\"port\":24580,\"updatedAt\":1}",
+      "read" : null
+    },
+    {
+      "file" : "{\"port\":24580,\"token\":\"abc\"}",
+      "read" : null
+    },
+    {
+      "file" : "{\"port\":24580,\"token\":\"abc\",\"updatedAt\":1,\"extra\":true}",
+      "read" : {
+        "port" : 24580,
+        "token" : "abc",
+        "updatedAt" : 1
+      }
+    },
+    {
+      "file" : "﻿{\"port\":24580,\"token\":\"abc\",\"updatedAt\":1}",
+      "read" : {
+        "port" : 24580,
+        "token" : "abc",
+        "updatedAt" : 1
+      }
+    },
+    {
+      "file" : "{\"port\":24580,\"token\":\"\",\"updatedAt\":-1.5e3}",
+      "read" : {
+        "port" : 24580,
+        "token" : "",
+        "updatedAt" : -1500
+      }
+    },
+    {
+      "file" : "",
+      "read" : null
+    },
+    {
+      "file" : "[]",
+      "read" : null
+    },
+    {
+      "file" : "{",
+      "read" : null
+    }
+  ],
+  "stdioConfig" : "{\n  \"mcpServers\": {\n    \"zdmcpterm\": {\n      \"command\": \"/Applications/ZDMCPTerm.app/Contents/MacOS/zdmcpterm-mcp\"\n    }\n  }\n}"
+}

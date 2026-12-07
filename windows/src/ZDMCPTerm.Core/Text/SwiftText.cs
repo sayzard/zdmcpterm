@@ -125,6 +125,57 @@ public static class SwiftText
         while (elements.MoveNext()) yield return elements.GetTextElement();
     }
 
+    /// <summary>
+    /// Swift's <c>split(separator:maxSplits:)</c> with empty pieces left out: the text is cut at each grapheme cluster
+    /// that is exactly <paramref name="separator"/>, an empty piece neither appears nor counts toward
+    /// <paramref name="maxSplits"/>, and once that many pieces are cut the rest is one last piece
+    /// (<c>"::80"</c> gives <c>["80"]</c>, <c>"a::b"</c> with one split gives <c>["a", ":b"]</c>).
+    /// </summary>
+    public static List<string> Split(string text, char separator, int maxSplits = int.MaxValue)
+    {
+        var pieces = new List<string>();
+        if (text.Length == 0) return pieces;
+        if (maxSplits == 0)
+        {
+            pieces.Add(text);
+            return pieces;
+        }
+        var start = 0;
+        var index = 0;
+        while (index < text.Length)
+        {
+            var length = StringInfo.GetNextTextElementLength(text.AsSpan(index));
+            if (length == 1 && text[index] == separator)
+            {
+                var cut = index > start;
+                if (cut) pieces.Add(text[start..index]);
+                index += 1;
+                start = index;
+                if (cut && pieces.Count == maxSplits) break;
+                continue;
+            }
+            index += length;
+        }
+        if (start < text.Length) pieces.Add(text[start..]);
+        return pieces;
+    }
+
+    /// <summary>
+    /// Swift's <c>firstIndex(of:)</c> for an ASCII <paramref name="character"/>: the UTF-16 offset of the first grapheme
+    /// cluster that is exactly that character, or -1 (<c>":\u0301"</c> is one cluster, so it holds no colon).
+    /// </summary>
+    public static int FirstIndexOf(string text, char character)
+    {
+        var index = 0;
+        while (index < text.Length)
+        {
+            var length = StringInfo.GetNextTextElementLength(text.AsSpan(index));
+            if (length == 1 && text[index] == character) return index;
+            index += length;
+        }
+        return -1;
+    }
+
     /// <summary>Swift's <c>lowercased()</c> for the comparisons the app makes: culture-independent.</summary>
     public static string Lower(string text) => text.ToLowerInvariant();
 

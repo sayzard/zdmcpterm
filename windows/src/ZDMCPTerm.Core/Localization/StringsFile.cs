@@ -31,7 +31,7 @@ public static class StringsFile
     {
         while (i < text.Length)
         {
-            if (char.IsWhiteSpace(text[i]) || text[i] == '﻿')
+            if (char.IsWhiteSpace(text[i]) || text[i] == '\uFEFF')
             {
                 i++;
             }

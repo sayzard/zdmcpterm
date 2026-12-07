@@ -98,7 +98,7 @@ public abstract record JSONValue
     /// <exception cref="FormatException">The bytes are not one JSON value as the macOS app reads it.</exception>
     public static JSONValue Parse(ReadOnlySpan<byte> utf8)
     {
-        if (utf8.StartsWith("﻿"u8)) utf8 = utf8[3..];
+        if (utf8.StartsWith("\uFEFF"u8)) utf8 = utf8[3..];
         var reader = new Utf8JsonReader(utf8, new JsonReaderOptions
         {
             AllowTrailingCommas = true,

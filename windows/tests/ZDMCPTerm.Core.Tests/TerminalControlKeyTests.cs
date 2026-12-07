@@ -52,13 +52,13 @@ public sealed class TerminalControlKeyTests
     [InlineData("ctrl+")]
     [InlineData("c-")]
     [InlineData("ctrl+á")]
-    // A combining mark joins the character before it: "+́" is not "+", and "á" is not "a".
-    [InlineData("ctrl+́a")]
-    [InlineData("ctrl+á")]
-    [InlineData("c-́b")]
+    // A combining mark joins the character before it: "+\u0301" is not "+", and "a\u0301" is not "a".
+    [InlineData("ctrl+\u0301a")]
+    [InlineData("ctrl+a\u0301")]
+    [InlineData("c-\u0301b")]
     [InlineData("ctrl+\r\n")]
-    // A byte order mark is not white space, and "énter" is not "enter".
-    [InlineData("﻿enter")]
-    [InlineData("énter")]
+    // A byte order mark is not white space, and "e\u0301nter" is not "enter".
+    [InlineData("\uFEFFenter")]
+    [InlineData("e\u0301nter")]
     public void RefusesOtherNames(string name) => Assert.Null(TerminalControlKey.Encode(name));
 }

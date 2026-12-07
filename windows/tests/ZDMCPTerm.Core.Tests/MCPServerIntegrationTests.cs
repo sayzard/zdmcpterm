@@ -1,0 +1,347 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Runtime.Versioning;
+using System.Text;
+using System.Text.Json.Nodes;
+using ZDMCPTerm.Core.Localization;
+using ZDMCPTerm.Core.MCP;
+using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.Terminal;
+using ZDMCPTerm.Core.Text;
+
+namespace ZDMCPTerm.Core.Tests;
+
+/// <summary>
+/// Port of the macOS <c>MCPServerIntegrationTests</c> with real <c>cmd.exe</c> sessions in a pseudoconsole, so
+/// Windows only. The macOS stdio bridge test waits for the bridge (Core porting slice 5d). Commands get 10 seconds
+/// where macOS gives 3, for a console starting on a loaded machine; <c>/bin/sh</c> lines are written for cmd.
+/// </summary>
+[SupportedOSPlatform("windows")]
+[Collection(nameof(LanguageCollection))]
+public sealed class MCPServerIntegrationTests : IDisposable
+{
+    private readonly AppLanguage _previousLanguage = L10n.Language;
+    private readonly RouterHarness _harness;
+
+    public MCPServerIntegrationTests()
+    {
+        L10n.SetLanguage(AppLanguage.English);
+        _harness = new RouterHarness(OperatingSystem.IsWindows() ? new HeadlessSessionManager() : new EchoSessionManager());
+    }
+
+    public void Dispose()
+    {
+        _harness.Dispose();
+        L10n.SetLanguage(_previousLanguage);
+    }
+
+    private static void RequireWindows() => Assert.SkipUnless(OperatingSystem.IsWindows(), "needs Windows ConPTY");
+
+    private HeadlessSessionManager Sessions => (HeadlessSessionManager)_harness.Sessions;
+
+    private Task<ToolCallResult> Call(string name, JSONObject arguments) => _harness.CallAsync(name, arguments);
+
+    [Fact]
+    public async Task FullStreamableHTTPFlowWithAuthAndRealConsole()
+    {
+        RequireWindows();
+        _harness.Mode = MCPSecurityMode.Smart;
+        var rejecting = true;
+        _harness.Approvals.ApprovalRequested += request =>
+        {
+            if (rejecting) _harness.Approvals.Reject(request.Id, "Blocked in integration test");
+            else _harness.Approvals.ApproveOnce(request.Id);
+        };
+        var token = $"test-secret-token-{Guid.NewGuid()}";
+        using var server = new MCPHTTPServer(_harness.Router, token, requireAuthToken: true);
+        server.Start(0);
+        var endpoint = $"http://127.0.0.1:{server.BoundPort}/mcp";
+        using var client = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+
+        async Task<HttpResponseMessage> Send(JSONObject payload, bool authorized = true)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes(new JSONValue.Object(payload).ToJson())),
+            };
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            if (authorized) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return await client.SendAsync(request, TestContext.Current.CancellationToken);
+        }
+
+        async Task<JsonNode> Rpc(int id, string method, JSONObject? parameters = null)
+        {
+            var payload = new JSONObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };
+            if (parameters is not null) payload["params"] = parameters;
+            using var response = await Send(payload);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["result"]!;
+        }
+
+        Task<JsonNode> Tool(int id, string name, JSONObject arguments) =>
+            Rpc(id, "tools/call", new JSONObject { ["name"] = name, ["arguments"] = arguments });
+
+        static string TextOf(JsonNode result) => (string?)result["content"]?[0]?["text"] ?? "";
+
+        // 1. Unauthorized request rejected with 401
+        using (var unauthorized = await Send(new JSONObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" }, authorized: false))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        }
+
+        // 2. initialize
+        var initPayload = new JSONObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = 1,
+            ["method"] = "initialize",
+            ["params"] = new JSONObject
+            {
+                ["protocolVersion"] = "2025-03-26",
+                ["capabilities"] = new JSONObject(),
+                ["clientInfo"] = new JSONObject { ["name"] = "test", ["version"] = "1.0" },
+            },
+        };
+        using (var initialized = await Send(initPayload))
+        {
+            Assert.Equal(HttpStatusCode.OK, initialized.StatusCode);
+            Assert.True(initialized.Headers.Contains("Mcp-Session-Id"));
+            var body = JsonNode.Parse(await initialized.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+            Assert.Equal("zdmcpterm", (string?)body["result"]!["serverInfo"]!["name"]);
+        }
+
+        // 3. tools/list -> all 21 tools
+        var tools = (await Rpc(2, "tools/list"))["tools"]!.AsArray().Select(tool => (string?)tool!["name"]).ToList();
+        Assert.Equal(21, tools.Count);
+        foreach (var name in new[]
+                 {
+                     "read_focused_terminal", "reconnect_terminal", "list_special_keys", "send_special_key", "request_terminal_approval",
+                     "request_special_key_approval", "list_terminal_snapshots", "export_terminals", "import_terminals", "reset_terminals",
+                 })
+        {
+            Assert.Contains(name, tools);
+        }
+
+        // 4. create_terminal -> a real cmd.exe console
+        var created = await Tool(3, "create_terminal", new JSONObject
+        {
+            ["unique_name"] = "mcp-runner", ["group"] = "Automation", ["kind"] = "local", ["shell"] = TestSessions.Shell, ["open_now"] = true,
+        });
+        Assert.Equal(false, (bool?)created["isError"]);
+        var profile = _harness.Store.ProfileNamed("mcp-runner")!;
+        var terminalId = SwiftText.UuidString(profile.Id);
+
+        var duplicate = await Tool(4, "create_terminal", new JSONObject { ["unique_name"] = "MCP-RUNNER", ["group"] = "Automation", ["kind"] = "local" });
+        Assert.Equal(true, (bool?)duplicate["isError"]);
+
+        // 5. run_command by terminal_id alone
+        var run = await Tool(5, "run_command", new JSONObject
+        {
+            ["terminal_id"] = terminalId, ["command"] = "echo HELLO_FROM_MCP_INTEGRATION", ["timeout_seconds"] = 10,
+        });
+        Assert.Equal(false, (bool?)run["isError"]);
+        Assert.Contains("HELLO_FROM_MCP_INTEGRATION", TextOf(run));
+        Assert.Contains(terminalId, TextOf(run));
+
+        // 6. read_terminal_screen by #short_id
+        var screen = await Tool(6, "read_terminal_screen", new JSONObject { ["terminal_id"] = $"#{profile.ShortId}", ["lines"] = 50 });
+        Assert.Contains("HELLO_FROM_MCP_INTEGRATION", TextOf(screen));
+
+        // 7. A dangerous command asks first; rejected
+        var danger = await Tool(7, "run_command", new JSONObject { ["unique_name"] = "mcp-runner", ["command"] = @"rd /s /q C:\zdmcpterm-nonexistent" });
+        Assert.Equal(true, (bool?)danger["isError"]);
+        Assert.Contains("USER_REJECTED", TextOf(danger));
+
+        // 8. broadcast_to_group across two consoles, approved
+        var second = await Tool(8, "create_terminal", new JSONObject
+        {
+            ["unique_name"] = "mcp-runner-2", ["group"] = "Automation", ["kind"] = "local", ["shell"] = TestSessions.Shell, ["open_now"] = true,
+        });
+        Assert.Equal(false, (bool?)second["isError"]);
+        rejecting = false;
+        var broadcast = await Tool(9, "broadcast_to_group", new JSONObject { ["group"] = "Automation", ["command"] = "echo BROADCAST_OK_99" });
+        Assert.Equal(false, (bool?)broadcast["isError"]);
+        var clock = Stopwatch.StartNew();
+        string screen2;
+        do
+        {
+            await Task.Delay(300, TestContext.Current.CancellationToken);
+            screen2 = TextOf(await Tool(10, "read_terminal_screen", new JSONObject { ["unique_name"] = "mcp-runner-2", ["lines"] = 50 }));
+        }
+        while (!screen2.Contains("BROADCAST_OK_99", StringComparison.Ordinal) && clock.Elapsed < TimeSpan.FromSeconds(10));
+        Assert.Contains("BROADCAST_OK_99", screen2);
+
+        // 9. close_terminal ends both consoles
+        Assert.Equal(false, (bool?)(await Tool(11, "close_terminal", new JSONObject { ["unique_name"] = "mcp-runner" }))["isError"]);
+        Assert.Equal(false, (bool?)(await Tool(12, "close_terminal", new JSONObject { ["unique_name"] = "mcp-runner-2" }))["isError"]);
+    }
+
+    [Fact]
+    public async Task ListTerminalsReportsRenamedTabTitles()
+    {
+        RequireWindows();
+        _harness.Mode = MCPSecurityMode.Smart;
+        var create = await Call("create_terminal", new JSONObject
+        {
+            ["unique_name"] = "titled-host", ["group"] = "TitleTest", ["kind"] = "local", ["shell"] = TestSessions.Shell, ["open_now"] = true,
+        });
+        Assert.False(create.IsError, create.Text);
+        var session1 = (string)create.Json!["session_id"]!;
+        var open2 = await Call("open_terminal", new JSONObject { ["unique_name"] = "titled-host", ["new_session"] = true });
+        Assert.False(open2.IsError, open2.Text);
+        var session2 = (string)open2.Json!["session_id"]!;
+
+        // The user renames the second tab.
+        Sessions.SetCustomTitle("  log tail  ", Guid.Parse(session2));
+        var items = (await Call("list_terminals", new JSONObject { ["group"] = "TitleTest" })).Json!["terminals"]!.AsArray();
+        var first = items.Single(item => (string?)item!["session_id"] == session1)!;
+        var renamed = items.Single(item => (string?)item!["session_id"] == session2)!;
+        Assert.Equal("titled-host", (string?)first["title"]);
+        Assert.Null(first["custom_title"]);
+        Assert.Equal("log tail", (string?)renamed["title"]);
+        Assert.Equal("log tail", (string?)renamed["custom_title"]);
+
+        // Ambiguity errors name each pane by its tab title.
+        var ambiguous = await Call("run_command", new JSONObject { ["unique_name"] = "titled-host", ["command"] = "echo SHOULD_NOT_RUN" });
+        Assert.True(ambiguous.IsError);
+        Assert.Contains("\"log tail\"", ambiguous.Text);
+        Assert.Contains("\"titled-host\"", ambiguous.Text);
+
+        // Clearing the title restores the default name.
+        Sessions.SetCustomTitle("", Guid.Parse(session2));
+        var relisted = (await Call("list_terminals", new JSONObject { ["group"] = "TitleTest" })).Json!["terminals"]!.AsArray()
+            .Single(item => (string?)item!["session_id"] == session2)!;
+        Assert.Equal("titled-host #2", (string?)relisted["title"]);
+        Assert.Null(relisted["custom_title"]);
+
+        Sessions.CloseSessions(_harness.Store.ProfileNamed("titled-host")!.Id);
+    }
+
+    [Fact]
+    public async Task MultipleSplitSessionsForSameProfileRouteStrictlyBySessionId()
+    {
+        RequireWindows();
+        _harness.Mode = MCPSecurityMode.Smart;
+        var create = await Call("create_terminal", new JSONObject
+        {
+            ["unique_name"] = "shared-host", ["group"] = "SplitTest", ["kind"] = "local", ["shell"] = TestSessions.Shell, ["open_now"] = true,
+        });
+        Assert.False(create.IsError, create.Text);
+        var session1 = (string)create.Json!["session_id"]!;
+        var short1 = (string)create.Json!["short_id"]!;
+
+        var open2 = await Call("open_terminal", new JSONObject { ["unique_name"] = "shared-host", ["new_session"] = true });
+        Assert.False(open2.IsError, open2.Text);
+        var session2 = (string)open2.Json!["session_id"]!;
+        var short2 = (string)open2.Json!["short_id"]!;
+        Assert.NotEqual(session1, session2);
+        Assert.Equal(2, (int?)open2.Json!["session_index"]);
+
+        var items = (await Call("list_terminals", new JSONObject { ["group"] = "SplitTest" })).Json!["terminals"]!.AsArray();
+        Assert.Equal(2, items.Count);
+        Assert.Equal(new HashSet<string?> { session1, session2 }, items.Select(item => (string?)item!["session_id"]).ToHashSet());
+        Assert.Equal(new HashSet<int?> { 1, 2 }, items.Select(item => (int?)item!["session_index"]).ToHashSet());
+
+        var ambiguous = await Call("run_command", new JSONObject { ["unique_name"] = "shared-host", ["command"] = "echo SHOULD_NOT_MIX" });
+        Assert.True(ambiguous.IsError);
+        Assert.Contains(session1, ambiguous.Text);
+        Assert.Contains(session2, ambiguous.Text);
+
+        var run1 = await Call("run_command", new JSONObject { ["session_id"] = session1, ["command"] = "echo PANE_ONE_ONLY", ["timeout_seconds"] = 10 });
+        Assert.False(run1.IsError, run1.Text);
+        Assert.Contains("PANE_ONE_ONLY", run1.Text);
+        var run2 = await Call("run_command", new JSONObject { ["terminal_id"] = $"#{short2}", ["command"] = "echo PANE_TWO_ONLY", ["timeout_seconds"] = 10 });
+        Assert.False(run2.IsError, run2.Text);
+        Assert.Contains("PANE_TWO_ONLY", run2.Text);
+
+        var screen1 = await Call("read_terminal_screen", new JSONObject { ["session_id"] = $"#{short1}", ["lines"] = 50 });
+        var screen2 = await Call("read_terminal_screen", new JSONObject { ["session_id"] = session2, ["lines"] = 50 });
+        Assert.Contains("PANE_ONE_ONLY", screen1.Text);
+        Assert.DoesNotContain("PANE_TWO_ONLY", screen1.Text);
+        Assert.Contains("PANE_TWO_ONLY", screen2.Text);
+        Assert.DoesNotContain("PANE_ONE_ONLY", screen2.Text);
+
+        Assert.False((await Call("close_terminal", new JSONObject { ["session_id"] = session1 })).IsError);
+        var remaining = (await Call("list_terminals", new JSONObject { ["group"] = "SplitTest" })).Json!["terminals"]!.AsArray();
+        var left = Assert.Single(remaining)!;
+        Assert.Equal(session2, (string?)left["session_id"]);
+        Assert.Equal("running", (string?)left["status"]);
+
+        await Call("close_terminal", new JSONObject { ["session_id"] = session2 });
+    }
+
+    [Fact]
+    public async Task DisconnectDetectionAndInPlaceReconnectAcrossSimulatedReboot()
+    {
+        RequireWindows();
+        _harness.Mode = MCPSecurityMode.AutoApprove;
+        var create = await Call("create_terminal", new JSONObject
+        {
+            ["unique_name"] = "reboot-box", ["group"] = "InstallTest", ["kind"] = "local", ["shell"] = TestSessions.Shell, ["open_now"] = true,
+        });
+        Assert.False(create.IsError, create.Text);
+        var sessionId = (string)create.Json!["session_id"]!;
+
+        // A remote reboot ends the shell with exit code 255.
+        var reboot = await Call("run_command", new JSONObject
+        {
+            ["session_id"] = sessionId, ["command"] = "echo REBOOTING_NOW & exit 255", ["timeout_seconds"] = 10,
+        });
+        Assert.False(reboot.IsError, reboot.Text);
+        Assert.Equal("disconnected", (string?)reboot.Json!["status"]);
+        Assert.Equal(true, (bool?)reboot.Json!["disconnected"]);
+        Assert.Equal(false, (bool?)reboot.Json!["connected"]);
+        Assert.Equal(255, (int?)reboot.Json!["exit_code"]);
+        Assert.Contains("reconnect_terminal", (string?)reboot.Json!["hint"] ?? "");
+
+        var screen = await Call("read_terminal_screen", new JSONObject { ["session_id"] = sessionId });
+        Assert.False(screen.IsError);
+        Assert.Equal(true, (bool?)screen.Json!["disconnected"]);
+        Assert.Equal(255, (int?)screen.Json!["exit_code"]);
+        var output = await Call("read_terminal_output", new JSONObject { ["session_id"] = sessionId, ["since_seq"] = 0 });
+        Assert.False(output.IsError);
+        Assert.Equal(true, (bool?)output.Json!["disconnected"]);
+        Assert.Equal(255, (int?)output.Json!["exit_code"]);
+        var listed = Assert.Single((await Call("list_terminals", new JSONObject { ["group"] = "InstallTest" })).Json!["terminals"]!.AsArray())!;
+        Assert.Equal("disconnected", (string?)listed["status"]);
+        Assert.Equal(true, (bool?)listed["disconnected"]);
+        Assert.Equal(255, (int?)listed["exit_code"]);
+
+        var blockedRun = await Call("run_command", new JSONObject { ["session_id"] = sessionId, ["command"] = "ver" });
+        Assert.True(blockedRun.IsError);
+        Assert.Contains("SESSION_DISCONNECTED", blockedRun.Text);
+        Assert.Contains("reconnect_terminal", blockedRun.Text);
+        var blockedSend = await Call("send_input", new JSONObject { ["session_id"] = sessionId, ["text"] = "dir\n" });
+        Assert.True(blockedSend.IsError);
+        Assert.Contains("SESSION_DISCONNECTED", blockedSend.Text);
+
+        // reconnect_terminal reconnects in place, keeping the session id.
+        var reconnected = await Call("reconnect_terminal", new JSONObject
+        {
+            ["session_id"] = sessionId, ["wait_until_connected"] = true, ["timeout_seconds"] = 10,
+        });
+        Assert.False(reconnected.IsError, reconnected.Text);
+        Assert.Equal(true, (bool?)reconnected.Json!["reconnected"]);
+        Assert.Equal(true, (bool?)reconnected.Json!["connected"]);
+        Assert.Equal("running", (string?)reconnected.Json!["status"]);
+        Assert.Equal(sessionId, (string?)reconnected.Json!["session_id"]);
+        Assert.Equal(1, (int?)reconnected.Json!["attempts"]);
+
+        var already = await Call("reconnect_terminal", new JSONObject { ["session_id"] = sessionId });
+        Assert.False(already.IsError);
+        Assert.Equal(true, (bool?)already.Json!["already_connected"]);
+        Assert.Equal(true, (bool?)already.Json!["connected"]);
+
+        var after = await Call("run_command", new JSONObject
+        {
+            ["session_id"] = sessionId, ["command"] = "echo POST_REBOOT_INSTALL_OK", ["timeout_seconds"] = 10,
+        });
+        Assert.False(after.IsError, after.Text);
+        Assert.Equal(false, (bool?)after.Json!["disconnected"]);
+        Assert.Equal("running", (string?)after.Json!["status"]);
+        Assert.Contains("POST_REBOOT_INSTALL_OK", after.Text);
+
+        await Call("close_terminal", new JSONObject { ["session_id"] = sessionId });
+    }
+}
