@@ -13,11 +13,22 @@ namespace ZDMCPTerm.Tools.KeyDriver;
 /// <para>Steps: <c>text:echo hi</c> (ASCII through the keyboard layout), <c>keys:gks</c> (letter keys, which the
 /// Korean IME composes in Hangul mode), <c>key:Enter</c>, <c>chord:Ctrl+C</c>, <c>hangul:on</c> / <c>hangul:off</c>,
 /// <c>gap:25</c> (milliseconds between keys), <c>wait:500</c>, <c>size:1000x700</c> (the target window's outer size
-/// in pixels), <c>invoke:approval-1a2b3c4d-once</c> (presses the button with that automation id in any window of the
-/// target's process, such as a dialog, with UI Automation; for buttons that take no focus).</para>
+/// in pixels).</para>
+/// <para>UI Automation steps, which send no input, on the element with that automation id in any window of the
+/// target's process (a dialog, a menu): <c>invoke:approval-1a2b3c4d-once</c> (presses a button, also one that takes
+/// no focus), <c>set:profile-name=web-1</c> (a text box's value), <c>focus:sidebar-search</c>,
+/// <c>select:profile-kind-ssh</c> (a radio button or a list or combo box item), <c>expand:profile-group</c> /
+/// <c>collapse:…</c> (a combo box or a submenu), <c>toggle:profile-open-after=off</c> (a check box).</para>
+/// <para>Mouse steps, for what only the mouse reaches (context menus, dragging): <c>click:id</c>, <c>rclick:id</c>
+/// (the element's centre), <c>drag:tab-2>tab-1@0.25</c> (from one element's centre to a point of another, at that
+/// fraction of its height, 0.5 when left out). An element is pressed only where it is shown: UI Automation must find
+/// it, or something inside it, at that point; a clipped or covered element stops the run.</para>
 /// <para>SendInput goes to whatever window is in the foreground, so every key is sent only after checking that
-/// the target window is the foreground window; the run stops at the first key that would go elsewhere. The target
-/// is brought to the front before the first key; a run of other steps leaves the foreground alone.</para>
+/// the target window is the foreground window, and every mouse event only after checking that both the foreground
+/// window and the window under the pointer belong to the target's process; the run stops at the first event that
+/// would go elsewhere. The target is brought to the front before the first key or mouse step; a run of other steps
+/// leaves the foreground alone. Coordinates are physical pixels: the driver is per-monitor DPI aware, as UI
+/// Automation's rectangles are.</para>
 /// <para>Run it in the signed-in desktop session (<c>scripts/windows-vm.sh drive</c>).</para>
 /// </remarks>
 internal static unsafe partial class Program
@@ -40,6 +51,8 @@ internal static unsafe partial class Program
                 default: steps.Add(args[i]); break;
             }
         }
+        // UI Automation's rectangles, WindowFromPoint and SendInput then share physical pixels on a scaled display.
+        SetProcessDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
         try
         {
             _target = Process.GetProcessesByName(process).Select(p => p.MainWindowHandle).FirstOrDefault(h => h != 0);
@@ -65,7 +78,7 @@ internal static unsafe partial class Program
         Log($"step {step}");
         var colon = step.IndexOf(':');
         var (kind, value) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
-        if (kind is "text" or "keys" or "key" or "chord" or "hangul" && !_foregroundTaken)
+        if (kind is "text" or "keys" or "key" or "chord" or "hangul" or "click" or "rclick" or "drag" && !_foregroundTaken)
         {
             TakeForeground();
             _foregroundTaken = true;
@@ -110,17 +123,49 @@ internal static unsafe partial class Program
             case "invoke":
                 Invoke(value);
                 break;
+            case "set":
+                var equals = value.IndexOf('=');
+                if (equals < 0) throw new ArgumentException($"set needs id=text: {step}");
+                SetValue(value[..equals], value[(equals + 1)..]);
+                break;
+            case "focus":
+                Find(value).Element.SetFocus();
+                Log($"focused {value}");
+                break;
+            case "select":
+                Pattern<SelectionItemPattern>(value, SelectionItemPattern.Pattern).Select();
+                Log($"selected {value}");
+                break;
+            case "expand":
+                Pattern<ExpandCollapsePattern>(value, ExpandCollapsePattern.Pattern).Expand();
+                Log($"expanded {value}");
+                break;
+            case "collapse":
+                Pattern<ExpandCollapsePattern>(value, ExpandCollapsePattern.Pattern).Collapse();
+                Log($"collapsed {value}");
+                break;
+            case "toggle":
+                Toggle(value);
+                break;
+            case "click":
+                Click(Centre(value), right: false);
+                break;
+            case "rclick":
+                Click(Centre(value), right: true);
+                break;
+            case "drag":
+                Drag(value);
+                break;
             default:
                 throw new ArgumentException($"unknown step {step}");
         }
     }
 
     /// <summary>
-    /// Presses the button <paramref name="automationId"/> of the target's process with UI Automation's Invoke, waiting
-    /// up to 5 seconds for it to appear. No input is sent. A dialog is a window of its own, so every top-level window
-    /// of the process is searched.
+    /// The element <paramref name="automationId"/> of the target's process, waiting up to 5 seconds for it to appear.
+    /// A dialog and a menu are windows of their own, so every top-level window of the process is searched.
     /// </summary>
-    private static void Invoke(string automationId)
+    private static (AutomationElement Element, AutomationElement Window) Find(string automationId)
     {
         GetWindowThreadProcessId(_target, out var processId);
         var ofProcess = new PropertyCondition(AutomationElement.ProcessIdProperty, (int)processId);
@@ -130,18 +175,147 @@ internal static unsafe partial class Program
         {
             foreach (AutomationElement window in AutomationElement.RootElement.FindAll(TreeScope.Children, ofProcess))
             {
-                if (window.FindFirst(TreeScope.Descendants, withId) is not { } element) continue;
-                if (!element.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern))
-                {
-                    throw new InvalidOperationException($"{automationId} cannot be invoked");
-                }
-                ((InvokePattern)pattern).Invoke();
-                Log($"invoked {automationId} in \"{window.Current.Name}\"");
-                return;
+                if (window.FindFirst(TreeScope.Descendants, withId) is { } element) return (element, window);
             }
             if (clock.Elapsed > TimeSpan.FromSeconds(5)) throw new InvalidOperationException($"no element {automationId}");
             Thread.Sleep(200);
         }
+    }
+
+    private static T Pattern<T>(string automationId, AutomationPattern which) where T : BasePattern
+    {
+        var (element, _) = Find(automationId);
+        if (!element.TryGetCurrentPattern(which, out var pattern))
+        {
+            throw new InvalidOperationException($"{automationId} has no {which.ProgrammaticName}");
+        }
+        return (T)pattern;
+    }
+
+    /// <summary>Presses the button <paramref name="automationId"/> with UI Automation's Invoke. No input is sent.</summary>
+    private static void Invoke(string automationId)
+    {
+        Pattern<InvokePattern>(automationId, InvokePattern.Pattern).Invoke();
+        Log($"invoked {automationId}");
+    }
+
+    private static void SetValue(string automationId, string text)
+    {
+        Pattern<ValuePattern>(automationId, ValuePattern.Pattern).SetValue(text);
+        Log($"set {automationId}");
+    }
+
+    /// <summary><c>id</c> toggles once; <c>id=on</c> / <c>id=off</c> toggles until the check box is in that state.</summary>
+    private static void Toggle(string value)
+    {
+        var equals = value.IndexOf('=');
+        var automationId = equals < 0 ? value : value[..equals];
+        var toggle = Pattern<TogglePattern>(automationId, TogglePattern.Pattern);
+        if (equals < 0)
+        {
+            toggle.Toggle();
+        }
+        else
+        {
+            var wanted = value[(equals + 1)..] == "on" ? ToggleState.On : ToggleState.Off;
+            for (var i = 0; i < 3 && toggle.Current.ToggleState != wanted; i++) toggle.Toggle();
+            if (toggle.Current.ToggleState != wanted) throw new InvalidOperationException($"{automationId} stays {toggle.Current.ToggleState}");
+        }
+        Log($"toggled {automationId}: {toggle.Current.ToggleState}");
+    }
+
+    /// <summary>A point of the element, in physical screen pixels: its centre, or <paramref name="heightFraction"/> of
+    /// the way down.</summary>
+    private static (int X, int Y) Centre(string automationId, double heightFraction = 0.5)
+    {
+        var (element, _) = Find(automationId);
+        var bounds = element.Current.BoundingRectangle;
+        if (bounds.IsEmpty || bounds.Width < 1 || bounds.Height < 1) throw new InvalidOperationException($"{automationId} is not on screen");
+        var point = ((int)(bounds.X + bounds.Width / 2), (int)(bounds.Y + bounds.Height * heightFraction));
+        // UI Automation gives an element's whole bounds also where a scroller clips it or another element covers it:
+        // the mouse goes only where the element itself is hit.
+        if (!IsHitAt(element, point)) throw new InvalidOperationException($"{automationId} is clipped or covered at {point.Item1},{point.Item2}");
+        return point;
+    }
+
+    private static bool IsHitAt(AutomationElement element, (int X, int Y) point)
+    {
+        var walker = TreeWalker.RawViewWalker;
+        for (var node = AutomationElement.FromPoint(new System.Windows.Point(point.X, point.Y)); node is not null; node = walker.GetParent(node))
+        {
+            if (Automation.Compare(node, element)) return true;
+        }
+        return false;
+    }
+
+    private static void Click((int X, int Y) point, bool right)
+    {
+        Mouse(point, MouseEventFMove);
+        Mouse(point, right ? MouseEventFRightDown : MouseEventFLeftDown);
+        Mouse(point, right ? MouseEventFRightUp : MouseEventFLeftUp);
+        Thread.Sleep(_gap * 3);
+        Log($"{(right ? "right-" : "")}clicked at {point.X},{point.Y}");
+    }
+
+    /// <summary><c>from>to</c> or <c>from>to@fraction</c>: presses on one element, moves in steps (WPF starts a drag
+    /// only after the pointer moves a few pixels while pressed) and lets go over the other.</summary>
+    private static void Drag(string value)
+    {
+        var arrow = value.IndexOf('>');
+        if (arrow < 0) throw new ArgumentException($"drag needs from>to: {value}");
+        var to = value[(arrow + 1)..];
+        var fraction = 0.5;
+        var at = to.IndexOf('@');
+        if (at >= 0)
+        {
+            fraction = double.Parse(to[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+            to = to[..at];
+        }
+        var start = Centre(value[..arrow]);
+        var end = Centre(to, fraction);
+        Mouse(start, MouseEventFMove);
+        Mouse(start, MouseEventFLeftDown);
+        Thread.Sleep(100);
+        const int Steps = 12;
+        for (var i = 1; i <= Steps; i++)
+        {
+            Mouse((start.X + (end.X - start.X) * i / Steps, start.Y + (end.Y - start.Y) * i / Steps), MouseEventFMove);
+            Thread.Sleep(40);
+        }
+        Thread.Sleep(150);
+        Mouse(end, MouseEventFLeftUp);
+        Thread.Sleep(_gap * 3);
+        Log($"dragged {start.X},{start.Y} to {end.X},{end.Y}");
+    }
+
+    /// <summary>One mouse event at a physical screen point, sent only while the foreground window and the window under
+    /// the point both belong to the target's process.</summary>
+    private static void Mouse((int X, int Y) point, uint flags)
+    {
+        GetWindowThreadProcessId(_target, out var processId);
+        var foreground = GetForegroundWindow();
+        GetWindowThreadProcessId(GetAncestor(foreground, GaRoot), out var foregroundProcess);
+        if (foregroundProcess != processId) throw new InvalidOperationException($"foreground is {Describe(foreground)}, not the target's");
+        var under = WindowFromPoint(new Point { X = point.X, Y = point.Y });
+        GetWindowThreadProcessId(GetAncestor(under, GaRoot), out var underProcess);
+        if (underProcess != processId) throw new InvalidOperationException($"{point.X},{point.Y} is over {Describe(under)}, not the target's");
+
+        // Absolute coordinates run 0..65535 over the virtual screen.
+        var left = GetSystemMetrics(SmXVirtualScreen);
+        var top = GetSystemMetrics(SmYVirtualScreen);
+        var width = Math.Max(1, GetSystemMetrics(SmCxVirtualScreen) - 1);
+        var height = Math.Max(1, GetSystemMetrics(SmCyVirtualScreen) - 1);
+        var input = new Input
+        {
+            Type = InputMouse,
+            Mouse = new MouseInput
+            {
+                X = (int)Math.Round((point.X - left) * 65535.0 / width),
+                Y = (int)Math.Round((point.Y - top) * 65535.0 / height),
+                Flags = flags | MouseEventFAbsolute | MouseEventFVirtualDesk,
+            },
+        };
+        if (SendInput(1, &input, sizeof(Input)) != 1) throw new InvalidOperationException($"SendInput failed for mouse 0x{flags:x}");
     }
 
     private static ushort NamedKey(string name) => name.ToLowerInvariant() switch
@@ -282,7 +456,21 @@ internal static unsafe partial class Program
         _log?.WriteLine(text);
     }
 
+    private const uint InputMouse = 0;
     private const uint InputKeyboard = 1;
+    private const uint MouseEventFMove = 0x1;
+    private const uint MouseEventFLeftDown = 0x2;
+    private const uint MouseEventFLeftUp = 0x4;
+    private const uint MouseEventFRightDown = 0x8;
+    private const uint MouseEventFRightUp = 0x10;
+    private const uint MouseEventFVirtualDesk = 0x4000;
+    private const uint MouseEventFAbsolute = 0x8000;
+    private const int SmXVirtualScreen = 76;
+    private const int SmYVirtualScreen = 77;
+    private const int SmCxVirtualScreen = 78;
+    private const int SmCyVirtualScreen = 79;
+    private const uint GaRoot = 2;
+    private const nint DpiAwarenessContextPerMonitorAwareV2 = -4;
     private const uint KeyEventFExtendedKey = 0x1;
     private const uint KeyEventFKeyUp = 0x2;
     private const uint WmImeControl = 0x283;
@@ -303,13 +491,45 @@ internal static unsafe partial class Program
         public nint ExtraInfo;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X;
+        public int Y;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public nint ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
     /// <summary>INPUT on 64-bit Windows: the union starts at 8 and is as large as MOUSEINPUT (32 bytes).</summary>
     [StructLayout(LayoutKind.Explicit, Size = 40)]
     private struct Input
     {
         [FieldOffset(0)] public uint Type;
         [FieldOffset(8)] public KeyboardInput Keyboard;
+        [FieldOffset(8)] public MouseInput Mouse;
     }
+
+    [LibraryImport("user32.dll")]
+    private static partial nint WindowFromPoint(Point point);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetAncestor(nint hwnd, uint flags);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetProcessDpiAwarenessContext(nint context);
 
     [LibraryImport("user32.dll")]
     private static partial uint SendInput(uint count, Input* inputs, int size);
