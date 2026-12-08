@@ -1,0 +1,9 @@
+bin/
+obj/
+# Downloaded libghostty-vt binaries (scripts/windows-fetch-native.sh); anchored so src/**/Native/ stays tracked.
+/native/
+.vs/
+*.user
+vm.local.env
+TestResults/
+/dist/

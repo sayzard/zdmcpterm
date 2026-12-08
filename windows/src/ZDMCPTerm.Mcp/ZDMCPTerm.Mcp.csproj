@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- zdmcpterm-mcp: the stdio bridge for MCP clients and the Focus Context command (port of Sources/zdmcpterm-mcp). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ZDMCPTerm.Mcp</RootNamespace>
+    <AssemblyName>zdmcpterm-mcp</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZDMCPTerm.Core\ZDMCPTerm.Core.csproj" />
+  </ItemGroup>
+
+</Project>

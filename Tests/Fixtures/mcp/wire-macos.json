@@ -1,0 +1,1593 @@
+{
+  "constants" : {
+    "protocolVersion" : "2025-03-26",
+    "serverName" : "zdmcpterm",
+    "serverVersion" : "1.2.0"
+  },
+  "encoded" : [
+    {
+      "compact" : "null",
+      "pretty" : "null",
+      "value" : {
+        "null" : true
+      }
+    },
+    {
+      "compact" : "true",
+      "pretty" : "true",
+      "value" : {
+        "bool" : true
+      }
+    },
+    {
+      "compact" : "0",
+      "pretty" : "0",
+      "value" : {
+        "int" : "0"
+      }
+    },
+    {
+      "compact" : "-42",
+      "pretty" : "-42",
+      "value" : {
+        "int" : "-42"
+      }
+    },
+    {
+      "compact" : "9223372036854775807",
+      "pretty" : "9223372036854775807",
+      "value" : {
+        "int" : "9223372036854775807"
+      }
+    },
+    {
+      "compact" : "-9223372036854775808",
+      "pretty" : "-9223372036854775808",
+      "value" : {
+        "int" : "-9223372036854775808"
+      }
+    },
+    {
+      "compact" : "0",
+      "pretty" : "0",
+      "value" : {
+        "double" : "0.0"
+      }
+    },
+    {
+      "compact" : "-0",
+      "pretty" : "-0",
+      "value" : {
+        "double" : "-0.0"
+      }
+    },
+    {
+      "compact" : "1",
+      "pretty" : "1",
+      "value" : {
+        "double" : "1.0"
+      }
+    },
+    {
+      "compact" : "-1",
+      "pretty" : "-1",
+      "value" : {
+        "double" : "-1.0"
+      }
+    },
+    {
+      "compact" : "0.1",
+      "pretty" : "0.1",
+      "value" : {
+        "double" : "0.1"
+      }
+    },
+    {
+      "compact" : "1.5",
+      "pretty" : "1.5",
+      "value" : {
+        "double" : "1.5"
+      }
+    },
+    {
+      "compact" : "100",
+      "pretty" : "100",
+      "value" : {
+        "double" : "100.0"
+      }
+    },
+    {
+      "compact" : "123456.789",
+      "pretty" : "123456.789",
+      "value" : {
+        "double" : "123456.789"
+      }
+    },
+    {
+      "compact" : "3.0123456789",
+      "pretty" : "3.0123456789",
+      "value" : {
+        "double" : "3.0123456789"
+      }
+    },
+    {
+      "compact" : "1000000000000000",
+      "pretty" : "1000000000000000",
+      "value" : {
+        "double" : "1000000000000000.0"
+      }
+    },
+    {
+      "compact" : "1e+16",
+      "pretty" : "1e+16",
+      "value" : {
+        "double" : "1e+16"
+      }
+    },
+    {
+      "compact" : "1.5e+16",
+      "pretty" : "1.5e+16",
+      "value" : {
+        "double" : "1.5e+16"
+      }
+    },
+    {
+      "compact" : "1e+17",
+      "pretty" : "1e+17",
+      "value" : {
+        "double" : "1e+17"
+      }
+    },
+    {
+      "compact" : "9007199254740992",
+      "pretty" : "9007199254740992",
+      "value" : {
+        "double" : "9007199254740992.0"
+      }
+    },
+    {
+      "compact" : "1e+21",
+      "pretty" : "1e+21",
+      "value" : {
+        "double" : "1e+21"
+      }
+    },
+    {
+      "compact" : "1e+22",
+      "pretty" : "1e+22",
+      "value" : {
+        "double" : "1e+22"
+      }
+    },
+    {
+      "compact" : "1e-05",
+      "pretty" : "1e-05",
+      "value" : {
+        "double" : "1e-05"
+      }
+    },
+    {
+      "compact" : "1e-07",
+      "pretty" : "1e-07",
+      "value" : {
+        "double" : "1e-07"
+      }
+    },
+    {
+      "compact" : "1.5e-07",
+      "pretty" : "1.5e-07",
+      "value" : {
+        "double" : "1.5e-07"
+      }
+    },
+    {
+      "compact" : "1e+300",
+      "pretty" : "1e+300",
+      "value" : {
+        "double" : "1e+300"
+      }
+    },
+    {
+      "compact" : "5e-324",
+      "pretty" : "5e-324",
+      "value" : {
+        "double" : "5e-324"
+      }
+    },
+    {
+      "compact" : "1.7976931348623157e+308",
+      "pretty" : "1.7976931348623157e+308",
+      "value" : {
+        "double" : "1.7976931348623157e+308"
+      }
+    },
+    {
+      "compact" : "0.30000000000000004",
+      "pretty" : "0.30000000000000004",
+      "value" : {
+        "double" : "0.30000000000000004"
+      }
+    },
+    {
+      "compact" : "\"\"",
+      "pretty" : "\"\"",
+      "value" : {
+        "string" : ""
+      }
+    },
+    {
+      "compact" : "\"plain\"",
+      "pretty" : "\"plain\"",
+      "value" : {
+        "string" : "plain"
+      }
+    },
+    {
+      "compact" : "\"\\/usr\\/bin\\/ssh\"",
+      "pretty" : "\"\\/usr\\/bin\\/ssh\"",
+      "value" : {
+        "string" : "/usr/bin/ssh"
+      }
+    },
+    {
+      "compact" : "\"C:\\\\Windows\\\\System32\"",
+      "pretty" : "\"C:\\\\Windows\\\\System32\"",
+      "value" : {
+        "string" : "C:\\Windows\\System32"
+      }
+    },
+    {
+      "compact" : "\"\\u0000\\u0001\\b\\t\\n\\f\\r\\u001b\\u001f\\\"\\\\\"",
+      "pretty" : "\"\\u0000\\u0001\\b\\t\\n\\f\\r\\u001b\\u001f\\\"\\\\\"",
+      "value" : {
+        "string" : "\u0000\u0001\b\t\n\f\r\u001b\u001f\"\\"
+      }
+    },
+    {
+      "compact" : "\"  é한글😀\"",
+      "pretty" : "\"  é한글😀\"",
+      "value" : {
+        "string" : "  é한글😀"
+      }
+    },
+    {
+      "compact" : "[]",
+      "pretty" : "[\n\n]",
+      "value" : {
+        "array" : [
+
+        ]
+      }
+    },
+    {
+      "compact" : "{}",
+      "pretty" : "{\n\n}",
+      "value" : {
+        "object" : {
+
+        }
+      }
+    },
+    {
+      "compact" : "[1,\"a\",null,[],{}]",
+      "pretty" : "[\n  1,\n  \"a\",\n  null,\n  [\n\n  ],\n  {\n\n  }\n]",
+      "value" : {
+        "array" : [
+          {
+            "int" : "1"
+          },
+          {
+            "string" : "a"
+          },
+          {
+            "null" : true
+          },
+          {
+            "array" : [
+
+            ]
+          },
+          {
+            "object" : {
+
+            }
+          }
+        ]
+      }
+    },
+    {
+      "pretty" : "{\n  \"A\" : \"x\",\n  \"_\" : null,\n  \"a\" : {\n    \"y\" : [\n      2.5\n    ],\n    \"z\" : false\n  },\n  \"b\" : 1\n}",
+      "value" : {
+        "object" : {
+          "_" : {
+            "null" : true
+          },
+          "a" : {
+            "object" : {
+              "y" : {
+                "array" : [
+                  {
+                    "double" : "2.5"
+                  }
+                ]
+              },
+              "z" : {
+                "bool" : false
+              }
+            }
+          },
+          "A" : {
+            "string" : "x"
+          },
+          "b" : {
+            "int" : "1"
+          }
+        }
+      }
+    },
+    {
+      "pretty" : "{\n  \"\" : 6,\n  \"10\" : 4,\n  \"9\" : 5,\n  \"Z\" : 3,\n  \"e\" : 2,\n  \"é\" : 1\n}",
+      "value" : {
+        "object" : {
+          "" : {
+            "int" : "6"
+          },
+          "9" : {
+            "int" : "5"
+          },
+          "10" : {
+            "int" : "4"
+          },
+          "e" : {
+            "int" : "2"
+          },
+          "é" : {
+            "int" : "1"
+          },
+          "Z" : {
+            "int" : "3"
+          }
+        }
+      }
+    }
+  ],
+  "requests" : [
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "id" : {
+        "string" : "abc"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":\"abc\",\"method\":\"ping\"}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1.0,\"method\":\"ping\"}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1.5,\"method\":\"ping\"}"
+    },
+    {
+      "id" : {
+        "int" : "1000"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1e3,\"method\":\"ping\"}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "id" : {
+        "int" : "-7"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":-7,\"method\":\"ping\"}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":9223372036854775808,\"method\":\"ping\"}"
+    },
+    {
+      "id" : null,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"ping\"}"
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":[1],\"method\":\"ping\"}"
+    },
+    {
+      "id" : null,
+      "input" : "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+      "jsonrpc" : "2.0",
+      "method" : "notifications/initialized",
+      "params" : null
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1}"
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":null}"
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":7}"
+    },
+    {
+      "error" : true,
+      "input" : "{\"id\":1,\"method\":\"ping\"}"
+    },
+    {
+      "error" : true,
+      "input" : "{\"jsonrpc\":2,\"id\":1,\"method\":\"ping\"}"
+    },
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"ping\"}",
+      "jsonrpc" : "1.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_groups\",\"arguments\":{\"n\":1,\"f\":0.5}}}",
+      "jsonrpc" : "2.0",
+      "method" : "tools/call",
+      "params" : {
+        "object" : {
+          "arguments" : {
+            "object" : {
+              "f" : {
+                "double" : "0.5"
+              },
+              "n" : {
+                "int" : "1"
+              }
+            }
+          },
+          "name" : {
+            "string" : "list_groups"
+          }
+        }
+      }
+    },
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":[1,2]}",
+      "jsonrpc" : "2.0",
+      "method" : "tools/call",
+      "params" : {
+        "array" : [
+          {
+            "int" : "1"
+          },
+          {
+            "int" : "2"
+          }
+        ]
+      }
+    },
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":null}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"extra\":{\"ignored\":true}}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "id" : {
+        "int" : "1"
+      },
+      "input" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"ping\"}",
+      "jsonrpc" : "2.0",
+      "method" : "ping",
+      "params" : null
+    },
+    {
+      "error" : true,
+      "input" : "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]"
+    },
+    {
+      "error" : true,
+      "input" : ""
+    }
+  ],
+  "resources" : [
+    {
+      "description" : "JSON overview of all terminal groups, saved profiles, and live statuses.",
+      "mimeType" : "application/json",
+      "name" : "Terminal Groups & Profiles",
+      "uri" : "zdmcpterm://groups"
+    }
+  ],
+  "resourceTemplates" : [
+    {
+      "description" : "Current rendered screen snapshot of the named terminal.",
+      "mimeType" : "text/plain",
+      "name" : "Terminal Live Screen",
+      "uriTemplate" : "zdmcpterm://terminals/{unique_name}/screen"
+    },
+    {
+      "description" : "Recent ANSI-stripped output ring buffer of the named terminal.",
+      "mimeType" : "text/plain",
+      "name" : "Terminal Output Log",
+      "uriTemplate" : "zdmcpterm://terminals/{unique_name}/log"
+    }
+  ],
+  "responses" : [
+    {
+      "id" : 1,
+      "jsonrpc" : "2.0",
+      "result" : {
+
+      }
+    },
+    {
+      "id" : "a/b",
+      "jsonrpc" : "2.0",
+      "result" : [
+        "x"
+      ]
+    },
+    {
+      "error" : {
+        "code" : -32700,
+        "message" : "Parse error"
+      },
+      "jsonrpc" : "2.0"
+    },
+    {
+      "error" : {
+        "code" : -32601,
+        "data" : "d",
+        "message" : "Method not found: x"
+      },
+      "id" : 2,
+      "jsonrpc" : "2.0"
+    }
+  ],
+  "tools" : [
+    {
+      "description" : "List all terminal groups in zdmcpterm along with terminal counts and member unique names.",
+      "inputSchema" : {
+        "properties" : {
+
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "list_groups"
+    },
+    {
+      "description" : "List terminals managed by zdmcpterm. Each live session includes 'title' (the name shown on its tab in the app) and 'custom_title' (the name the user gave the tab, or null). Filter optionally by group name, running status, or kind (local/ssh).",
+      "inputSchema" : {
+        "properties" : {
+          "group" : {
+            "description" : "Optional group name to filter by (case-insensitive).",
+            "type" : "string"
+          },
+          "kind" : {
+            "description" : "Optional terminal kind filter.",
+            "enum" : [
+              "local",
+              "ssh"
+            ],
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "Optional status filter.",
+            "enum" : [
+              "idle",
+              "connecting",
+              "running",
+              "awaiting_approval",
+              "disconnected"
+            ],
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "list_terminals"
+    },
+    {
+      "description" : "Create a new local or SSH terminal profile with a globally unique name inside a group.",
+      "inputSchema" : {
+        "properties" : {
+          "focus" : {
+            "description" : "If true, switch UI focus to this tab (default: false to avoid interrupting user).",
+            "type" : "boolean"
+          },
+          "group" : {
+            "description" : "Target group name. Created automatically if it does not exist.",
+            "type" : "string"
+          },
+          "kind" : {
+            "description" : "Terminal type: 'local' or 'ssh'.",
+            "enum" : [
+              "local",
+              "ssh"
+            ],
+            "type" : "string"
+          },
+          "open_now" : {
+            "description" : "If true (default), open a tab and start the session immediately.",
+            "type" : "boolean"
+          },
+          "shell" : {
+            "description" : "Optional local shell executable path (default: /bin/zsh).",
+            "type" : "string"
+          },
+          "ssh_host" : {
+            "description" : "SSH host or ~/.ssh/config Host alias (required when kind is 'ssh').",
+            "type" : "string"
+          },
+          "ssh_identity_file" : {
+            "description" : "Optional path to SSH private key file.",
+            "type" : "string"
+          },
+          "ssh_port" : {
+            "description" : "SSH port (default: 22).",
+            "type" : "integer"
+          },
+          "ssh_proxy_jump" : {
+            "description" : "Optional SSH ProxyJump bastion host.",
+            "type" : "string"
+          },
+          "ssh_user" : {
+            "description" : "Optional SSH username.",
+            "type" : "string"
+          },
+          "startup_command" : {
+            "description" : "Optional command to run immediately after connecting.",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Globally unique name for the terminal (e.g., 'prod-api-1', 'local-dev').",
+            "type" : "string"
+          },
+          "use_ssh_config_alias" : {
+            "description" : "If true, invoke 'ssh <ssh_host>' directly to inherit ~/.ssh/config options.",
+            "type" : "boolean"
+          },
+          "working_dir" : {
+            "description" : "Optional initial working directory path.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "unique_name",
+          "group",
+          "kind"
+        ],
+        "type" : "object"
+      },
+      "name" : "create_terminal"
+    },
+    {
+      "description" : "Open and connect an existing saved terminal profile by terminal_id or unique_name. Set new_session=true to open an additional independent session/split for the same host. Returns session_id/terminal_id.",
+      "inputSchema" : {
+        "properties" : {
+          "focus" : {
+            "description" : "If true, switch UI focus to this tab (default: false).",
+            "type" : "boolean"
+          },
+          "new_session" : {
+            "description" : "If true, always spawn a brand-new independent SSH/local session even if one is already running (default: false).",
+            "type" : "boolean"
+          },
+          "terminal_id" : {
+            "description" : "Saved profile UUID or 8-char short_id.",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal profile to open.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "open_terminal"
+    },
+    {
+      "description" : "Reconnect a disconnected (or active) terminal session in-place while preserving its session_id, tab, and split pane. Supports automatic retry polling until SSH finishes booting/reconnecting — ideal for automating remote Linux reboots and full system installations.",
+      "inputSchema" : {
+        "properties" : {
+          "focus" : {
+            "description" : "If true, switch UI focus to this tab (default: false).",
+            "type" : "boolean"
+          },
+          "force" : {
+            "description" : "If true, force-restart even if the session is currently running (default: false).",
+            "type" : "boolean"
+          },
+          "initial_delay_seconds" : {
+            "description" : "Optional seconds to wait before the first reconnect attempt, e.g. 5s right after issuing 'reboot' (default: 0, max: 60).",
+            "type" : "number"
+          },
+          "retry_interval_seconds" : {
+            "description" : "Seconds to wait between reconnect attempts after a failed attempt (default: 3, min: 0.5, max: 30).",
+            "type" : "number"
+          },
+          "session_id" : {
+            "description" : "Exact live/disconnected session UUID or 8-char short_id to reconnect in-place (preferred).",
+            "type" : "string"
+          },
+          "terminal_id" : {
+            "description" : "Alias for session_id (or saved profile UUID).",
+            "type" : "string"
+          },
+          "timeout_seconds" : {
+            "description" : "Total retry/wait timeout in seconds when wait_until_connected is true (default: 120, min: 2, max: 600).",
+            "type" : "number"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal profile (used if session_id/terminal_id is omitted).",
+            "type" : "string"
+          },
+          "wait_until_connected" : {
+            "description" : "If true (default), wait and automatically retry transient SSH errors until the remote shell is connected (or an interactive prompt/fatal error occurs).",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "reconnect_terminal"
+    },
+    {
+      "description" : "Disconnect and close a specific live session (by session_id/terminal_id) or all sessions of a profile (by unique_name).",
+      "inputSchema" : {
+        "properties" : {
+          "delete_profile" : {
+            "description" : "If true, also remove the saved profile from the sidebar (default: false).",
+            "type" : "boolean"
+          },
+          "session_id" : {
+            "description" : "Exact live session UUID or 8-char short_id to close only that pane/tab.",
+            "type" : "string"
+          },
+          "terminal_id" : {
+            "description" : "Alias for session_id (or profile UUID to close all sessions of that profile).",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal profile (used if session_id/terminal_id is omitted).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "close_terminal"
+    },
+    {
+      "description" : "Rename a terminal profile's unique name (globally unique) and/or move it to another group.",
+      "inputSchema" : {
+        "properties" : {
+          "new_group" : {
+            "description" : "Optional target group name to move the terminal into.",
+            "type" : "string"
+          },
+          "new_unique_name" : {
+            "description" : "Optional new globally unique name.",
+            "type" : "string"
+          },
+          "terminal_id" : {
+            "description" : "Profile or live session UUID or 8-char short_id.",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Current unique name of the terminal (used if terminal_id is omitted).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "rename_terminal"
+    },
+    {
+      "description" : "Read the current rendered screen (Ghostty viewport) and scrollback of a specific live session by session_id/terminal_id (required when multiple splits exist for the same host) or unique_name.",
+      "inputSchema" : {
+        "properties" : {
+          "include_ansi" : {
+            "description" : "Include raw ANSI escape sequences (default: false).",
+            "type" : "boolean"
+          },
+          "lines" : {
+            "description" : "Maximum number of lines to return (default: 100).",
+            "type" : "integer"
+          },
+          "session_id" : {
+            "description" : "Exact live session UUID or 8-char short_id (preferred).",
+            "type" : "string"
+          },
+          "terminal_id" : {
+            "description" : "Alias for session_id (or profile UUID).",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal (used if only 1 session is open).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "read_terminal_screen"
+    },
+    {
+      "description" : "Read the live session the user is looking at: the focused pane of the selected tab. Returns its screen and scrollback, tab title, group, and, for local sessions, the shell's current working directory. Returns focused=false when no tab is open.",
+      "inputSchema" : {
+        "properties" : {
+          "lines" : {
+            "description" : "Maximum number of lines to return (default: 200).",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "read_focused_terminal"
+    },
+    {
+      "description" : "Read incremental terminal output since a monotonic sequence number (since_seq) of a specific live session.",
+      "inputSchema" : {
+        "properties" : {
+          "session_id" : {
+            "description" : "Exact live session UUID or 8-char short_id (preferred).",
+            "type" : "string"
+          },
+          "since_seq" : {
+            "description" : "Last sequence number previously received (0 to read entire ring buffer).",
+            "type" : "integer"
+          },
+          "strip_ansi" : {
+            "description" : "Strip ANSI escape codes (default: true).",
+            "type" : "boolean"
+          },
+          "terminal_id" : {
+            "description" : "Alias for session_id (or profile UUID).",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal (used if only 1 session is open).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "read_terminal_output"
+    },
+    {
+      "description" : "Send raw text and/or a control key to a specific live session by session_id/terminal_id (strictly prevents mixing split panes) or unique_name. Returns SESSION_DISCONNECTED error if the connection dropped (use reconnect_terminal to recover).",
+      "inputSchema" : {
+        "properties" : {
+          "key" : {
+            "description" : "Optional special key name (enter, tab, escape, backspace, ctrl+c, ctrl+d, up, down, left, right).",
+            "type" : "string"
+          },
+          "session_id" : {
+            "description" : "Exact live session UUID or 8-char short_id (preferred so split panes never mix).",
+            "type" : "string"
+          },
+          "terminal_id" : {
+            "description" : "Alias for session_id (or profile UUID).",
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "Raw UTF-8 text to write to the terminal PTY.",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal (fails if multiple sessions are open for that profile).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "send_input"
+    },
+    {
+      "description" : "Run a shell command in a specific live session identified by session_id/terminal_id (preferred) or unique_name, wait for output to settle, and return captured output along with connection status (status, disconnected, exit_code). If the command causes a disconnect (e.g., reboot), call reconnect_terminal to wait for the host to come back online.",
+      "inputSchema" : {
+        "properties" : {
+          "command" : {
+            "description" : "Command string to execute.",
+            "type" : "string"
+          },
+          "session_id" : {
+            "description" : "Exact live session UUID or 8-char short_id (preferred so split panes never mix).",
+            "type" : "string"
+          },
+          "terminal_id" : {
+            "description" : "Alias for session_id (or profile UUID).",
+            "type" : "string"
+          },
+          "timeout_seconds" : {
+            "description" : "Maximum wait time in seconds (default: 5, max: 60).",
+            "type" : "number"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal (fails if multiple sessions are open for that profile).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "command"
+        ],
+        "type" : "object"
+      },
+      "name" : "run_command"
+    },
+    {
+      "description" : "Send a command simultaneously to all active (running) terminals in a target group.",
+      "inputSchema" : {
+        "properties" : {
+          "command" : {
+            "description" : "Command string to broadcast.",
+            "type" : "string"
+          },
+          "exclude" : {
+            "description" : "Optional list of terminal unique names to exclude.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "group" : {
+            "description" : "Target group name.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "group",
+          "command"
+        ],
+        "type" : "object"
+      },
+      "name" : "broadcast_to_group"
+    },
+    {
+      "description" : "List the 3 ephemeral (in-memory only) special key slots (1, 2, 3) configured in zdmcpterm with their labels, configured state, and current MCP authorization status. Secret values are never exposed.",
+      "inputSchema" : {
+        "properties" : {
+
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "list_special_keys"
+    },
+    {
+      "description" : "Inject the in-memory value of special key slot 1, 2, or 3 (such as a sudo/root password, hash secret, or special phrase registered in zdmcpterm's toolbar) directly into a live terminal session. Secret values are never returned to MCP. The first time MCP requests a special key slot (or after expiration), an approval dialog asks the user how long MCP may use that key.",
+      "inputSchema" : {
+        "properties" : {
+          "press_enter" : {
+            "description" : "Optional override for whether to send Enter (CR) after the special key value. Defaults to the slot's configured setting.",
+            "type" : "boolean"
+          },
+          "session_id" : {
+            "description" : "Exact live session UUID or 8-char short_id (preferred so split panes never mix).",
+            "type" : "string"
+          },
+          "slot" : {
+            "description" : "Special key slot number (1, 2, or 3).",
+            "type" : "integer"
+          },
+          "terminal_id" : {
+            "description" : "Alias for session_id (or profile UUID).",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Unique name of the terminal (fails if multiple sessions are open for that profile).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "slot"
+        ],
+        "type" : "object"
+      },
+      "name" : "send_special_key"
+    },
+    {
+      "description" : "Request advance MCP control approval for a terminal before starting a multi-step automation task (such as SSH package installation or reboots), without executing any command yet. Returns immediately if already approved. Does not authorize special keys (use request_special_key_approval separately).",
+      "inputSchema" : {
+        "properties" : {
+          "duration_minutes" : {
+            "description" : "Optional suggested temporary approval duration in minutes (1-480). Defaults to the app's configured temporary approval duration.",
+            "type" : "integer"
+          },
+          "reason" : {
+            "description" : "Optional human-readable summary of the planned work to display in the approval dialog.",
+            "type" : "string"
+          },
+          "session_id" : {
+            "description" : "Optional live session UUID or 8-char short_id.",
+            "type" : "string"
+          },
+          "terminal_id" : {
+            "description" : "Optional profile or session UUID or 8-char short_id.",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Optional unique name of the terminal profile.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "request_terminal_approval"
+    },
+    {
+      "description" : "Request advance user authorization for MCP to use ephemeral special key slot 1, 2, or 3 without typing the secret into any terminal yet. Completely independent from general terminal MCP approval. Returns immediately if the slot already has an active grant.",
+      "inputSchema" : {
+        "properties" : {
+          "duration_minutes" : {
+            "description" : "Optional suggested authorization duration in minutes (1-480, default: 60).",
+            "type" : "integer"
+          },
+          "reason" : {
+            "description" : "Optional human-readable explanation of why this special key will be needed.",
+            "type" : "string"
+          },
+          "session_id" : {
+            "description" : "Optional target live session UUID or 8-char short_id for display context.",
+            "type" : "string"
+          },
+          "slot" : {
+            "description" : "Special key slot number (1, 2, or 3).",
+            "type" : "integer"
+          },
+          "terminal_id" : {
+            "description" : "Optional target profile or session UUID or 8-char short_id for display context.",
+            "type" : "string"
+          },
+          "unique_name" : {
+            "description" : "Optional target terminal unique name for display context.",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "slot"
+        ],
+        "type" : "object"
+      },
+      "name" : "request_special_key_approval"
+    },
+    {
+      "description" : "List saved group & terminal inventory snapshots stored in zdmcpterm (name, path, updated_at, group_count, terminal_count).",
+      "inputSchema" : {
+        "properties" : {
+
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "list_terminal_snapshots"
+    },
+    {
+      "description" : "Save/export registered terminal groups and terminal profiles to a named snapshot, an external JSON file, and/or return the portable JSON payload.",
+      "inputSchema" : {
+        "properties" : {
+          "file_path" : {
+            "description" : "Optional file path to save the exported JSON file (supports '~/' expansion).",
+            "type" : "string"
+          },
+          "groups" : {
+            "description" : "Optional list of group names to export. Exports all groups when omitted.",
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "include_json" : {
+            "description" : "Whether to include the full exported JSON object in the tool response (defaults to true when neither snapshot_name nor file_path is set).",
+            "type" : "boolean"
+          },
+          "snapshot_name" : {
+            "description" : "Optional snapshot name to save inside zdmcpterm's snapshots folder (e.g., 'prod-servers', 'backup-2026').",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "export_terminals"
+    },
+    {
+      "description" : "Load/import terminal groups and terminal profiles from a saved snapshot_name, a JSON file_path, or an inline JSON string. Supports 'merge_update' (default), 'merge_skip', or 'replace'.",
+      "inputSchema" : {
+        "properties" : {
+          "file_path" : {
+            "description" : "Optional path to an exported JSON file (or workspace.json backup) to load.",
+            "type" : "string"
+          },
+          "json" : {
+            "description" : "Optional inline JSON string in zdmcpterm-inventory format.",
+            "type" : "string"
+          },
+          "mode" : {
+            "description" : "Import strategy: 'merge_update' (update matching names & add new), 'merge_skip' (only add new), or 'replace' (replace entire list).",
+            "enum" : [
+              "merge_update",
+              "merge_skip",
+              "replace"
+            ],
+            "type" : "string"
+          },
+          "snapshot_name" : {
+            "description" : "Optional saved snapshot name to load (see list_terminal_snapshots).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "import_terminals"
+    },
+    {
+      "description" : "Reset registered terminal groups and terminal profiles back to the initial default state ('Local' group with 'local-main', and an empty 'SSH' group). Automatically saves a recovery snapshot before resetting unless save_backup is false.",
+      "inputSchema" : {
+        "properties" : {
+          "save_backup" : {
+            "description" : "Whether to save an automatic recovery snapshot before resetting (default: true).",
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+
+        ],
+        "type" : "object"
+      },
+      "name" : "reset_terminals"
+    }
+  ],
+  "values" : [
+    {
+      "input" : "null",
+      "value" : {
+        "null" : true
+      }
+    },
+    {
+      "input" : "true",
+      "value" : {
+        "bool" : true
+      }
+    },
+    {
+      "input" : "false",
+      "value" : {
+        "bool" : false
+      }
+    },
+    {
+      "input" : "0",
+      "value" : {
+        "int" : "0"
+      }
+    },
+    {
+      "input" : "-0",
+      "value" : {
+        "int" : "0"
+      }
+    },
+    {
+      "input" : "1",
+      "value" : {
+        "int" : "1"
+      }
+    },
+    {
+      "input" : "-1",
+      "value" : {
+        "int" : "-1"
+      }
+    },
+    {
+      "input" : "1.0",
+      "value" : {
+        "int" : "1"
+      }
+    },
+    {
+      "input" : "-1.0",
+      "value" : {
+        "int" : "-1"
+      }
+    },
+    {
+      "input" : "1.5",
+      "value" : {
+        "double" : "1.5"
+      }
+    },
+    {
+      "input" : "1e2",
+      "value" : {
+        "int" : "100"
+      }
+    },
+    {
+      "input" : "1E+2",
+      "value" : {
+        "int" : "100"
+      }
+    },
+    {
+      "input" : "2.5e-3",
+      "value" : {
+        "double" : "0.0025"
+      }
+    },
+    {
+      "input" : "100e-2",
+      "value" : {
+        "int" : "1"
+      }
+    },
+    {
+      "input" : "0.1",
+      "value" : {
+        "double" : "0.1"
+      }
+    },
+    {
+      "input" : "9223372036854775807",
+      "value" : {
+        "int" : "9223372036854775807"
+      }
+    },
+    {
+      "input" : "9223372036854775808",
+      "value" : {
+        "double" : "9.223372036854776e+18"
+      }
+    },
+    {
+      "input" : "-9223372036854775808",
+      "value" : {
+        "int" : "-9223372036854775808"
+      }
+    },
+    {
+      "input" : "-9223372036854775809",
+      "value" : {
+        "double" : "-9.223372036854776e+18"
+      }
+    },
+    {
+      "input" : "18446744073709551616",
+      "value" : {
+        "double" : "1.8446744073709552e+19"
+      }
+    },
+    {
+      "input" : "123456789012345678901234567890",
+      "value" : {
+        "double" : "1.2345678901234568e+29"
+      }
+    },
+    {
+      "input" : "1.7976931348623157e308",
+      "value" : {
+        "double" : "1.7976931348623157e+308"
+      }
+    },
+    {
+      "error" : true,
+      "input" : "1e400"
+    },
+    {
+      "error" : true,
+      "input" : "-1e400"
+    },
+    {
+      "input" : "5e-324",
+      "value" : {
+        "double" : "5e-324"
+      }
+    },
+    {
+      "input" : "1e-400",
+      "value" : {
+        "int" : "0"
+      }
+    },
+    {
+      "input" : "1.00000000000000000001",
+      "value" : {
+        "int" : "1"
+      }
+    },
+    {
+      "input" : "\"text\"",
+      "value" : {
+        "string" : "text"
+      }
+    },
+    {
+      "input" : "\"\\u00e9\\ud83d\\ude00\"",
+      "value" : {
+        "string" : "é😀"
+      }
+    },
+    {
+      "input" : "\"a\\/b\"",
+      "value" : {
+        "string" : "a/b"
+      }
+    },
+    {
+      "error" : true,
+      "input" : "\"\\ud800\""
+    },
+    {
+      "error" : true,
+      "input" : "\"\\udc00x\""
+    },
+    {
+      "input" : "\"tab\\tquote\\\"\"",
+      "value" : {
+        "string" : "tab\tquote\""
+      }
+    },
+    {
+      "input" : "[]",
+      "value" : {
+        "array" : [
+
+        ]
+      }
+    },
+    {
+      "input" : "{}",
+      "value" : {
+        "object" : {
+
+        }
+      }
+    },
+    {
+      "input" : "[1, \"a\", null, true, 2.5]",
+      "value" : {
+        "array" : [
+          {
+            "int" : "1"
+          },
+          {
+            "string" : "a"
+          },
+          {
+            "null" : true
+          },
+          {
+            "bool" : true
+          },
+          {
+            "double" : "2.5"
+          }
+        ]
+      }
+    },
+    {
+      "input" : "{\"a\": 1, \"a\": 2}",
+      "value" : {
+        "object" : {
+          "a" : {
+            "int" : "1"
+          }
+        }
+      }
+    },
+    {
+      "input" : "{\"nested\": {\"list\": [{}, []]}}",
+      "value" : {
+        "object" : {
+          "nested" : {
+            "object" : {
+              "list" : {
+                "array" : [
+                  {
+                    "object" : {
+
+                    }
+                  },
+                  {
+                    "array" : [
+
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "input" : " 1 ",
+      "value" : {
+        "int" : "1"
+      }
+    },
+    {
+      "input" : "﻿1",
+      "value" : {
+        "int" : "1"
+      }
+    },
+    {
+      "error" : true,
+      "input" : "01"
+    },
+    {
+      "error" : true,
+      "input" : "1."
+    },
+    {
+      "error" : true,
+      "input" : ".5"
+    },
+    {
+      "error" : true,
+      "input" : "+1"
+    },
+    {
+      "error" : true,
+      "input" : "-"
+    },
+    {
+      "error" : true,
+      "input" : "NaN"
+    },
+    {
+      "error" : true,
+      "input" : "Infinity"
+    },
+    {
+      "input" : "[1,]",
+      "value" : {
+        "array" : [
+          {
+            "int" : "1"
+          }
+        ]
+      }
+    },
+    {
+      "input" : "{\"a\":1,}",
+      "value" : {
+        "object" : {
+          "a" : {
+            "int" : "1"
+          }
+        }
+      }
+    },
+    {
+      "error" : true,
+      "input" : "'x'"
+    },
+    {
+      "error" : true,
+      "input" : ""
+    },
+    {
+      "error" : true,
+      "input" : "tru"
+    },
+    {
+      "error" : true,
+      "input" : "\"\\x41\""
+    },
+    {
+      "error" : true,
+      "input" : "\"raw\ttab\""
+    },
+    {
+      "error" : true,
+      "input" : "\"raw\u0001control\""
+    },
+    {
+      "error" : true,
+      "input" : "[1] x"
+    },
+    {
+      "error" : true,
+      "input" : "{\"a\" 1}"
+    },
+    {
+      "input" : "[\" \"]",
+      "value" : {
+        "array" : [
+          {
+            "string" : " "
+          }
+        ]
+      }
+    }
+  ]
+}

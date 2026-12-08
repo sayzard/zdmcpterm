@@ -191,6 +191,7 @@
 "search.close.help" = "찾기 막대 닫기 (Esc)";
 "pty.notice.reconnecting" = "재연결하는 중...";
 "pty.notice.disconnected" = "연결이 종료되었습니다 (종료 코드 %d) — 하단 재연결 버튼 또는 ⌘R로 다시 연결할 수 있습니다";
+"pty.notice.disconnected_windows" = "연결이 종료되었습니다 (종료 코드 %d) — 하단 재연결 버튼 또는 Ctrl+Shift+R로 다시 연결할 수 있습니다";
 "broadcast.title" = "그룹 브로드캐스트";
 "broadcast.target_group" = "대상 그룹";
 "broadcast.active_targets" = "활성 %d/%d";
@@ -458,11 +459,13 @@
 "reconnect.waiting_retry" = "호스트 응답 대기 중... %2$d초 후 %1$d회차 재시도";
 "risk.read_only" = "이 터미널(또는 그룹)은 MCP 읽기 전용으로 설정되어 있습니다.";
 "risk.blocked_pattern" = "차단된 명령 패턴과 일치합니다: %@";
+"risk.blocked_pattern_unusable" = "차단 패턴을 검사하지 못해 명령을 차단했습니다: %@";
 "risk.always_ask" = "터미널/그룹 정책: 항상 확인";
 "risk.broadcast" = "그룹 브로드캐스트 명령";
 "risk.ssh_remote" = "원격 SSH 세션 명령";
 "risk.dangerous_pattern" = "위험 명령 패턴 감지: %@";
 "risk.custom_pattern" = "사용자 확인 패턴 일치: %@";
+"risk.custom_pattern_unusable" = "확인 패턴을 검사하지 못해 확인을 요청합니다: %@";
 "risk.custom_shell" = "비표준 셸 또는 사용자 지정 실행 파일: %@";
 "risk.privilege_change" = "'항상 허용' 그룹으로 터미널 이동";
 "risk.strict_mode" = "엄격 보안 모드 (%@)";
@@ -483,6 +486,8 @@
 "err.backup.file_not_found" = "파일을 찾을 수 없습니다: %@";
 "approval.default_reject_mcp" = "사용자가 MCP 실행 요청을 거절했습니다.";
 "approval.default_reject_key" = "사용자가 특수키 사용 요청을 거절했습니다.";
+"approval.app_closing_windows" = "zdmcpterm이 종료되어 승인 요청이 취소되었습니다.";
+"mcp.auth_unreadable_windows" = "MCP 인증 파일(%@)을 읽지 못해 MCP 서버를 켜지 않았습니다. 새 토큰을 만들면 이미 설정한 클라이언트가 모두 끊기므로, 파일을 확인한 뒤 MCP 설정에서 서버를 시작하세요.\n\n%@";
 
 /* MCP Router Activity & Diagnostics */
 "router.list_terminals.detail" = "%d개 항목 조회";

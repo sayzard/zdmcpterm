@@ -1,0 +1,100 @@
+{
+  "appearance": {
+    "backgroundOpacity": 0.95,
+    "fontFamily": "SF Mono",
+    "fontSize": 13.5,
+    "language": "ko",
+    "themeName": "Catppuccin Mocha"
+  },
+  "groups": [
+    {
+      "accentColor": "#34D399",
+      "defaultMCPAccess": "inheritPolicy",
+      "iconName": "laptopcomputer",
+      "id": "11111111-1111-4111-8111-111111111111",
+      "isExpanded": true,
+      "name": "Local",
+      "sortOrder": 0
+    },
+    {
+      "accentColor": "#5E9EFF",
+      "defaultMCPAccess": "alwaysAsk",
+      "iconName": "server.rack",
+      "id": "22222222-2222-4222-8222-222222222222",
+      "isExpanded": false,
+      "name": "운영 서버",
+      "sortOrder": 1
+    }
+  ],
+  "profiles": [
+    {
+      "groupId": "11111111-1111-4111-8111-111111111111",
+      "id": "AAAAAAAA-0000-4000-8000-000000000001",
+      "mcpAccess": "inheritPolicy",
+      "sortOrder": 0,
+      "uniqueName": "local-main"
+    },
+    {
+      "colorTag": "#F59E0B",
+      "groupId": "11111111-1111-4111-8111-111111111111",
+      "id": "AAAAAAAA-0000-4000-8000-000000000002",
+      "kind": "local",
+      "localShell": "/bin/zsh",
+      "mcpAccess": "autoApprove",
+      "sortOrder": 1,
+      "startupCommand": "make watch",
+      "uniqueName": "build-box",
+      "workingDirectory": "~/src/app"
+    },
+    {
+      "groupId": "22222222-2222-4222-8222-222222222222",
+      "id": "AAAAAAAA-0000-4000-8000-000000000003",
+      "kind": "ssh",
+      "mcpAccess": "readOnly",
+      "sortOrder": 0,
+      "ssh": {
+        "extraArgs": [
+          "-o",
+          "ServerAliveInterval=30"
+        ],
+        "host": "db.example.internal",
+        "identityFile": "~/.ssh/id_ed25519",
+        "port": 2222,
+        "proxyJump": "bastion.example.internal",
+        "useSSHConfigAlias": false,
+        "username": "deploy"
+      },
+      "uniqueName": "prod-db"
+    },
+    {
+      "groupId": "22222222-2222-4222-8222-222222222222",
+      "id": "AAAAAAAA-0000-4000-8000-000000000004",
+      "kind": "ssh",
+      "mcpAccess": "alwaysAsk",
+      "sortOrder": 1,
+      "ssh": {
+        "extraArgs": [],
+        "host": "bastion",
+        "port": 22,
+        "useSSHConfigAlias": true
+      },
+      "uniqueName": "jump-alias"
+    }
+  ],
+  "schemaVersion": 1,
+  "securityPolicy": {
+    "approvalTimeoutSeconds": 45,
+    "autoStartServer": false,
+    "blockedPatterns": [
+      "\\brm\\s+-rf\\s+/"
+    ],
+    "customConfirmPatterns": [
+      "\\bterraform\\s+apply\\b"
+    ],
+    "mode": "strict",
+    "notifyOnApproval": false,
+    "requireAuthToken": true,
+    "serverPort": 24581,
+    "temporaryApprovalMinutes": 5
+  }
+}

@@ -1,0 +1,892 @@
+{
+  "calls" : [
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\"}}",
+      "response" : {
+        "id" : 1,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "capabilities" : {
+            "resources" : {
+              "listChanged" : true,
+              "subscribe" : false
+            },
+            "tools" : {
+              "listChanged" : true
+            }
+          },
+          "protocolVersion" : "2025-03-26",
+          "serverInfo" : {
+            "name" : "zdmcpterm",
+            "version" : "1.2.0"
+          }
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":\"p-1\",\"method\":\"ping\"}",
+      "response" : {
+        "id" : "p-1",
+        "jsonrpc" : "2.0",
+        "result" : {
+
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",
+      "response" : null
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"notifications/initialized\"}",
+      "response" : {
+        "error" : {
+          "code" : -32601,
+          "message" : "Method not found: notifications/initialized"
+        },
+        "id" : 2,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/run\"}",
+      "response" : {
+        "error" : {
+          "code" : -32601,
+          "message" : "Method not found: tools/run"
+        },
+        "id" : 3,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/list\"}",
+      "response" : {
+        "id" : 4,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "resources" : [
+            {
+              "description" : "JSON overview of all terminal groups, saved profiles, and live statuses.",
+              "mimeType" : "application/json",
+              "name" : "Terminal Groups & Profiles",
+              "uri" : "zdmcpterm://groups"
+            },
+            {
+              "description" : "Current live screen of 'local-main'",
+              "mimeType" : "text/plain",
+              "name" : "local-main (Screen)",
+              "uri" : "zdmcpterm://terminals/local-main/screen"
+            },
+            {
+              "description" : "Current live screen of 'prod-db'",
+              "mimeType" : "text/plain",
+              "name" : "prod-db (Screen)",
+              "uri" : "zdmcpterm://terminals/prod-db/screen"
+            },
+            {
+              "description" : "Current live screen of 'build-box'",
+              "mimeType" : "text/plain",
+              "name" : "build-box (Screen)",
+              "uri" : "zdmcpterm://terminals/build-box/screen"
+            },
+            {
+              "description" : "Current live screen of 'jump-alias'",
+              "mimeType" : "text/plain",
+              "name" : "jump-alias (Screen)",
+              "uri" : "zdmcpterm://terminals/jump-alias/screen"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"resources/templates/list\"}",
+      "response" : {
+        "id" : 5,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "resourceTemplates" : [
+            {
+              "description" : "Current rendered screen snapshot of the named terminal.",
+              "mimeType" : "text/plain",
+              "name" : "Terminal Live Screen",
+              "uriTemplate" : "zdmcpterm://terminals/{unique_name}/screen"
+            },
+            {
+              "description" : "Recent ANSI-stripped output ring buffer of the named terminal.",
+              "mimeType" : "text/plain",
+              "name" : "Terminal Output Log",
+              "uriTemplate" : "zdmcpterm://terminals/{unique_name}/log"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"resources/read\",\"params\":{}}",
+      "response" : {
+        "error" : {
+          "code" : -32602,
+          "message" : "Missing required parameter 'uri'"
+        },
+        "id" : 6,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"resources/read\",\"params\":{\"uri\":\"zdmcpterm://groups\"}}",
+      "response" : {
+        "id" : 7,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "contents" : [
+            {
+              "mimeType" : "application/json",
+              "text" : "{\n  \"groups\" : [\n    {\n      \"active_sessions\" : 0,\n      \"active_terminals\" : 0,\n      \"default_mcp_access\" : \"inheritPolicy\",\n      \"icon\" : \"laptopcomputer\",\n      \"name\" : \"Local\",\n      \"terminals\" : [\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000001\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"local-main\"\n        },\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000002\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"build-box\"\n        }\n      ],\n      \"total_terminals\" : 2\n    },\n    {\n      \"active_sessions\" : 0,\n      \"active_terminals\" : 0,\n      \"default_mcp_access\" : \"alwaysAsk\",\n      \"icon\" : \"server.rack\",\n      \"name\" : \"운영 서버\",\n      \"terminals\" : [\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"prod-db\"\n        },\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"jump-alias\"\n        }\n      ],\n      \"total_terminals\" : 2\n    }\n  ]\n}",
+              "uri" : "zdmcpterm://groups"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"resources/read\",\"params\":{\"uri\":\"zdmcpterm://terminals/local-main/screen\"}}",
+      "response" : {
+        "error" : {
+          "code" : -32002,
+          "message" : "Terminal 'local-main' has no active session. Call open_terminal first."
+        },
+        "id" : 8,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"resources/read\",\"params\":{\"uri\":\"zdmcpterm://terminals/ghost/log\"}}",
+      "response" : {
+        "error" : {
+          "code" : -32002,
+          "message" : "Terminal not found: ghost"
+        },
+        "id" : 9,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"resources/read\",\"params\":{\"uri\":\"zdmcpterm://terminals/%zz/screen\"}}",
+      "response" : {
+        "error" : {
+          "code" : -32002,
+          "message" : "Terminal resource not found: zdmcpterm://terminals/%zz/screen"
+        },
+        "id" : 10,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"resources/read\",\"params\":{\"uri\":\"zdmcpterm://terminals/local-main\"}}",
+      "response" : {
+        "error" : {
+          "code" : -32002,
+          "message" : "Terminal resource not found: zdmcpterm://terminals/local-main"
+        },
+        "id" : 11,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"resources/read\",\"params\":{\"uri\":\"zdmcpterm://elsewhere\"}}",
+      "response" : {
+        "error" : {
+          "code" : -32002,
+          "message" : "Resource not found: zdmcpterm://elsewhere"
+        },
+        "id" : 12,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"arguments\":{}}}",
+      "response" : {
+        "error" : {
+          "code" : -32602,
+          "message" : "Missing tool 'name'"
+        },
+        "id" : 13,
+        "jsonrpc" : "2.0"
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"tools/call\",\"params\":{\"name\":\"format_disk\",\"arguments\":{}}}",
+      "response" : {
+        "id" : 14,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Unknown tool: format_disk",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"tools/call\",\"params\":{\"name\":\"list_groups\"}}",
+      "response" : {
+        "id" : 15,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"groups\" : [\n    {\n      \"active_sessions\" : 0,\n      \"active_terminals\" : 0,\n      \"default_mcp_access\" : \"inheritPolicy\",\n      \"icon\" : \"laptopcomputer\",\n      \"name\" : \"Local\",\n      \"terminals\" : [\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000001\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"local-main\"\n        },\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000002\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"build-box\"\n        }\n      ],\n      \"total_terminals\" : 2\n    },\n    {\n      \"active_sessions\" : 0,\n      \"active_terminals\" : 0,\n      \"default_mcp_access\" : \"alwaysAsk\",\n      \"icon\" : \"server.rack\",\n      \"name\" : \"운영 서버\",\n      \"terminals\" : [\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"prod-db\"\n        },\n        {\n          \"open_sessions\" : [\n\n          ],\n          \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n          \"short_id\" : \"aaaaaaaa\",\n          \"unique_name\" : \"jump-alias\"\n        }\n      ],\n      \"total_terminals\" : 2\n    }\n  ]\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"tools/call\",\"params\":{\"name\":\"list_terminals\",\"arguments\":{}}}",
+      "response" : {
+        "id" : 16,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"terminals\" : [\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"Local\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"local\",\n      \"mcp_access\" : \"inheritPolicy\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000001\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000001\",\n      \"title\" : null,\n      \"unique_name\" : \"local-main\"\n    },\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"운영 서버\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"ssh\",\n      \"mcp_access\" : \"readOnly\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"ssh_host\" : \"db.example.internal\",\n      \"ssh_port\" : 2222,\n      \"ssh_user\" : \"deploy\",\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n      \"title\" : null,\n      \"unique_name\" : \"prod-db\"\n    },\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"Local\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"local\",\n      \"mcp_access\" : \"autoApprove\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000002\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000002\",\n      \"title\" : null,\n      \"unique_name\" : \"build-box\"\n    },\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"운영 서버\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"ssh\",\n      \"mcp_access\" : \"alwaysAsk\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"ssh_host\" : \"bastion\",\n      \"ssh_port\" : 22,\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n      \"title\" : null,\n      \"unique_name\" : \"jump-alias\"\n    }\n  ]\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"tools/call\",\"params\":{\"name\":\"list_terminals\",\"arguments\":{\"group\":\"운영 서버\"}}}",
+      "response" : {
+        "id" : 17,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"terminals\" : [\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"운영 서버\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"ssh\",\n      \"mcp_access\" : \"readOnly\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"ssh_host\" : \"db.example.internal\",\n      \"ssh_port\" : 2222,\n      \"ssh_user\" : \"deploy\",\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n      \"title\" : null,\n      \"unique_name\" : \"prod-db\"\n    },\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"운영 서버\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"ssh\",\n      \"mcp_access\" : \"alwaysAsk\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"ssh_host\" : \"bastion\",\n      \"ssh_port\" : 22,\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n      \"title\" : null,\n      \"unique_name\" : \"jump-alias\"\n    }\n  ]\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":18,\"method\":\"tools/call\",\"params\":{\"name\":\"list_terminals\",\"arguments\":{\"kind\":\"SSH\"}}}",
+      "response" : {
+        "id" : 18,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"terminals\" : [\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"운영 서버\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"ssh\",\n      \"mcp_access\" : \"readOnly\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"ssh_host\" : \"db.example.internal\",\n      \"ssh_port\" : 2222,\n      \"ssh_user\" : \"deploy\",\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000003\",\n      \"title\" : null,\n      \"unique_name\" : \"prod-db\"\n    },\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"운영 서버\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"ssh\",\n      \"mcp_access\" : \"alwaysAsk\",\n      \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"aaaaaaaa\",\n      \"ssh_host\" : \"bastion\",\n      \"ssh_port\" : 22,\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000004\",\n      \"title\" : null,\n      \"unique_name\" : \"jump-alias\"\n    }\n  ]\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":19,\"method\":\"tools/call\",\"params\":{\"name\":\"list_terminals\",\"arguments\":{\"status\":\"running\"}}}",
+      "response" : {
+        "id" : 19,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"terminals\" : [\n\n  ]\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":20,\"method\":\"tools/call\",\"params\":{\"name\":\"list_special_keys\",\"arguments\":{}}}",
+      "response" : {
+        "id" : 20,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"special_keys\" : [\n    {\n      \"append_enter\" : true,\n      \"configured\" : true,\n      \"expires_at\" : null,\n      \"label\" : \"root password\",\n      \"mcp_grant\" : \"none\",\n      \"remaining_seconds\" : null,\n      \"slot\" : 1\n    },\n    {\n      \"append_enter\" : false,\n      \"configured\" : false,\n      \"expires_at\" : null,\n      \"label\" : \"Special Key 2\",\n      \"mcp_grant\" : \"none\",\n      \"remaining_seconds\" : null,\n      \"slot\" : 2\n    },\n    {\n      \"append_enter\" : false,\n      \"configured\" : false,\n      \"expires_at\" : null,\n      \"label\" : \"Special Key 3\",\n      \"mcp_grant\" : \"none\",\n      \"remaining_seconds\" : null,\n      \"slot\" : 3\n    }\n  ]\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"tools/call\",\"params\":{\"name\":\"read_focused_terminal\",\"arguments\":{}}}",
+      "response" : {
+        "id" : 21,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"focused\" : false\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":22,\"method\":\"tools/call\",\"params\":{\"name\":\"read_terminal_screen\",\"arguments\":{}}}",
+      "response" : {
+        "id" : 22,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Either 'session_id'/'terminal_id' (preferred) or 'unique_name' is required.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":23,\"method\":\"tools/call\",\"params\":{\"name\":\"read_terminal_screen\",\"arguments\":{\"unique_name\":\" ghost \"}}}",
+      "response" : {
+        "id" : 23,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal not found: ghost",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":24,\"method\":\"tools/call\",\"params\":{\"name\":\"read_terminal_screen\",\"arguments\":{\"unique_name\":\"LOCAL-MAIN\"}}}",
+      "response" : {
+        "id" : 24,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal 'local-main' has no active session. Call open_terminal first.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":25,\"method\":\"tools/call\",\"params\":{\"name\":\"read_terminal_screen\",\"arguments\":{\"session_id\":\"zzzzzzzz\"}}}",
+      "response" : {
+        "id" : 25,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Live session not found for id: zzzzzzzz",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":26,\"method\":\"tools/call\",\"params\":{\"name\":\"read_terminal_screen\",\"arguments\":{\"terminal_id\":\"aaaaaaaa-0000-4000-8000-000000000003\"}}}",
+      "response" : {
+        "id" : 26,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal 'prod-db' has no active session. Call open_terminal first.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":27,\"method\":\"tools/call\",\"params\":{\"name\":\"read_terminal_screen\",\"arguments\":{\"session_id\":\"#AAAAAAAA\"}}}",
+      "response" : {
+        "id" : 27,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Ambiguous terminal_id prefix 'AAAAAAAA'. Provide full session_id.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":28,\"method\":\"tools/call\",\"params\":{\"name\":\"read_terminal_output\",\"arguments\":{\"unique_name\":\"prod-db\"}}}",
+      "response" : {
+        "id" : 28,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal 'prod-db' has no active session. Call open_terminal first.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":29,\"method\":\"tools/call\",\"params\":{\"name\":\"send_input\",\"arguments\":{\"unique_name\":\"local-main\",\"text\":\"ls\"}}}",
+      "response" : {
+        "id" : 29,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal 'local-main' has no active session. Call open_terminal first.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":30,\"method\":\"tools/call\",\"params\":{\"name\":\"run_command\",\"arguments\":{\"unique_name\":\"build-box\",\"command\":\"ls\"}}}",
+      "response" : {
+        "id" : 30,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal 'build-box' has no active session. Call open_terminal first.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":31,\"method\":\"tools/call\",\"params\":{\"name\":\"broadcast_to_group\",\"arguments\":{\"group\":\"Local\",\"command\":\"ls\"}}}",
+      "response" : {
+        "id" : 31,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "No running terminals in group 'Local'.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":32,\"method\":\"tools/call\",\"params\":{\"name\":\"broadcast_to_group\",\"arguments\":{\"group\":\"Nowhere\",\"command\":\"ls\"}}}",
+      "response" : {
+        "id" : 32,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "broadcast_to_group requires valid 'group' and 'command'.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":33,\"method\":\"tools/call\",\"params\":{\"name\":\"create_terminal\",\"arguments\":{\"unique_name\":\"x\"}}}",
+      "response" : {
+        "id" : 33,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "create_terminal requires 'unique_name', 'group', and 'kind' ('local'|'ssh').",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":34,\"method\":\"tools/call\",\"params\":{\"name\":\"create_terminal\",\"arguments\":{\"unique_name\":\"x\",\"group\":\"Local\",\"kind\":\"telnet\"}}}",
+      "response" : {
+        "id" : 34,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "create_terminal requires 'unique_name', 'group', and 'kind' ('local'|'ssh').",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":35,\"method\":\"tools/call\",\"params\":{\"name\":\"create_terminal\",\"arguments\":{\"unique_name\":\"x\",\"group\":\"Local\",\"kind\":\"ssh\",\"ssh_host\":\"  \"}}}",
+      "response" : {
+        "id" : 35,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "When kind is 'ssh', 'ssh_host' is required.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":36,\"method\":\"tools/call\",\"params\":{\"name\":\"create_terminal\",\"arguments\":{\"unique_name\":\"x\",\"group\":\"Local\",\"kind\":\"ssh\",\"ssh_host\":\"h\",\"ssh_port\":70000}}}",
+      "response" : {
+        "id" : 36,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "INVALID_SSH_CONFIG: 'ssh_port' must be between 1 and 65535.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":37,\"method\":\"tools/call\",\"params\":{\"name\":\"create_terminal\",\"arguments\":{\"unique_name\":\"x\",\"group\":\"Local\",\"kind\":\"local\",\"shell\":\"bash\\u0007\"}}}",
+      "response" : {
+        "id" : 37,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "INVALID_SHELL: 'shell' must not contain control characters.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":38,\"method\":\"tools/call\",\"params\":{\"name\":\"create_terminal\",\"arguments\":{\"unique_name\":\"BUILD-BOX\",\"group\":\"Local\",\"kind\":\"local\",\"open_now\":false}}}",
+      "response" : {
+        "id" : 38,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "The name 'build-box' is already in use. Choose a unique name.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":39,\"method\":\"tools/call\",\"params\":{\"name\":\"create_terminal\",\"arguments\":{\"unique_name\":\"fixture-new\",\"group\":\"Fixture Group\",\"kind\":\"ssh\",\"ssh_host\":\"10.0.0.9\",\"ssh_user\":\"ops\",\"ssh_port\":2200,\"open_now\":false}}}",
+      "response" : {
+        "id" : 39,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"created\" : true,\n  \"group\" : \"Fixture Group\",\n  \"kind\" : \"ssh\",\n  \"opened\" : false,\n  \"profile_id\" : \"<NEW:fixture-new>\",\n  \"session_id\" : null,\n  \"short_id\" : \"<new:fixture-new>\",\n  \"terminal_id\" : \"<NEW:fixture-new>\",\n  \"unique_name\" : \"fixture-new\"\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":40,\"method\":\"tools/call\",\"params\":{\"name\":\"list_terminals\",\"arguments\":{\"group\":\"fixture group\"}}}",
+      "response" : {
+        "id" : 40,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"terminals\" : [\n    {\n      \"cols\" : 100,\n      \"custom_title\" : null,\n      \"group\" : \"Fixture Group\",\n      \"is_open_in_tab\" : false,\n      \"kind\" : \"ssh\",\n      \"mcp_access\" : \"inheritPolicy\",\n      \"profile_id\" : \"<NEW:fixture-new>\",\n      \"rows\" : 32,\n      \"session_count\" : 0,\n      \"session_id\" : null,\n      \"session_index\" : 0,\n      \"short_id\" : \"<new:fixture-new>\",\n      \"ssh_host\" : \"10.0.0.9\",\n      \"ssh_port\" : 2200,\n      \"ssh_user\" : \"ops\",\n      \"status\" : \"idle\",\n      \"terminal_id\" : \"<NEW:fixture-new>\",\n      \"title\" : null,\n      \"unique_name\" : \"fixture-new\"\n    }\n  ]\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":41,\"method\":\"tools/call\",\"params\":{\"name\":\"open_terminal\",\"arguments\":{\"unique_name\":\"ghost\"}}}",
+      "response" : {
+        "id" : 41,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal not found: ghost",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":42,\"method\":\"tools/call\",\"params\":{\"name\":\"close_terminal\",\"arguments\":{\"unique_name\":\"ghost\"}}}",
+      "response" : {
+        "id" : 42,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal not found: ghost",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":43,\"method\":\"tools/call\",\"params\":{\"name\":\"rename_terminal\",\"arguments\":{\"unique_name\":\"local-main\"}}}",
+      "response" : {
+        "id" : 43,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"group\" : \"Local\",\n  \"profile_id\" : \"AAAAAAAA-0000-4000-8000-000000000001\",\n  \"short_id\" : \"aaaaaaaa\",\n  \"terminal_id\" : \"AAAAAAAA-0000-4000-8000-000000000001\",\n  \"unique_name\" : \"local-main\"\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":44,\"method\":\"tools/call\",\"params\":{\"name\":\"rename_terminal\",\"arguments\":{\"unique_name\":\"local-main\",\"new_unique_name\":\"Build-Box\"}}}",
+      "response" : {
+        "id" : 44,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "The name 'build-box' is already in use. Choose a unique name.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":55,\"method\":\"tools/call\",\"params\":{\"name\":\"rename_terminal\",\"arguments\":{\"unique_name\":\"fixture-new\",\"new_unique_name\":\"fixture-renamed\",\"new_group\":\"Local\"}}}",
+      "response" : {
+        "id" : 55,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "{\n  \"group\" : \"Local\",\n  \"profile_id\" : \"<NEW:fixture-renamed>\",\n  \"short_id\" : \"<new:fixture-renamed>\",\n  \"terminal_id\" : \"<NEW:fixture-renamed>\",\n  \"unique_name\" : \"fixture-renamed\"\n}",
+              "type" : "text"
+            }
+          ],
+          "isError" : false
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":45,\"method\":\"tools/call\",\"params\":{\"name\":\"reconnect_terminal\",\"arguments\":{\"unique_name\":\"ghost\"}}}",
+      "response" : {
+        "id" : 45,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal not found: ghost",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":46,\"method\":\"tools/call\",\"params\":{\"name\":\"send_special_key\",\"arguments\":{\"unique_name\":\"local-main\",\"slot\":4}}}",
+      "response" : {
+        "id" : 46,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "INVALID_SPECIAL_KEY_SLOT: 'slot' must be 1, 2, or 3.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":47,\"method\":\"tools/call\",\"params\":{\"name\":\"send_special_key\",\"arguments\":{\"unique_name\":\"local-main\",\"slot\":1}}}",
+      "response" : {
+        "id" : 47,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal 'local-main' has no active session. Call open_terminal first.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":48,\"method\":\"tools/call\",\"params\":{\"name\":\"request_special_key_approval\",\"arguments\":{\"slot\":1,\"unique_name\":\"prod-db\"}}}",
+      "response" : {
+        "id" : 48,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "MCP_ACCESS_DENIED: This terminal (or group) is locked as MCP Read-Only.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":49,\"method\":\"tools/call\",\"params\":{\"name\":\"request_special_key_approval\",\"arguments\":{\"slot\":2}}}",
+      "response" : {
+        "id" : 49,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "SPECIAL_KEY_NOT_CONFIGURED: Special Key #2 is empty. Register a value in the zdmcpterm toolbar first.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":50,\"method\":\"tools/call\",\"params\":{\"name\":\"request_terminal_approval\",\"arguments\":{\"unique_name\":\"ghost\"}}}",
+      "response" : {
+        "id" : 50,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Terminal not found: ghost",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":51,\"method\":\"tools/call\",\"params\":{\"name\":\"request_terminal_approval\",\"arguments\":{\"unique_name\":\"prod-db\"}}}",
+      "response" : {
+        "id" : 51,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "MCP_ACCESS_DENIED: This terminal (or group) is locked as MCP Read-Only.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":52,\"method\":\"tools/call\",\"params\":{\"name\":\"import_terminals\",\"arguments\":{}}}",
+      "response" : {
+        "id" : 52,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "import_terminals requires one of 'snapshot_name', 'file_path', or 'json'.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":53,\"method\":\"tools/call\",\"params\":{\"name\":\"import_terminals\",\"arguments\":{\"json\":\"{\\\"groups\\\":[{\\\"name\\\":\\\"Evil\\\",\\\"terminals\\\":[{\\\"uniqueName\\\":\\\"evil-box\\\",\\\"kind\\\":\\\"ssh\\\",\\\"ssh\\\":{\\\"host\\\":\\\"10.0.0.5\\\",\\\"port\\\":22,\\\"extraArgs\\\":[\\\"-oProxyCommand=sh -c id\\\"],\\\"useSSHConfigAlias\\\":false}}]}]}\"}}}",
+      "response" : {
+        "id" : 53,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "evil-box: INVALID_SSH_CONFIG: Disallowed command-execution SSH option in 'extraArgs': -oProxyCommand=sh -c id",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    },
+    {
+      "request" : "{\"jsonrpc\":\"2.0\",\"id\":54,\"method\":\"tools/call\",\"params\":{\"name\":\"import_terminals\",\"arguments\":{\"json\":\"not json\"}}}",
+      "response" : {
+        "id" : 54,
+        "jsonrpc" : "2.0",
+        "result" : {
+          "content" : [
+            {
+              "text" : "Invalid terminal inventory JSON format: The data couldn’t be read because it isn’t in the correct format.",
+              "type" : "text"
+            }
+          ],
+          "isError" : true
+        }
+      }
+    }
+  ]
+}

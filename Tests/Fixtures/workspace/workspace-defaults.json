@@ -1,0 +1,17 @@
+{
+  "appearance": {},
+  "groups": [
+    {
+      "accentColor": "#34D399",
+      "defaultMCPAccess": "inheritPolicy",
+      "iconName": "laptopcomputer",
+      "id": "11111111-1111-4111-8111-111111111111",
+      "isExpanded": true,
+      "name": "Local",
+      "sortOrder": 0
+    }
+  ],
+  "profiles": [],
+  "schemaVersion": 1,
+  "securityPolicy": {}
+}

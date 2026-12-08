@@ -1,0 +1,67 @@
+{
+  "exportedAt": "2026-12-07T12:00:00Z",
+  "format": "zdmcpterm-inventory",
+  "groups": [
+    {
+      "accentColor": "#34D399",
+      "defaultMCPAccess": "inheritPolicy",
+      "iconName": "laptopcomputer",
+      "isExpanded": true,
+      "name": "Local",
+      "terminals": [
+        {
+          "kind": "local",
+          "mcpAccess": "inheritPolicy",
+          "uniqueName": "local-main"
+        },
+        {
+          "colorTag": "#F59E0B",
+          "kind": "local",
+          "localShell": "/bin/zsh",
+          "mcpAccess": "autoApprove",
+          "startupCommand": "make watch",
+          "uniqueName": "build-box",
+          "workingDirectory": "~/src/app"
+        }
+      ]
+    },
+    {
+      "accentColor": "#5E9EFF",
+      "defaultMCPAccess": "alwaysAsk",
+      "iconName": "server.rack",
+      "isExpanded": false,
+      "name": "운영 서버",
+      "terminals": [
+        {
+          "kind": "ssh",
+          "mcpAccess": "readOnly",
+          "ssh": {
+            "extraArgs": [
+              "-o",
+              "ServerAliveInterval=30"
+            ],
+            "host": "db.example.internal",
+            "identityFile": "~/.ssh/id_ed25519",
+            "port": 2222,
+            "proxyJump": "bastion.example.internal",
+            "useSSHConfigAlias": false,
+            "username": "deploy"
+          },
+          "uniqueName": "prod-db"
+        },
+        {
+          "kind": "ssh",
+          "mcpAccess": "alwaysAsk",
+          "ssh": {
+            "extraArgs": [],
+            "host": "bastion",
+            "port": 22,
+            "useSSHConfigAlias": true
+          },
+          "uniqueName": "jump-alias"
+        }
+      ]
+    }
+  ],
+  "version": 1
+}

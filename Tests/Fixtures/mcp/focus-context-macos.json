@@ -1,0 +1,810 @@
+{
+  "failure" : "{\"error\":{\"code\":\"not_running\",\"message\":\"zdmcpterm is not running.\"},\"ok\":false}",
+  "focusedTerminal" : [
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Unknown tool\"}],\"isError\":true}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":false}\"}],\"isError\":false}}",
+      "terminal" : {
+        "focused" : false
+      }
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":true,\\\"title\\\":\\\"a\\\"}\"}]}}",
+      "terminal" : {
+        "focused" : true,
+        "title" : "a"
+      }
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":true}\"}],\"isError\":1}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":true}\"}],\"isError\":0}}",
+      "terminal" : {
+        "focused" : true
+      }
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":true}\"}],\"isError\":\"true\"}}",
+      "terminal" : {
+        "focused" : true
+      }
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":true}\"}],\"isError\":null}}",
+      "terminal" : {
+        "focused" : true
+      }
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":true}\"},5]}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"focused\\\":true}\"},{\"type\":\"image\"}]}}",
+      "terminal" : {
+        "focused" : true
+      }
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[]}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\"}]}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":5}]}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"[1,2]\"}]}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"not json\"}]}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":{\"type\":\"text\",\"text\":\"{}\"}}}",
+      "terminal" : null
+    },
+    {
+      "response" : "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}",
+      "terminal" : null
+    },
+    {
+      "response" : "[]",
+      "terminal" : null
+    },
+    {
+      "response" : "",
+      "terminal" : null
+    }
+  ],
+  "maxCharacters" : [
+    {
+      "input" : null,
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"maxCharacters\":12000}",
+      "maxCharacters" : 12000
+    },
+    {
+      "input" : "{\"maxCharacters\":10}",
+      "maxCharacters" : 500
+    },
+    {
+      "input" : "{\"maxCharacters\":999999}",
+      "maxCharacters" : 50000
+    },
+    {
+      "input" : "{\"maxCharacters\":-5}",
+      "maxCharacters" : 500
+    },
+    {
+      "input" : "{\"maxCharacters\":0}",
+      "maxCharacters" : 500
+    },
+    {
+      "input" : "{\"maxCharacters\":1200.0}",
+      "maxCharacters" : 1200
+    },
+    {
+      "input" : "{\"maxCharacters\":1200.5}",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"maxCharacters\":1.2e3}",
+      "maxCharacters" : 1200
+    },
+    {
+      "input" : "{\"maxCharacters\":\"1200\"}",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"maxCharacters\":true}",
+      "maxCharacters" : 500
+    },
+    {
+      "input" : "{\"maxCharacters\":false}",
+      "maxCharacters" : 500
+    },
+    {
+      "input" : "{\"maxCharacters\":null}",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"maxCharacters\":9223372036854775807}",
+      "maxCharacters" : 50000
+    },
+    {
+      "input" : "{\"maxCharacters\":99999999999999999999}",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"maxCharacters\":-99999999999999999999}",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"maxCharacters\":[700]}",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"MaxCharacters\":700}",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"maxCharacters\":800,\"maxCharacters\":900}",
+      "maxCharacters" : 800
+    },
+    {
+      "input" : "﻿{\"maxCharacters\":700}",
+      "maxCharacters" : 700
+    },
+    {
+      "input" : "  {\"maxCharacters\":700}\n",
+      "maxCharacters" : 700
+    },
+    {
+      "input" : "{\"maxCharacters\":700} x",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "[{\"maxCharacters\":700}]",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "not json",
+      "maxCharacters" : 6000
+    },
+    {
+      "input" : "{\"protocol\":\"focus-context\",\"version\":1,\"purpose\":\"dictation\",\"app\":{\"pid\":4242},\"maxCharacters\":3000}",
+      "maxCharacters" : 3000
+    }
+  ],
+  "maxCharactersUTF16" : {
+    "base64" : "//57ACIAbQBhAHgAQwBoAGEAcgBhAGMAdABlAHIAcwAiADoANwAwADAAfQA=",
+    "maxCharacters" : 700
+  },
+  "newestLines" : [
+    {
+      "limit" : 3,
+      "newest" : "c",
+      "text" : "a\nb\nc"
+    },
+    {
+      "limit" : 2,
+      "newest" : "bc",
+      "text" : "abc"
+    },
+    {
+      "limit" : 3,
+      "newest" : "abc",
+      "text" : "abc"
+    },
+    {
+      "limit" : 4,
+      "newest" : "\r\ny\r\nz",
+      "text" : "x\r\ny\r\nz"
+    },
+    {
+      "limit" : 100,
+      "newest" : "line",
+      "text" : "line  \t\n\n"
+    },
+    {
+      "limit" : 10,
+      "newest" : "a",
+      "text" : "a\u000b"
+    },
+    {
+      "limit" : 10,
+      "newest" : "a",
+      "text" : "a\f"
+    },
+    {
+      "limit" : 10,
+      "newest" : "a",
+      "text" : "a"
+    },
+    {
+      "limit" : 10,
+      "newest" : "a",
+      "text" : "a "
+    },
+    {
+      "limit" : 10,
+      "newest" : "a",
+      "text" : "a "
+    },
+    {
+      "limit" : 10,
+      "newest" : "a",
+      "text" : "a "
+    },
+    {
+      "limit" : 10,
+      "newest" : "a",
+      "text" : "a　"
+    },
+    {
+      "limit" : 10,
+      "newest" : "a﻿",
+      "text" : "a﻿"
+    },
+    {
+      "limit" : 10,
+      "newest" : "a​",
+      "text" : "a​"
+    },
+    {
+      "limit" : 5,
+      "newest" : "",
+      "text" : ""
+    },
+    {
+      "limit" : 5,
+      "newest" : "",
+      "text" : "\n\n"
+    },
+    {
+      "limit" : 4,
+      "newest" : "가나다",
+      "text" : "🇰🇷🇰🇷\n가나다"
+    },
+    {
+      "limit" : 2,
+      "newest" : "é",
+      "text" : "éé\né"
+    },
+    {
+      "limit" : 1,
+      "newest" : "c",
+      "text" : "abc\n"
+    },
+    {
+      "limit" : 0,
+      "newest" : "",
+      "text" : "one\ntwo\nthree"
+    }
+  ],
+  "responses" : [
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: dev server (group Work)\nWorking directory: /Users/me/src/api\nGit branch: fix/login",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "line 223\nline 224\nline 225\nline 226\nline 227\nline 228\nline 229\nline 230\nline 231\nline 232\nline 233\nline 234\nline 235\nline 236\nline 237\nline 238\nline 239\nline 240\nline 241\nline 242\nline 243\nline 244\nline 245\nline 246\nline 247\nline 248\nline 249\nline 250\nline 251\nline 252\nline 253\nline 254\nline 255\nline 256\nline 257\nline 258\nline 259\nline 260\nline 261\nline 262\nline 263\nline 264\nline 265\nline 266\nline 267\nline 268\nline 269\nline 270\nline 271\nline 272\nline 273\nline 274\nline 275\nline 276\nline 277\nline 278\nline 279\nline 280\nline 281\nline 282\nline 283\nline 284\nline 285\nline 286\nline 287\nline 288\nline 289\nline 290\nline 291\nline 292\nline 293\nline 294\nline 295\nline 296\nline 297\nline 298\nline 299\nline 300",
+              "title" : "dev server"
+            }
+          ],
+          "title" : "dev server — api",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 800,
+      "terminal" : "{\"custom_title\":\"dev server\",\"focused\":true,\"group\":\"Work\",\"kind\":\"local\",\"screen\":\"line 1\\nline 2\\nline 3\\nline 4\\nline 5\\nline 6\\nline 7\\nline 8\\nline 9\\nline 10\\nline 11\\nline 12\\nline 13\\nline 14\\nline 15\\nline 16\\nline 17\\nline 18\\nline 19\\nline 20\\nline 21\\nline 22\\nline 23\\nline 24\\nline 25\\nline 26\\nline 27\\nline 28\\nline 29\\nline 30\\nline 31\\nline 32\\nline 33\\nline 34\\nline 35\\nline 36\\nline 37\\nline 38\\nline 39\\nline 40\\nline 41\\nline 42\\nline 43\\nline 44\\nline 45\\nline 46\\nline 47\\nline 48\\nline 49\\nline 50\\nline 51\\nline 52\\nline 53\\nline 54\\nline 55\\nline 56\\nline 57\\nline 58\\nline 59\\nline 60\\nline 61\\nline 62\\nline 63\\nline 64\\nline 65\\nline 66\\nline 67\\nline 68\\nline 69\\nline 70\\nline 71\\nline 72\\nline 73\\nline 74\\nline 75\\nline 76\\nline 77\\nline 78\\nline 79\\nline 80\\nline 81\\nline 82\\nline 83\\nline 84\\nline 85\\nline 86\\nline 87\\nline 88\\nline 89\\nline 90\\nline 91\\nline 92\\nline 93\\nline 94\\nline 95\\nline 96\\nline 97\\nline 98\\nline 99\\nline 100\\nline 101\\nline 102\\nline 103\\nline 104\\nline 105\\nline 106\\nline 107\\nline 108\\nline 109\\nline 110\\nline 111\\nline 112\\nline 113\\nline 114\\nline 115\\nline 116\\nline 117\\nline 118\\nline 119\\nline 120\\nline 121\\nline 122\\nline 123\\nline 124\\nline 125\\nline 126\\nline 127\\nline 128\\nline 129\\nline 130\\nline 131\\nline 132\\nline 133\\nline 134\\nline 135\\nline 136\\nline 137\\nline 138\\nline 139\\nline 140\\nline 141\\nline 142\\nline 143\\nline 144\\nline 145\\nline 146\\nline 147\\nline 148\\nline 149\\nline 150\\nline 151\\nline 152\\nline 153\\nline 154\\nline 155\\nline 156\\nline 157\\nline 158\\nline 159\\nline 160\\nline 161\\nline 162\\nline 163\\nline 164\\nline 165\\nline 166\\nline 167\\nline 168\\nline 169\\nline 170\\nline 171\\nline 172\\nline 173\\nline 174\\nline 175\\nline 176\\nline 177\\nline 178\\nline 179\\nline 180\\nline 181\\nline 182\\nline 183\\nline 184\\nline 185\\nline 186\\nline 187\\nline 188\\nline 189\\nline 190\\nline 191\\nline 192\\nline 193\\nline 194\\nline 195\\nline 196\\nline 197\\nline 198\\nline 199\\nline 200\\nline 201\\nline 202\\nline 203\\nline 204\\nline 205\\nline 206\\nline 207\\nline 208\\nline 209\\nline 210\\nline 211\\nline 212\\nline 213\\nline 214\\nline 215\\nline 216\\nline 217\\nline 218\\nline 219\\nline 220\\nline 221\\nline 222\\nline 223\\nline 224\\nline 225\\nline 226\\nline 227\\nline 228\\nline 229\\nline 230\\nline 231\\nline 232\\nline 233\\nline 234\\nline 235\\nline 236\\nline 237\\nline 238\\nline 239\\nline 240\\nline 241\\nline 242\\nline 243\\nline 244\\nline 245\\nline 246\\nline 247\\nline 248\\nline 249\\nline 250\\nline 251\\nline 252\\nline 253\\nline 254\\nline 255\\nline 256\\nline 257\\nline 258\\nline 259\\nline 260\\nline 261\\nline 262\\nline 263\\nline 264\\nline 265\\nline 266\\nline 267\\nline 268\\nline 269\\nline 270\\nline 271\\nline 272\\nline 273\\nline 274\\nline 275\\nline 276\\nline 277\\nline 278\\nline 279\\nline 280\\nline 281\\nline 282\\nline 283\\nline 284\\nline 285\\nline 286\\nline 287\\nline 288\\nline 289\\nline 290\\nline 291\\nline 292\\nline 293\\nline 294\\nline 295\\nline 296\\nline 297\\nline 298\\nline 299\\nline 300\\n\\n\",\"title\":\"zdmcpterm\",\"working_directory\":\"\\/Users\\/me\\/src\\/api\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: dev server (group Work)\\nWorking directory: \\/Users\\/me\\/src\\/api\\nGit branch: fix\\/login\",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"line 223\\nline 224\\nline 225\\nline 226\\nline 227\\nline 228\\nline 229\\nline 230\\nline 231\\nline 232\\nline 233\\nline 234\\nline 235\\nline 236\\nline 237\\nline 238\\nline 239\\nline 240\\nline 241\\nline 242\\nline 243\\nline 244\\nline 245\\nline 246\\nline 247\\nline 248\\nline 249\\nline 250\\nline 251\\nline 252\\nline 253\\nline 254\\nline 255\\nline 256\\nline 257\\nline 258\\nline 259\\nline 260\\nline 261\\nline 262\\nline 263\\nline 264\\nline 265\\nline 266\\nline 267\\nline 268\\nline 269\\nline 270\\nline 271\\nline 272\\nline 273\\nline 274\\nline 275\\nline 276\\nline 277\\nline 278\\nline 279\\nline 280\\nline 281\\nline 282\\nline 283\\nline 284\\nline 285\\nline 286\\nline 287\\nline 288\\nline 289\\nline 290\\nline 291\\nline 292\\nline 293\\nline 294\\nline 295\\nline 296\\nline 297\\nline 298\\nline 299\\nline 300\",\"title\":\"dev server\"}],\"title\":\"dev server — api\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: prod (group Servers, SSH deploy@db.example.com)",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "$ uptime",
+              "title" : "prod"
+            }
+          ],
+          "title" : "prod",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"group\":\"Servers\",\"kind\":\"ssh\",\"screen\":\"$ uptime\",\"ssh_host\":\"db.example.com\",\"ssh_user\":\"deploy\",\"title\":\"prod\",\"working_directory\":null}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: prod (group Servers, SSH deploy@db.example.com)\",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"$ uptime\",\"title\":\"prod\"}],\"title\":\"prod\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "error" : {
+          "code" : "no_focus",
+          "message" : "No terminal tab is open."
+        },
+        "ok" : false
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":false}",
+      "text" : "{\"error\":{\"code\":\"no_focus\",\"message\":\"No terminal tab is open.\"},\"ok\":false}"
+    },
+    {
+      "json" : {
+        "error" : {
+          "code" : "no_focus",
+          "message" : "No terminal tab is open."
+        },
+        "ok" : false
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{}",
+      "text" : "{\"error\":{\"code\":\"no_focus\",\"message\":\"No terminal tab is open.\"},\"ok\":false}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: one",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "one",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":1,\"title\":\"one\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: one\",\"title\":\"zdmcpterm\"}],\"title\":\"one\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: one point zero",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "one point zero",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":1.0,\"title\":\"one point zero\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: one point zero\",\"title\":\"zdmcpterm\"}],\"title\":\"one point zero\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "error" : {
+          "code" : "no_focus",
+          "message" : "No terminal tab is open."
+        },
+        "ok" : false
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":2,\"title\":\"two\"}",
+      "text" : "{\"error\":{\"code\":\"no_focus\",\"message\":\"No terminal tab is open.\"},\"ok\":false}"
+    },
+    {
+      "json" : {
+        "error" : {
+          "code" : "no_focus",
+          "message" : "No terminal tab is open."
+        },
+        "ok" : false
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":\"true\",\"title\":\"text\"}",
+      "text" : "{\"error\":{\"code\":\"no_focus\",\"message\":\"No terminal tab is open.\"},\"ok\":false}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: Terminal",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "Terminal",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: Terminal\",\"title\":\"zdmcpterm\"}],\"title\":\"Terminal\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: main",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "main",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"custom_title\":null,\"title\":\"main\",\"unique_name\":\"local-main\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: main\",\"title\":\"zdmcpterm\"}],\"title\":\"main\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: local-main",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "local-main",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"custom_title\":5,\"unique_name\":\"local-main\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: local-main\",\"title\":\"zdmcpterm\"}],\"title\":\"local-main\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: t",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "t",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"t\",\"kind\":\"ssh\",\"ssh_user\":\"root\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: t\",\"title\":\"zdmcpterm\"}],\"title\":\"t\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: t (SSH h.example)",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "t",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"t\",\"kind\":\"ssh\",\"ssh_host\":\"h.example\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: t (SSH h.example)\",\"title\":\"zdmcpterm\"}],\"title\":\"t\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: t (group G)",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "t",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"t\",\"kind\":\"local\",\"ssh_host\":\"h.example\",\"group\":\"G\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: t (group G)\",\"title\":\"zdmcpterm\"}],\"title\":\"t\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: api server\nWorking directory: /srv/api\nGit branch: fix/login",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "ok",
+              "title" : "api server"
+            }
+          ],
+          "title" : "api server",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"api server\",\"working_directory\":\"/srv/api\",\"screen\":\"ok\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: api server\\nWorking directory: \\/srv\\/api\\nGit branch: fix\\/login\",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"ok\",\"title\":\"api server\"}],\"title\":\"api server\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: root\nWorking directory: /",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "ok",
+              "title" : "root"
+            }
+          ],
+          "title" : "root",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"root\",\"working_directory\":\"/\",\"screen\":\"ok\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: root\\nWorking directory: \\/\",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"ok\",\"title\":\"root\"}],\"title\":\"root\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: empty\nWorking directory: ",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "ok",
+              "title" : "empty"
+            }
+          ],
+          "title" : "empty",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"empty\",\"working_directory\":\"\",\"screen\":\"ok\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: empty\\nWorking directory: \",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"ok\",\"title\":\"empty\"}],\"title\":\"empty\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: slashes\nWorking directory: /a//b/",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "ok",
+              "title" : "slashes"
+            }
+          ],
+          "title" : "slashes — b",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"slashes\",\"working_directory\":\"/a//b/\",\"screen\":\"ok\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: slashes\\nWorking directory: \\/a\\/\\/b\\/\",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"ok\",\"title\":\"slashes\"}],\"title\":\"slashes — b\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: x\nWorking directory: /Users/me/src/api\nGit branch: fix/login",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "x — api",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 10,
+      "terminal" : "{\"focused\":true,\"title\":\"x\",\"working_directory\":\"/Users/me/src/api\",\"screen\":\"one\\ntwo\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: x\\nWorking directory: \\/Users\\/me\\/src\\/api\\nGit branch: fix\\/login\",\"title\":\"zdmcpterm\"}],\"title\":\"x — api\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: x",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "x",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"x\",\"screen\":\"   \\n\\t\\n\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: x\",\"title\":\"zdmcpterm\"}],\"title\":\"x\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: x",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "x",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"x\",\"screen\":5}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: x\",\"title\":\"zdmcpterm\"}],\"title\":\"x\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: 운영 서버 (group 운영)\nWorking directory: /srv/배포",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "운영 서버 — 배포",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 40,
+      "terminal" : "{\"focused\":true,\"group\":\"운영\",\"kind\":\"local\",\"screen\":\"가나다\\n🇰🇷🇰🇷 é\\r\\n마지막 줄  \\n\",\"title\":\"운영 서버\",\"working_directory\":\"\\/srv\\/배포\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: 운영 서버 (group 운영)\\nWorking directory: \\/srv\\/배포\",\"title\":\"zdmcpterm\"}],\"title\":\"운영 서버 — 배포\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: crlf",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "econd\r\nthird",
+              "title" : "crlf"
+            }
+          ],
+          "title" : "crlf",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 25,
+      "terminal" : "{\"focused\":true,\"screen\":\"first\\r\\nsecond\\r\\nthird\\r\\n\",\"title\":\"crlf\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: crlf\",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"econd\\r\\nthird\",\"title\":\"crlf\"}],\"title\":\"crlf\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: esc",
+              "title" : "zdmcpterm"
+            },
+            {
+              "kind" : "terminal",
+              "text" : "a\u001b[0m \"quoted\" back\\slash\ttab /path",
+              "title" : "esc"
+            }
+          ],
+          "title" : "esc",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"screen\":\"a\\u001b[0m \\\"quoted\\\" back\\\\slash\\ttab \\/path\",\"title\":\"esc\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: esc\",\"title\":\"zdmcpterm\"},{\"kind\":\"terminal\",\"text\":\"a\\u001b[0m \\\"quoted\\\" back\\\\slash\\ttab \\/path\",\"title\":\"esc\"}],\"title\":\"esc\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: café log\nWorking directory: /srv/cafe",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "café log — cafe",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"café log\",\"working_directory\":\"\\/srv\\/cafe\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: café log\\nWorking directory: \\/srv\\/cafe\",\"title\":\"zdmcpterm\"}],\"title\":\"café log — cafe\",\"version\":1}}"
+    },
+    {
+      "json" : {
+        "ok" : true,
+        "result" : {
+          "sections" : [
+            {
+              "kind" : "project",
+              "text" : "Terminal: café log\nWorking directory: /srv/café",
+              "title" : "zdmcpterm"
+            }
+          ],
+          "title" : "café log",
+          "version" : 1
+        }
+      },
+      "maxCharacters" : 6000,
+      "terminal" : "{\"focused\":true,\"title\":\"café log\",\"working_directory\":\"\\/srv\\/café\"}",
+      "text" : "{\"ok\":true,\"result\":{\"sections\":[{\"kind\":\"project\",\"text\":\"Terminal: café log\\nWorking directory: \\/srv\\/café\",\"title\":\"zdmcpterm\"}],\"title\":\"café log\",\"version\":1}}"
+    }
+  ]
+}

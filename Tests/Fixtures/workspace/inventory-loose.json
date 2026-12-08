@@ -1,0 +1,13 @@
+{
+  "groups": [
+    {
+      "name": "Imported",
+      "terminals": [
+        {
+          "kind": "local",
+          "uniqueName": "web-1"
+        }
+      ]
+    }
+  ]
+}
