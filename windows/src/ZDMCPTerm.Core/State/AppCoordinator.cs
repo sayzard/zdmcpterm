@@ -8,7 +8,8 @@ namespace ZDMCPTerm.Core.State;
 
 /// <summary>
 /// Port of the macOS <c>AppCoordinator</c>'s tabs, panes, groups and terminals: what the window shows and what the
-/// user's commands do to sessions and the workspace, and the group broadcast (<c>AppCoordinator.Broadcast.cs</c>).
+/// user's commands do to sessions and the workspace, the group broadcast (<c>AppCoordinator.Broadcast.cs</c>) and the
+/// special keys (<c>AppCoordinator.SpecialKeys.cs</c>).
 /// The MCP server and approvals have their own coordinator; sheets and other presentation state stay in the WPF
 /// layer.
 /// </summary>
@@ -45,6 +46,7 @@ public sealed partial class AppCoordinator : IDisposable
         sessions.CloseSessionRequested += OnCloseSessionRequested;
         sessions.SessionFocused += OnSessionFocused;
         sessions.UserKeystroke += OnUserKeystroke;
+        SpecialKeys.Changed += OnSpecialKeysChanged;
         store.InventoryImported += OnInventoryImported;
         _notifiedTabsVersion = _tabs.Version;
         BroadcastTargetGroupId = store.Groups.FirstOrDefault()?.Id;
@@ -557,6 +559,7 @@ public sealed partial class AppCoordinator : IDisposable
         Sessions.CloseSessionRequested -= OnCloseSessionRequested;
         Sessions.SessionFocused -= OnSessionFocused;
         Sessions.UserKeystroke -= OnUserKeystroke;
+        SpecialKeys.Changed -= OnSpecialKeysChanged;
         Store.InventoryImported -= OnInventoryImported;
     }
 }

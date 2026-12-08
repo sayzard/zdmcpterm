@@ -59,7 +59,8 @@ public sealed class MCPCoordinator : IDisposable
 
     public MCPApprovalManager Approvals { get; } = new();
 
-    public SpecialKeyStore SpecialKeys { get; } = new();
+    /// <summary>The window's special keys (<see cref="AppCoordinator.SpecialKeys"/>), which MCP types too.</summary>
+    public SpecialKeyStore SpecialKeys => _app.SpecialKeys;
 
     public SpecialKeyApprovalManager SpecialKeyApprovals { get; } = new();
 
