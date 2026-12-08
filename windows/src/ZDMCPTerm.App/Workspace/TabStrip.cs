@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.State;
@@ -17,17 +18,29 @@ namespace ZDMCPTerm.App.Workspace;
 /// again whenever the tabs or a session's title or status change, except while an item's menu is open: the menu
 /// would lose its item, so the strip is built when it closes.
 /// </summary>
+/// <remarks>
+/// Tabs that do not fit scroll sideways, with no bar (<c>tabbar-tabs</c>): the wheel over them scrolls them, and when
+/// the selected tab or the tabs' order changes the selected tab is brought into view. A title or a status that changes
+/// leaves them where they are. macOS's tab bar (a horizontal <c>ScrollView</c>) does not bring the selected tab into
+/// view (docs/WINDOWS_PORT.ko.md, 51).
+/// </remarks>
 internal sealed class TabStrip : DockPanel
 {
     private const string TabFormat = "zdmcpterm-tab";
+    /// <summary>How far one notch of the wheel scrolls the tabs, in DIPs (three of ScrollViewer's lines).</summary>
+    private const double WheelNotch = 48;
     private readonly AppCoordinator _coordinator;
     private readonly Action<string> _trace;
     private readonly StackPanel _group = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 0, 4, 0) };
+    private readonly ScrollViewer _scroller;
     private Point? _dragStart;
     private ContextMenu? _openMenu;
     private bool _stale;
     private string? _traced;
+    private Border? _selectedItem;
+    private string? _shown;
+    private bool _bringPending;
 
     /// <param name="newTerminal">The + button: the terminal editor for the shown group (the macOS toolbar's +).</param>
     /// <param name="trace">Gets the tabs' titles when they change (<c>tabbar 1*"spike" 2"web"</c>).</param>
@@ -45,13 +58,23 @@ internal sealed class TabStrip : DockPanel
         Children.Add(add);
         SetDock(_group, Dock.Left);
         Children.Add(_group);
-        Children.Add(new ScrollViewer
+        _scroller = new ScrollViewer
         {
             Content = _tabs,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Focusable = false,
-        });
+            // Hit also between and after the tabs, so the wheel works there too.
+            Background = Brushes.Transparent,
+        };
+        AutomationProperties.SetAutomationId(_scroller, "tabbar-tabs");
+        // Before the ScrollViewer's own handling, which scrolls only up and down (not possible here).
+        _scroller.PreviewMouseWheel += (_, e) =>
+        {
+            _scroller.ScrollToHorizontalOffset(_scroller.HorizontalOffset - e.Delta / (double)Mouse.MouseWheelDeltaForOneLine * WheelNotch);
+            e.Handled = true;
+        };
+        Children.Add(_scroller);
     }
 
     public void Rebuild()
@@ -77,7 +100,28 @@ internal sealed class TabStrip : DockPanel
         _tabs.Children.Clear();
         var selected = _coordinator.SelectedTab?.Id;
         var tabs = _coordinator.ActiveGroupTabs;
-        for (var i = 0; i < tabs.Count; i++) _tabs.Children.Add(Item(tabs[i], tabs[i].Id == selected, i + 1));
+        _selectedItem = null;
+        for (var i = 0; i < tabs.Count; i++)
+        {
+            var item = Item(tabs[i], tabs[i].Id == selected, i + 1);
+            if (tabs[i].Id == selected) _selectedItem = item;
+            _tabs.Children.Add(item);
+        }
+        var shown = $"{selected}|{string.Join(",", tabs.Select(tab => tab.Id))}";
+        if (shown != _shown)
+        {
+            _shown = shown;
+            // After layout, and on the item there is then: a status or a title can build the strip again first.
+            if (!_bringPending)
+            {
+                _bringPending = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+                {
+                    _bringPending = false;
+                    _selectedItem?.BringIntoView();
+                });
+            }
+        }
         var traced = string.Join(" ", tabs.Select((tab, i) => $"{i + 1}{(tab.Id == selected ? "*" : "")}\"{_coordinator.TabTitle(tab)}\""));
         if (traced != _traced)
         {

@@ -22,17 +22,19 @@ namespace ZDMCPTerm.Tools.KeyDriver;
 /// <c>collapse:…</c> (a combo box or a submenu), <c>toggle:profile-open-after=off</c> (a check box).</para>
 /// <para>Mouse steps, for what only the mouse reaches (context menus, dragging): <c>click:id</c>, <c>rclick:id</c>
 /// (the element's centre), <c>drag:tab-2>tab-1@0.25</c> (from one element's centre to a point of another, at that
-/// fraction of its height, 0.5 when left out). An element is pressed only where it is shown: UI Automation must find
-/// it, or something inside it, at that point; a clipped or covered element stops the run.</para>
+/// fraction of its height, 0.5 when left out), <c>wheel:tabbar-tabs=-3</c> (wheel notches over the element's centre,
+/// negative towards the user). An element is pressed only where it is shown: UI Automation must find it, or something
+/// inside it, at that point; a clipped or covered element stops the run.</para>
 /// <para>The main window is the one the taskbar would show: visible, owned by no other window and not a tool window.
 /// A WPF popup, such as the tooltip of the button the pointer rests on, is an unowned window of the process too, and
 /// <c>Process.MainWindowHandle</c> can return it; a dialog is owned by the main window.</para>
 /// <para>SendInput goes to whatever window is in the foreground, so every key is sent only after checking that
 /// the target window is the foreground window, and every mouse event only after checking that both the foreground
 /// window and the window under the pointer belong to the target's process; the run stops at the first event that
-/// would go elsewhere. The target is brought to the front before the first key or mouse step; a run of other steps
-/// leaves the foreground alone. Coordinates are physical pixels: the driver is per-monitor DPI aware, as UI
-/// Automation's rectangles are.</para>
+/// would go elsewhere. Keys also stop while the target is disabled: a modal window of it is open, and the user could
+/// not type into the target then. The target is brought to the front before the first key or mouse step; a run of
+/// other steps leaves the foreground alone. Coordinates are physical pixels: the driver is per-monitor DPI aware, as
+/// UI Automation's rectangles are.</para>
 /// <para>Run it in the signed-in desktop session (<c>scripts/windows-vm.sh drive</c>).</para>
 /// </remarks>
 internal static unsafe partial class Program
@@ -82,7 +84,7 @@ internal static unsafe partial class Program
         Log($"step {Masked(step)}");
         var colon = step.IndexOf(':');
         var (kind, value) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
-        if (kind is "text" or "keys" or "key" or "chord" or "hangul" or "click" or "rclick" or "drag" && !_foregroundTaken)
+        if (kind is "text" or "keys" or "key" or "chord" or "hangul" or "click" or "rclick" or "drag" or "wheel" && !_foregroundTaken)
         {
             TakeForeground();
             _foregroundTaken = true;
@@ -156,6 +158,9 @@ internal static unsafe partial class Program
                 break;
             case "rclick":
                 Click(Centre(value), right: true);
+                break;
+            case "wheel":
+                Wheel(value);
                 break;
             case "drag":
                 Drag(value);
@@ -301,9 +306,22 @@ internal static unsafe partial class Program
         Log($"dragged {start.X},{start.Y} to {end.X},{end.Y}");
     }
 
+    /// <summary><c>id=notches</c>: turns the wheel over the element's centre, negative towards the user.</summary>
+    private static void Wheel(string value)
+    {
+        var equals = value.IndexOf('=');
+        if (equals < 0) throw new ArgumentException($"wheel needs id=notches: {value}");
+        var notches = int.Parse(value[(equals + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        var point = Centre(value[..equals]);
+        Mouse(point, MouseEventFMove);
+        Mouse(point, MouseEventFWheel, unchecked((uint)(notches * WheelDelta)));
+        Thread.Sleep(_gap * 3);
+        Log($"wheel {notches} at {point.X},{point.Y}");
+    }
+
     /// <summary>One mouse event at a physical screen point, sent only while the foreground window and the window under
     /// the point both belong to the target's process.</summary>
-    private static void Mouse((int X, int Y) point, uint flags)
+    private static void Mouse((int X, int Y) point, uint flags, uint data = 0)
     {
         GetWindowThreadProcessId(_target, out var processId);
         var foreground = GetForegroundWindow();
@@ -325,6 +343,7 @@ internal static unsafe partial class Program
             {
                 X = (int)Math.Round((point.X - left) * 65535.0 / width),
                 Y = (int)Math.Round((point.Y - top) * 65535.0 / height),
+                MouseData = data,
                 Flags = flags | MouseEventFAbsolute | MouseEventFVirtualDesk,
             },
         };
@@ -384,6 +403,7 @@ internal static unsafe partial class Program
     {
         var foreground = GetForegroundWindow();
         if (foreground != _target) throw new InvalidOperationException($"foreground is {Describe(foreground)}, not the target");
+        if (!IsWindowEnabled(_target)) throw new InvalidOperationException("the target is disabled: a modal window of it is open");
         var flags = up ? KeyEventFKeyUp : 0u;
         if (vk is >= 0x21 and <= 0x28 or 0x2D or 0x2E) flags |= KeyEventFExtendedKey;
         var input = new Input
@@ -490,6 +510,8 @@ internal static unsafe partial class Program
     private const uint MouseEventFLeftUp = 0x4;
     private const uint MouseEventFRightDown = 0x8;
     private const uint MouseEventFRightUp = 0x10;
+    private const uint MouseEventFWheel = 0x800;
+    private const int WheelDelta = 120;
     private const uint MouseEventFVirtualDesk = 0x4000;
     private const uint MouseEventFAbsolute = 0x8000;
     private const int SmXVirtualScreen = 76;
@@ -611,6 +633,10 @@ internal static unsafe partial class Program
 
     [LibraryImport("user32.dll")]
     private static partial nint GetWindow(nint hwnd, uint command);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowEnabled(nint hwnd);
 
     [LibraryImport("user32.dll")]
     private static partial nint GetWindowLongPtrW(nint hwnd, int index);

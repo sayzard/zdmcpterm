@@ -22,12 +22,16 @@ namespace ZDMCPTerm.App.Workspace;
 /// <remarks>
 /// The buttons take no focus: the terminal keeps the keys. A slot's button shows its alias (8 characters at most),
 /// a check for a moment after it typed, and a green mark while MCP may type it; the mark of a grant that runs out
-/// is looked at again every 10 seconds. The trace names each slot's state and alias, never its value or length.
+/// is looked at again every 10 seconds. Where the toolbar row has no room for the aliases, the buttons show only
+/// <c>K1</c>…<c>K3</c> (the alias stays in the tooltip), so every button can still be pressed
+/// (docs/WINDOWS_PORT.ko.md, 51). The trace names each slot's state and alias, never its value or length.
 /// </remarks>
 internal sealed class SpecialKeysBar : Border
 {
     private static readonly Brush Flash = Faint(Palette.Running, 0.2);
     private static readonly Brush Configured = Faint(Palette.Accent, 0.13);
+    /// <summary>The room, in DIPs, beyond the aliases' width that brings them back.</summary>
+    private const double CompactSlack = 4;
 
     private readonly AppCoordinator _coordinator;
     private readonly MCPCoordinator _mcp;
@@ -40,6 +44,7 @@ internal sealed class SpecialKeysBar : Border
     private readonly DispatcherTimer _grantTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private int? _flashing;
     private string? _lastTrace;
+    private bool _compact;
 
     public SpecialKeysBar(AppCoordinator coordinator, MCPCoordinator mcp, Action<string> trace)
     {
@@ -141,6 +146,27 @@ internal sealed class SpecialKeysBar : Border
         }
     }
 
+    /// <summary>
+    /// The aliases when they fit in the room the toolbar row leaves, <c>K1</c>… when they do not. The width with the
+    /// aliases is worked out without changing the buttons (measured while they show the aliases, from the aliases'
+    /// text while they do not), and the buttons change only when the answer does: a label changed on every measure
+    /// would make its button ask for a new one, without end. The aliases come back only with
+    /// <see cref="CompactSlack"/> to spare, so an estimate a little off cannot switch to and fro.
+    /// </summary>
+    protected override Size MeasureOverride(Size constraint)
+    {
+        var natural = base.MeasureOverride(new Size(double.PositiveInfinity, constraint.Height)).Width;
+        var withAliases = _compact ? natural + _slots.Values.Sum(button => button.AliasExtraWidth()) : natural;
+        var compact = _compact ? withAliases > constraint.Width - CompactSlack : withAliases > constraint.Width;
+        if (compact != _compact)
+        {
+            _compact = compact;
+            foreach (var button in _slots.Values) button.Compact = compact;
+            _trace($"special keys compact {(compact ? "on" : "off")}");
+        }
+        return base.MeasureOverride(constraint);
+    }
+
     private void OnSent(int slot)
     {
         _trace($"special key {slot} sent");
@@ -202,6 +228,8 @@ internal sealed class SpecialKeysBar : Border
             VerticalAlignment = VerticalAlignment.Center,
         };
         private readonly Border _face = new() { CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 2, 7, 2) };
+        private string _alias = "";
+        private bool _compact;
 
         public SlotButton(int slot)
         {
@@ -217,10 +245,21 @@ internal sealed class SpecialKeysBar : Border
 
         public Button Button { get; }
 
+        /// <summary><c>K1</c> in place of the alias, while the toolbar row is short of room.</summary>
+        public bool Compact
+        {
+            set
+            {
+                if (_compact == value) return;
+                _compact = value;
+                ShowLabel();
+            }
+        }
+
         public void Show(SpecialKeySlot key, SpecialKeyGrant? grant, bool flashing, DateTimeOffset now)
         {
-            var label = key.TrimmedLabel;
-            _label.Text = label.Length == 0 ? $"K{_slot}" : $"{_slot}·{SwiftText.Prefix(label, 8)}";
+            _alias = key.TrimmedLabel;
+            ShowLabel();
             _label.FontWeight = key.IsConfigured ? FontWeights.SemiBold : FontWeights.Normal;
             _label.Foreground = key.IsConfigured ? Palette.Primary : Palette.Secondary;
             _glyph.Text = flashing ? SidebarGlyphs.Check : McpLook.KeyGlyph;
@@ -231,6 +270,24 @@ internal sealed class SpecialKeysBar : Border
             Button.ToolTip = Help(key, grant, now);
             AutomationProperties.SetName(Button, key.IsConfigured ? L10n.Tr("menu.send_special_key", _slot) : L10n.Tr("special_keys.default_name", _slot));
         }
+
+        /// <summary>How much wider the label is with the alias than with <c>K1</c>, in the label's font.</summary>
+        public double AliasExtraWidth() => _alias.Length == 0 ? 0 : TextWidth(AliasLabel) - TextWidth(CompactLabel);
+
+        private string CompactLabel => $"K{_slot}";
+
+        private string AliasLabel => $"{_slot}·{SwiftText.Prefix(_alias, 8)}";
+
+        private void ShowLabel() => _label.Text = _alias.Length == 0 || _compact ? CompactLabel : AliasLabel;
+
+        private double TextWidth(string text) => new FormattedText(
+            text,
+            System.Globalization.CultureInfo.CurrentUICulture,
+            _label.FlowDirection,
+            new Typeface(_label.FontFamily, _label.FontStyle, _label.FontWeight, _label.FontStretch),
+            _label.FontSize,
+            Brushes.Black,
+            VisualTreeHelper.GetDpi(_label).PixelsPerDip).WidthIncludingTrailingWhitespace;
 
         private string Help(SpecialKeySlot key, SpecialKeyGrant? grant, DateTimeOffset now)
         {

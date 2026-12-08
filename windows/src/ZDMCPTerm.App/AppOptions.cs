@@ -33,7 +33,7 @@ internal sealed record AppOptions
     public string? FontFamily { get; init; }
     public double FontSize { get; init; } = 14;
     public double Width { get; init; } = 960;
-    public double Height { get; init; } = 600;
+    public double Height { get; init; } = 620;
     public string LogPath { get; init; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "zdmcpterm-spike", "render.log");
     public bool ExitOnEnd { get; init; }

@@ -86,6 +86,10 @@ internal sealed class MainWindow : Window
     {
         _options = options;
         Title = AppTitle;
+        // macOS's smallest content (ZDMCPTermApp.swift, frame minWidth 960, minHeight 620), here the window's size with
+        // its frame and title bar (docs/WINDOWS_PORT.ko.md, 51).
+        MinWidth = 960;
+        MinHeight = 620;
         Width = options.Width;
         Height = options.Height;
         Background = Palette.Window;

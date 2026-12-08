@@ -393,11 +393,11 @@ marker ps MKE2
 
 # ---- Clear, then a command and a resize ----
 step
-drive "text:echo BEFORE-CLEAR" key:Enter wait:500 chord:Ctrl+Shift+K wait:800 "text:echo AFTER-CLEAR" key:Enter wait:500 size:1100x760 wait:1500 || true
+drive "text:echo BEFORE-CLEAR" key:Enter wait:500 chord:Ctrl+Shift+K wait:800 "text:echo AFTER-CLEAR" key:Enter wait:500 size:1600x1000 wait:1500 || true
 shot clear-pwsh "PowerShell after Ctrl+Shift+K, a command and a resize: BEFORE-CLEAR should be gone"
 shortcut Ctrl+Alt+1
 step
-drive key:Escape "text:echo BEFORE-CLEAR" key:Enter wait:500 chord:Ctrl+Shift+K wait:800 "text:echo AFTER-CLEAR" key:Enter wait:500 size:1000x700 wait:1500 || true
+drive key:Escape "text:echo BEFORE-CLEAR" key:Enter wait:500 chord:Ctrl+Shift+K wait:800 "text:echo AFTER-CLEAR" key:Enter wait:500 size:1500x950 wait:1500 || true
 shot clear-cmd "cmd after Ctrl+Shift+K, a command and a resize: cmd has no clear key, ^L shows in the line (47)"
 
 # ---- The tab's menu and dragging a tab (mouse input over the app's own window) ----
@@ -413,6 +413,31 @@ drive 'drag:tab-3>tab-1' wait:1000 || true
 wait_for '\[ui\] group=.* tabs=\[1\*' 10 || true
 expect "drag tab 3 before tab 1" "$(shape)" "1*(E*) 2((v C/D*)) 3(B*)"
 marker ps MKE3
+
+# ---- The narrowest window: tabs that do not fit ----
+# 1440x930 is the window's smallest size here (960x620 at 150 %). A new tab is brought into view; another tab picked
+# brings that one into view; the wheel over the tabs scrolls them, and a title that changes does not scroll them back.
+step
+drive size:1440x930 wait:800 || true
+shortcut Ctrl+Shift+T 4000
+shortcut Ctrl+Shift+T 4000
+shortcut Ctrl+Shift+T 4000
+expect "narrow window: tabs" "$(tab_count)" 6
+if drive click:tab-6; then ok "narrow window: the new tab 6 is in view"; fi
+shortcut Ctrl+Alt+1
+expect "narrow window: tab 1 (Ctrl+Alt+1)" "$(selected_tab)" 1
+out=$("$vm" drive click:tab-6 < /dev/null 2>&1 | tr -d '\r')
+if grep -qE 'tab-6 is (clipped or covered|not on screen)' <<< "$out"; then
+    ok "narrow window: tab 6 out of view with tab 1 picked"
+else
+    fail "narrow window: tab 6 out of view with tab 1 picked" "$(grep -E 'STOPPED|error| done$' <<< "$out" | head -1)"
+fi
+step
+drive wheel:tabbar-tabs=-20 wait:500 || true
+marker ps MKN1
+if drive click:tab-6; then ok "narrow window: the wheel and then a new title leave tab 6 in view"; fi
+wait_for '\[ui\] group=.* tabs=\[.* 6\*' 10 || true
+expect "narrow window: tab 6 clicked" "$(selected_tab)" 6
 
 # ---- Closing the window ----
 processes=$(app_tree)
@@ -958,7 +983,46 @@ shot special-keys-alert "the alert over the special keys window"
 drive invoke:2 || true
 if wait_for '\[ui\] alert closed' 10; then ok "alert: closed"; else fail "alert" "still up"; fi
 
+# The toolbar at its fullest in the narrowest window with the sidebar at its widest: three aliases of 8 wide
+# letters, a grant and a key request waiting. The row is then short of room, so the buttons show K1…K3 in place of
+# the aliases (51), and slot 3's button and the settings button are still pressed where shown.
+keys_after "window: three long aliases, slot 1 granted" '[1 "MMMMMMMM" set enter granted] [2 "WWWWWWWW" set] [3 "MWMWMWMW" set] waiting 0' \
+    set:special-key-1-alias=MMMMMMMM set:special-key-2-alias=WWWWWWWW "set:special-key-2-secret=title MKSK7" \
+    set:special-key-3-alias=MWMWMWMW invoke:special-key-1-grant-10 invoke:special-keys-save
+step
+mcp_call request_special_key_approval "@{ unique_name = 'spike'; slot = 3; reason = 'UI check' }" > "$reply" &
+client=$!
+if id=$(card_id "key [0-9a-f]{8} slot 3"); then
+    expect "narrow toolbar: a key request waiting" "$(keys)" '[1 "MMMMMMMM" set enter granted] [2 "WWWWWWWW" set] [3 "MWMWMWMW" set] waiting 1'
+    expect "toolbar at 1650x1000: the aliases shown (compact lines)" "$(grep -ac '\[ui\] special keys compact on' "$log")" 0
+    step
+    drive size:1440x930 wait:800 'drag:sidebar-splitter>toolbar-broadcast' wait:800 || true
+    if wait_for '\[ui\] special keys compact on' 10; then ok "narrow toolbar: K1…K3 in place of the aliases"; else fail "narrow toolbar" "no compact line"; fi
+    sleep 1
+    shot special-keys-narrow "the toolbar in the narrowest window, the sidebar at its widest: three long aliases, a grant, one request waiting"
+    step
+    if drive rclick:special-key-3 invoke:special-key-menu-edit; then
+        if wait_for '\[ui\] special keys window open slot=3' 10; then ok "narrow toolbar: slot 3's menu, Edit…"; else fail "narrow toolbar: slot 3's Edit…" "no window"; fi
+        drive invoke:special-keys-cancel || true
+        wait_for '\[ui\] special keys window closed cancelled' 10 || fail "window: Cancel" "no closed line"
+    fi
+    step
+    if drive click:special-keys-settings; then
+        if wait_for '\[ui\] special keys window open slot=none' 10; then ok "narrow toolbar: the settings button"; else fail "narrow toolbar: the settings button" "no window"; fi
+        drive invoke:special-keys-cancel || true
+        wait_for '\[ui\] special keys window closed cancelled' 10 || fail "window: Cancel" "no closed line"
+    fi
+    drive "invoke:approval-$id-reject" || true
+else
+    fail "request_special_key_approval, slot 3" "no card"
+fi
+wait $client
+expect "narrow toolbar: the request denied" "$(head -1 "$reply")" "isError=True"
+
 # Clear all, and Save.
+step
+drive invoke:special-keys-settings || true
+wait_for '\[ui\] special keys window open slot=none' 10 || fail "window" "did not open"
 keys_after "window: Clear all" '[1 empty] [2 empty] [3 empty] waiting 0' invoke:special-keys-clear-all
 step
 drive invoke:special-keys-save || true
