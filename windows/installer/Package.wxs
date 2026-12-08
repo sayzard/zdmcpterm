@@ -1,7 +1,8 @@
 <!--
   The Windows installer (WiX Toolset 5): the published app folder (zdmcpterm.exe, the stdio bridge
-  zdmcpterm-mcp.exe, the .NET runtime, libghostty-vt, ConPTY) under Program Files\zdmcpterm, and a Start menu
-  shortcut. Built by `scripts/windows-vm.sh package`, once per architecture:
+  zdmcpterm-mcp.exe, the .NET runtime, libghostty-vt, ConPTY, the setup guide MCP_SETUP.ko.md) under
+  Program Files\zdmcpterm, and Start menu shortcuts to the app and the guide. Built by
+  `scripts/windows-vm.sh package`, once per architecture:
 
     wix build Package.wxs -arch x64|arm64 -d Version=0.1.0 -bindpath app=<publish folder> -o zdmcpterm-<version>-<rid>.msi
 
@@ -30,6 +31,10 @@
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartMenuShortcut">
         <Shortcut Id="AppShortcut" Name="zdmcpterm" Target="[INSTALLFOLDER]zdmcpterm.exe" WorkingDirectory="INSTALLFOLDER" />
+        <!-- The setup guide (MCP_SETUP.ko.md, copied into the app folder by the package step) in Notepad: Windows has
+             no app for .md by default. The name is ASCII: the MSI's tables use the Windows-1252 code page. -->
+        <Shortcut Id="McpGuideShortcut" Name="zdmcpterm MCP Setup Guide" Target="[System64Folder]notepad.exe"
+                  Arguments="&quot;[INSTALLFOLDER]MCP_SETUP.ko.md&quot;" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKLM" Key="Software\zdmcpterm" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>

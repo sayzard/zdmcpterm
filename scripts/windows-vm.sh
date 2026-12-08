@@ -241,6 +241,7 @@ package() {
             Get-ChildItem \$app -Recurse -Filter *.pdb | Remove-Item -Force
             Copy-Item '$DIR/LICENSE' \"\$app/LICENSE.txt\"
             Copy-Item \"$DIR/windows/native/\$rid/ghostty-vt-LICENSE.txt\" \$app
+            Copy-Item '$DIR/windows/installer/MCP_SETUP.ko.md' \$app
             \$arch = \$rid.Substring(4)
             & \"\$env:USERPROFILE/.dotnet/tools/wix.exe\" build '$DIR/windows/installer/Package.wxs' -arch \$arch -d Version=$version -bindpath \"app=\$app\" -o \"\$pub/zdmcpterm-$version-\$rid.msi\"
             if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }

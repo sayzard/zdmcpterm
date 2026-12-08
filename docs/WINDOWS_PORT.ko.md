@@ -607,7 +607,7 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 
 53. 설치 파일(MSI):
     - `scripts/windows-vm.sh package`가 VM에서 앱과 stdio 브리지를 self-contained Release로 같은 폴더에 publish하고(win-x64, win-arm64), WiX Toolset 5.0.2(MIT, VM에 `dotnet tool install --global wix --version 5.0.2`)로 아키텍처마다 MSI를 만들어 `windows/dist/`(git 제외)로 가져옵니다.
-    - 설치 정의는 `windows/installer/Package.wxs`입니다: 컴퓨터 전체 설치(`C:\Program Files\zdmcpterm`, UAC), 시작 메뉴 바로가기, 프로그램 추가/제거 등록, 새 버전이 이전 버전을 대체(MajorUpgrade, UpgradeCode는 바꾸지 않음). 사용자 데이터(`%LOCALAPPDATA%\zdmcpterm`)는 제거해도 남습니다.
+    - 설치 정의는 `windows/installer/Package.wxs`입니다: 컴퓨터 전체 설치(`C:\Program Files\zdmcpterm`, UAC), 설치·MCP 설정 안내(`windows/installer/MCP_SETUP.ko.md`, 설치 폴더에 복사), 시작 메뉴 바로가기 둘(앱, 안내를 메모장으로: Windows에는 기본 .md 앱이 없음. 이름은 MSI 표의 코드 페이지 1252 때문에 영문), 프로그램 추가/제거 등록, 새 버전이 이전 버전을 대체(MajorUpgrade, UpgradeCode는 바꾸지 않음). 사용자 데이터(`%LOCALAPPDATA%\zdmcpterm`)는 제거해도 남습니다.
     - 출력 폴더에 저장소 LICENSE와 libghostty-vt 라이선스를 넣습니다(publish는 Core의 라이선스 파일을 `Resources\`에만 복사).
     - 서명하지 않습니다. Focus Context 명령 위치(39)는 아직 정하지 않았습니다.
     - 확인(2026-12-08, VM): 두 MSI 모두 조용한 설치 → 파일 265·267개, 바로가기, 등록 → 설치된 앱 실행(셸 입력, MCP 서버) → 설치된 `zdmcpterm-mcp.exe`로 `initialize`와 `list_terminals`(arm64) → 제거 뒤 폴더와 바로가기가 남지 않음. x64는 ARM VM의 x64 에뮬레이션에서 확인했습니다.
