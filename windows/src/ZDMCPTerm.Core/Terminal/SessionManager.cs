@@ -144,6 +144,18 @@ public sealed class SessionManager : ITerminalSessionManager, IDisposable
         foreach (var controller in Controllers(id)) controller.SetApprovalWaiting(waiting);
     }
 
+    /// <summary>The colours every session's terminal has, and new ones start with (macOS <c>applyAppearance</c>);
+    /// null keeps the engine's built-in colours.</summary>
+    public TerminalTheme? Theme { get; private set; }
+
+    /// <summary>Gives every session's terminal the theme's colours, and new sessions too.</summary>
+    public void ApplyTheme(TerminalTheme theme)
+    {
+        _thread.Verify();
+        Theme = theme;
+        foreach (var controller in _controllers.Values) controller.Engine.SetTheme(theme);
+    }
+
     /// <summary>Starts a new session of <paramref name="profile"/> with the lowest free session index.</summary>
     /// <exception cref="TerminalSessionException">The program could not be started; no session is kept.</exception>
     public TerminalSessionController CreateAndStartSession(TerminalProfile profile)
@@ -156,6 +168,7 @@ public sealed class SessionManager : ITerminalSessionManager, IDisposable
         var controller = new TerminalSessionController(_thread, Guid.NewGuid(), nextIndex, profile, Flavor,
             (sessionId, data) => UserKeystroke?.Invoke(sessionId, data),
             sessionId => SessionFocused?.Invoke(sessionId));
+        if (Theme is { } theme) controller.Engine.SetTheme(theme);
         _controllers[controller.SessionId] = controller;
         try
         {

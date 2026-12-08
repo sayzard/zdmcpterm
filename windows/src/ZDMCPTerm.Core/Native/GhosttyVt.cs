@@ -30,6 +30,11 @@ internal static unsafe partial class GhosttyVt
     public const int OptTitleChanged = 6;
     public const int OptPwdChanged = 26;
     public const int OptScrollbackMaxLines = 29;
+    public const int OptColorForeground = 12;
+    public const int OptColorBackground = 13;
+    public const int OptColorCursor = 14;
+    public const int OptColorPalette = 15;
+    public const int DataColorPaletteDefault = 25;
 
     // GhosttyTerminalData (terminal.h)
     public const int DataCols = 1;

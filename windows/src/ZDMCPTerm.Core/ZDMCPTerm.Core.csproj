@@ -28,6 +28,12 @@
                       LogicalName="Localization.ko.strings" Link="Localization\ko.strings" />
   </ItemGroup>
 
+  <!-- The macOS app's themes (scripts/windows-generate-themes.py), and their licence. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\ghostty-themes.json" LogicalName="Themes.ghostty-themes.json" />
+    <None Include="Resources\ghostty-themes-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ZDMCPTerm.Core.Tests" />
   </ItemGroup>

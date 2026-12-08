@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using ZDMCPTerm.Core.Native;
 
+using ZDMCPTerm.Core.Models;
+
 namespace ZDMCPTerm.Core.Terminal;
 
 /// <summary>
@@ -58,6 +60,48 @@ public sealed unsafe class TerminalEngine : IDisposable
         Check(GhosttyVt.FormatterTerminalNew(null, out _formatter, _terminal), "ghostty_formatter_terminal_new");
         Check(GhosttyVt.KeyEncoderNew(null, out _keyEncoder), "ghostty_key_encoder_new");
         Check(GhosttyVt.KeyEventNew(null, out _keyEvent), "ghostty_key_event_new");
+    }
+
+    /// <summary>
+    /// Gives the terminal a theme's colours as its defaults (macOS <c>applyAppearance</c>, through the theme's
+    /// <c>TerminalConfiguration</c>): background, foreground, cursor, and ANSI colours 0–15 over the built-in 256-colour
+    /// palette. Cells already written take the new colours when next drawn.
+    /// A colour that does not parse is left at the built-in default.
+    /// </summary>
+    public void SetTheme(TerminalTheme theme)
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            SetColor(GhosttyVt.OptColorBackground, theme.Background);
+            SetColor(GhosttyVt.OptColorForeground, theme.Foreground);
+            SetColor(GhosttyVt.OptColorCursor, theme.CursorColor);
+            // The built-in palette first, so colours the last theme set and this one leaves out are not kept.
+            Check(GhosttyVt.TerminalSet(_terminal, GhosttyVt.OptColorPalette, null), "reset palette");
+            var palette = new GhosttyVt.ColorRgb[256];
+            fixed (GhosttyVt.ColorRgb* p = palette)
+            {
+                Check(GhosttyVt.TerminalGet(_terminal, GhosttyVt.DataColorPaletteDefault, p), "default palette");
+                foreach (var (index, hex) in theme.Palette)
+                {
+                    if (index is >= 0 and < 256 && TerminalTheme.ParseHex(hex) is { } rgb) p[index] = new GhosttyVt.ColorRgb { R = rgb.R, G = rgb.G, B = rgb.B };
+                }
+                Check(GhosttyVt.TerminalSet(_terminal, GhosttyVt.OptColorPalette, p), "set palette");
+            }
+        }
+    }
+
+    private void SetColor(int option, string? hex)
+    {
+        if (TerminalTheme.ParseHex(hex) is { } rgb)
+        {
+            var color = new GhosttyVt.ColorRgb { R = rgb.R, G = rgb.G, B = rgb.B };
+            Check(GhosttyVt.TerminalSet(_terminal, option, &color), "set color");
+        }
+        else
+        {
+            Check(GhosttyVt.TerminalSet(_terminal, option, null), "clear color");
+        }
     }
 
     /// <summary>Feeds PTY output into the terminal.</summary>
