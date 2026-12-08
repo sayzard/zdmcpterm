@@ -53,6 +53,9 @@ internal sealed class MainWindow : Window
     private readonly GridSplitter _splitter;
     private readonly EditorCommands _editors;
     private readonly McpBar _mcpBar;
+    private readonly BroadcastBar _broadcastBar;
+    private readonly BroadcastBanner _broadcastBanner;
+    private readonly Button _broadcastButton;
     private readonly ApprovalOverlay _approvals;
     private readonly ActivityDrawer _activity;
     private readonly Border _paneArea = new() { Background = Brushes.Black };
@@ -111,6 +114,8 @@ internal sealed class MainWindow : Window
         _sidebar = new Sidebar(_coordinator, _mcp, editors, OpenMCPSettings, Trace);
         store.Changed += OnStoreChanged;
         _mcpBar = new McpBar(ToggleActivity, OpenMCPSettings);
+        _broadcastBar = new BroadcastBar(_coordinator, Trace);
+        _broadcastBanner = new BroadcastBanner(_coordinator);
         _approvals = new ApprovalOverlay(_mcp, () => store.SecurityPolicy.TemporaryApprovalMinutes, Trace);
         _activity = new ActivityDrawer(_mcp, ToggleActivity, OpenMCPSettings);
         _emptyView = EmptyView();
@@ -124,10 +129,28 @@ internal sealed class MainWindow : Window
         top.Children.Add(toggle);
         DockPanel.SetDock(_mcpBar, Dock.Right);
         top.Children.Add(_mcpBar);
+        // The macOS toolbar's broadcast button, orange while the bar is shown.
+        _broadcastButton = PaneView.IconButton(SidebarGlyphs.Broadcast, Shortcuts.ForWindows(L10n.Tr("toolbar.broadcast.help")), () => _coordinator.ToggleBroadcastBar());
+        _broadcastButton.FontFamily = McpLook.Icons;
+        _broadcastButton.FontSize = 14;
+        _broadcastButton.Width = 32;
+        _broadcastButton.Height = 26;
+        _broadcastButton.Focusable = false;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(_broadcastButton, "toolbar-broadcast");
+        System.Windows.Automation.AutomationProperties.SetName(_broadcastButton, L10n.Tr("toolbar.broadcast"));
+        DockPanel.SetDock(_broadcastButton, Dock.Right);
+        top.Children.Add(_broadcastButton);
         top.Children.Add(_tabStrip);
-        var terminals = new Grid();
-        terminals.Children.Add(_paneArea);
-        terminals.Children.Add(_approvals);
+        var panes = new Grid();
+        panes.Children.Add(_paneArea);
+        panes.Children.Add(_approvals);
+        // The live keys' banner over the terminals and the broadcast bar under them, beside the activity log.
+        var terminals = new DockPanel();
+        DockPanel.SetDock(_broadcastBanner, Dock.Top);
+        terminals.Children.Add(_broadcastBanner);
+        DockPanel.SetDock(_broadcastBar, Dock.Bottom);
+        terminals.Children.Add(_broadcastBar);
+        terminals.Children.Add(panes);
         var body = new DockPanel();
         var drawerLine = new Border { Width = 1, Background = Palette.Separator };
         drawerLine.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = _activity });
@@ -265,6 +288,9 @@ internal sealed class MainWindow : Window
     {
         _tabStrip.Rebuild();
         _sidebar.Refresh();
+        _broadcastBar.Refresh();
+        _broadcastBanner.Refresh();
+        _broadcastButton.Foreground = _coordinator.IsShowingBroadcastBar ? McpLook.Orange : Palette.Secondary;
         _refreshEmptyView?.Invoke();
         var tab = _coordinator.SelectedTab;
         Title = tab is null ? AppTitle : $"{_coordinator.TabTitle(tab)} - {AppTitle}";

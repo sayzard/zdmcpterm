@@ -3,8 +3,9 @@
 # (docs/WINDOWS_PORT.ko.md, UI slices). Each run gets its own folder under C:/dev/zdmcpterm-ui with its own
 # workspace file, so the real workspace is never touched. Prints one line per check; exits 1 if any failed.
 #
-#   scripts/windows-ui-check.sh [--no-build] [--shots <dir>]
+#   scripts/windows-ui-check.sh [--no-build] [--shots <dir>] [--only <sections>]
 #
+# --only runs some of the sections, comma-separated: main, sidebar, broadcast, nosuch, exit-on-end, mcp.
 # Screenshots that need a look (the disconnected banner, the screen after a clear and a resize, an approval card)
 # go to --shots (default: a new temporary folder). Buttons that take no focus (the approval cards, the MCP bar,
 # the MCP settings) are pressed and dialogs filled in with UI Automation (KeyDriver invoke:, set:, select:); menus
@@ -16,14 +17,22 @@ cd "$(dirname "$0")/.."
 vm=scripts/windows-vm.sh
 build=1
 shots=
+only=
+sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) build=0 ;;
         --shots) shots=${2:?a folder}; shift ;;
-        *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+        --only) only=${2:?sections, comma-separated}; shift ;;
+        *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
     esac
     shift
 done
+for name in ${only//,/ }; do
+    if [[ ",$sections," != *",$name,"* ]]; then echo "no section $name (sections: $sections)" >&2; exit 2; fi
+done
+# Whether the section runs.
+want() { [ -z "$only" ] || [[ ",$only," == *",$1,"* ]]; }
 if [ -f windows/vm.local.env ]; then
     # shellcheck disable=SC1091
     . windows/vm.local.env
@@ -36,13 +45,20 @@ shots=${shots:-$(mktemp -d)}
 mkdir -p "$shots"
 log=$(mktemp)
 failures=0
+checks=0
 mark=0
 run=
+mcp_port=24611
+reply=
 
-ok() { echo "ok    $1"; }
+ok() {
+    echo "ok    $1"
+    checks=$((checks + 1))
+}
 fail() {
     echo "FAIL  $1${2:+: $2}"
     failures=$((failures + 1))
+    checks=$((checks + 1))
 }
 
 # A PowerShell script run in the VM (over SSH, not in the desktop session).
@@ -138,23 +154,33 @@ shape() {
     echo "$text"
 }
 tab_count() { tabs | grep -oE '(^| )[0-9]+\*?\(' | wc -l | tr -d ' '; }
-# The sidebar's last line: "query" Local* 1/2 [local-main spike*] | SSH 0/0 [] (the trace's marks, Sidebar.cs).
-sidebar() { grep -aE '\[ui\] sidebar "' "$log" | tail -n 1 | sed -E 's/.*\[ui\] sidebar //'; }
-# Runs the steps and checks the sidebar line they lead to (waiting up to 10 s for exactly that line).
-sidebar_after() {
-    local what=$1 expected=$2
-    shift 2
+# The trace's lines of a kind, without their prefix: the sidebar's ("query" Local* 1/2 [local-main spike*] | SSH 0/0 [],
+# the marks of Sidebar.cs) or the broadcast bar's ("Local" 2/3 [spike web -db] live=off, or hidden; BroadcastBar.cs).
+traced() {
+    case $1 in
+        sidebar) grep -aE '\[ui\] sidebar "' | sed -E 's/.*\[ui\] sidebar //' ;;
+        broadcast) grep -aE '\[ui\] broadcast ("|hidden)' | sed -E 's/.*\[ui\] broadcast //' ;;
+    esac
+}
+sidebar() { traced sidebar < "$log" | tail -n 1; }
+broadcast() { traced broadcast < "$log" | tail -n 1; }
+# Runs the steps and checks the line of the kind they lead to (waiting up to 10 s for exactly that line).
+traced_after() {
+    local kind=$1 what=$2 expected=$3
+    shift 3
     step
     drive "$@" || true
     local deadline=$((SECONDS + 10))
     while :; do
         fetch
-        if new_lines | sed -n 's/.*\[ui\] sidebar //p' | grep -qxF -- "$expected"; then break; fi
+        if new_lines | traced "$kind" | grep -qxF -- "$expected"; then break; fi
         if [ $SECONDS -ge $deadline ]; then break; fi
         sleep 1
     done
-    expect "$what" "$(sidebar)" "$expected"
+    expect "$what" "$(traced "$kind" < "$log" | tail -n 1)" "$expected"
 }
+sidebar_after() { traced_after sidebar "$@"; }
+broadcast_after() { traced_after broadcast "$@"; }
 selected_tab() { tabs | grep -oE '[0-9]+\*\(' | tr -d '*('; }
 
 # Runs a shortcut and waits for the tree it changes.
@@ -234,7 +260,8 @@ if [ "$build" = 1 ]; then
 fi
 echo "==> runs in $RUNS"
 
-# ---- Tabs, splits and where keys go ----
+# ---- Tabs, splits and where keys go (section main) ----
+if want main; then
 launch main --shell cmd.exe
 if ! wait_for '\[ui\] focus ' 20; then fail "start" "no focus line in the log"; exit 1; fi
 A=$(focus)
@@ -347,9 +374,11 @@ if wait_for 'closed:' 10; then ok "Alt+F4: the window logged closed"; else fail 
 sleep 2
 left=$(alive "$processes")
 expect "Alt+F4: processes left of $(tr ',' '\n' <<< "$processes" | wc -l | tr -d ' ')" "$left" 0
+fi # main
 
-# ---- The sidebar: the editors, the menus, dragging, the search ----
+# ---- The sidebar: the editors, the menus, dragging, the search (section sidebar) ----
 # Its own workspace: Local (local-main, and spike with cmd), SSH. Mouse input only where an element is shown.
+if want sidebar; then
 launch sidebar --shell cmd.exe
 wait_for '\[ui\] focus ' 20 || true
 step
@@ -469,23 +498,155 @@ drive chord:Alt+F4 wait:2500 || true
 if wait_for 'closed:' 10; then ok "sidebar run: closed"; else fail "sidebar run: Alt+F4" "no closed line"; fi
 sleep 2
 expect "sidebar run: processes left" "$(alive "$processes")" 0
+fi # sidebar
 
-# ---- A first terminal that cannot start ----
+# ---- The group broadcast: the bar, a command, live keys (section broadcast) ----
+# Its own workspace. Local: spike (S1), web in two panes (W1, W2), db (D1); SSH: other (O1); all cmd. Which
+# sessions a command or live keys reached is judged by the sessions' titles (cmd: title X): exactly the ones
+# expected take it. Keys that came twice would break the command, and that session would not take it. That a
+# command sent with the button runs only once is the Core tests' to check (GroupBroadcastTests).
+if want broadcast; then
+# The ids in a list replaced by their names here (S1, W1, …), sorted.
+named() {
+    local text=" $1 " name id
+    for name in S1 W1 W2 D1 O1; do
+        id=${!name:-}
+        if [ -n "$id" ]; then text=${text// $id / $name }; fi
+    done
+    tr ' ' '\n' <<< "$text" | grep . | sort | tr '\n' ' ' | sed 's/ $//'
+}
+# Checks that the sessions that took the title since the step began are exactly the given ones (names). Waits for
+# them, then 2 s more for any that should not have it.
+titled() {
+    local what=$1 title=$2 expected got
+    expected=$(tr ' ' '\n' <<< "$3" | sort | tr '\n' ' ' | sed 's/ $//')
+    local deadline=$((SECONDS + 15))
+    while :; do
+        fetch
+        got=$(named "$(new_lines | sed -nE "s/.*\[ui\] title ([^:]+): $title\$/\1/p" | tr '\n' ' ')")
+        if [ "$got" = "$expected" ] || [ $SECONDS -ge $deadline ]; then break; fi
+        sleep 1
+    done
+    sleep 2
+    fetch
+    got=$(named "$(new_lines | sed -nE "s/.*\[ui\] title ([^:]+): $title\$/\1/p" | tr '\n' ' ')")
+    expect "$what: $title reached" "$got" "$expected"
+}
+# Clicks a terminal's row and sets $typing to the session that then has the keys (its [ui] focus line).
+row_focus() {
+    typing=
+    step
+    drive "click:row-$1" wait:500 || return 1
+    if ! wait_for '\[ui\] focus ' 10; then fail "row $1" "no session took the keys"; return 1; fi
+    typing=$(new_lines | grep -aE '\[ui\] focus ' | tail -n 1 | sed -E 's/.*\[ui\] focus ([^ ]+).*/\1/')
+}
+# Types a command into the focused terminal and checks where its title went.
+type_title() {
+    local what=$1 title=$2 expected=$3
+    step
+    drive "text:title $title" key:Enter || return 1
+    titled "$what" "$title" "$expected"
+}
+
+launch broadcast --shell cmd.exe
+wait_for '\[ui\] focus ' 20 || true
+S1=$(focus)
+step
+drive size:1650x1000 wait:800 || true
+broadcast_after "Ctrl+Alt+Shift+B: shown for the first group" '"Local" 1/1 [spike] live=off' chord:Ctrl+Alt+Shift+B
+broadcast_after "toolbar button: hidden" 'hidden' invoke:toolbar-broadcast
+
+# The terminals: web and db in Local, web split in two; other in SSH.
+step
+drive click:group-Local wait:400 invoke:group-Local-add || true
+wait_for '\[ui\] profile editor open' 10 || true
+sidebar_after "web: saved and opened" '"" Local* 2/3 [local-main spike web*] | SSH 0/0 []' \
+    set:profile-name=web set:profile-shell=cmd.exe invoke:profile-save
+wait_for '\[ui\] focus ' 10 || true
+W1=$(focus)
+shortcut Ctrl+Shift+D
+W2=$(focus)
+if [ -n "$W2" ] && [ "$W2" != "$W1" ]; then ok "web: a second session in a split"; else fail "web: split" "focus $W2"; fi
+step
+drive invoke:group-Local-add || true
+wait_for '\[ui\] profile editor open' 10 || true
+sidebar_after "db: saved and opened" '"" Local* 3/4 [local-main spike web db*] | SSH 0/0 []' \
+    set:profile-name=db set:profile-shell=cmd.exe invoke:profile-save
+wait_for '\[ui\] focus ' 10 || true
+D1=$(focus)
+step
+drive click:group-SSH wait:400 invoke:group-SSH-add || true
+wait_for '\[ui\] profile editor open' 10 || true
+# A new terminal in a group named SSH starts as an SSH one (ProfileDraft); this one is local.
+sidebar_after "other: saved and opened in SSH" '"" Local 3/4 [local-main spike web db] | SSH* 1/1 [other*]' \
+    select:profile-kind-local set:profile-name=other set:profile-shell=cmd.exe invoke:profile-save
+wait_for '\[ui\] focus ' 10 || true
+O1=$(focus)
+expect "sessions: five" "$(named "$S1 $W1 $W2 $D1 $O1")" "D1 O1 S1 W1 W2"
+
+# The bar for Local from its menu; db left out with its chip.
+broadcast_after "group menu: Broadcast… for Local" '"Local" 3/3 [spike web db] live=off' rclick:group-Local invoke:group-menu-broadcast
+broadcast_after "chip: db left out" '"Local" 2/3 [spike web -db] live=off' invoke:broadcast-chip-db
+shot broadcast-bar "the broadcast bar for Local: spike and web chosen, db left out"
+
+# A command, with the button and with Enter: every session of the chosen terminals.
+step
+drive "set:broadcast-command=title MKBC1" invoke:broadcast-send || true
+if wait_for '\[ui\] broadcast sent "title MKBC1" to 2' 10; then ok "send: to 2 terminals"; else fail "send" "no sent line"; fi
+titled "send button" MKBC1 "S1 W1 W2"
+step
+drive focus:broadcast-command "text:title MKBC2" key:Enter || true
+titled "Enter in the command box" MKBC2 "S1 W1 W2"
+
+# Live keys: from a chosen terminal to the other chosen sessions, its own other pane too.
+broadcast_after "live keys: on" '"Local" 2/3 [spike web -db] live=on' toggle:broadcast-live=on
+row_focus web
+if [ -n "$typing" ] && { [ "$typing" = "$W1" ] || [ "$typing" = "$W2" ]; }; then ok "live keys: typing in web ($(named "$typing"))"; else fail "row web" "focus ${typing:-none}"; fi
+shot broadcast-live "live keys on: the banner above the terminals"
+type_title "live keys from web" MKBL1 "S1 W1 W2"
+# From a terminal left out, or of another group: they stay there.
+row_focus db
+expect "live keys: typing in db" "$(named "$typing")" D1
+type_title "live keys from db (left out)" MKBL2 "D1"
+row_focus other
+expect "live keys: typing in other" "$(named "$typing")" O1
+type_title "live keys from other (SSH group)" MKBL3 "O1"
+
+# The banner's stop ends live keys and leaves the bar; its close button hides it.
+broadcast_after "banner: Stop" '"Local" 2/3 [spike web -db] live=off' invoke:broadcast-stop
+row_focus spike
+expect "after Stop: typing in spike" "$(named "$typing")" S1
+type_title "after Stop" MKBL4 "S1"
+broadcast_after "close button: hidden" 'hidden' invoke:broadcast-close
+
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+if wait_for 'closed:' 10; then ok "broadcast run: closed"; else fail "broadcast run: Alt+F4" "no closed line"; fi
+sleep 2
+expect "broadcast run: processes left" "$(alive "$processes")" 0
+fi # broadcast
+
+# ---- A first terminal that cannot start (section nosuch) ----
+if want nosuch; then
 launch nosuch --shell nosuch.exe
 if wait_for '\[ui\] alert: ' 20; then ok "nosuch.exe: $(new_lines | grep -m1 '\[ui\] alert: ' | sed 's/.*\[ui\] alert: //' | cut -c1-80)"; else fail "nosuch.exe" "no alert"; fi
 processes=$(app_tree)
 if [ -n "$processes" ]; then ok "nosuch.exe: the window is still up"; else fail "nosuch.exe" "the app is gone"; fi
 [ -n "$processes" ] && vm_ps "Stop-Process -Id $processes -Force -ErrorAction SilentlyContinue" > /dev/null
+fi # nosuch
 
-# ---- --exit-on-end ----
+# ---- --exit-on-end (section exit-on-end) ----
+if want exit-on-end; then
 launch exit-on-end --shell cmd.exe --startup exit --exit-on-end
 if wait_for 'exit 0:' 20; then ok "--startup exit: exit 0"; else fail "--startup exit" "no exit 0 line"; fi
 if wait_for 'closed:' 10; then ok "--exit-on-end: closed"; else fail "--exit-on-end" "no closed line"; fi
 sleep 2
 expect "--exit-on-end: app processes" "$(app_tree | tr ',' '\n' | grep -c . || true)" 0
+fi # exit-on-end
 
-# ---- MCP: the server, cards that wait for an answer, the log, closing with a client waiting ----
-mcp_port=24611
+# ---- MCP: the server, cards that wait for an answer, the log, closing with a client waiting (section mcp) ----
+if want mcp; then
 launch mcp --shell cmd.exe --mcp-port $mcp_port
 if wait_for "\[ui\] mcp running $mcp_port" 20; then ok "mcp: running on $mcp_port (--mcp-port)"; else fail "mcp" "no running line"; fi
 wait_for '\[ui\] focus ' 20 || true
@@ -613,6 +774,8 @@ expect "close with a call running: the client's answer" "$(head -1 "$reply" | cu
 sleep 2
 expect "close with a call running: processes left" "$(alive "$processes")" 0
 rm -f "$reply"
+fi # mcp
 
+if [ "$checks" = 0 ]; then fail "the run" "no check ran"; fi
 echo "==> $failures failed"
 [ "$failures" = 0 ]

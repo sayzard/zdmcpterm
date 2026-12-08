@@ -41,4 +41,8 @@ internal static class SidebarGlyphs
     public const string Clock = ""; // Segoe Fluent Icons only
     public const string Important = "";
     public const string Toggle = ""; // GlobalNavButton
+    public const string Broadcast = ""; // NetworkTower
+    public const string Warning = "";
+    public const string CheckCircle = ""; // CompletedSolid
+    public const string Ring = ""; // CircleRing
 }

@@ -21,8 +21,8 @@ internal sealed record EditorCommands(Action<Guid?> NewTerminal, Action<Terminal
 /// <summary>
 /// The groups and their terminals beside the terminals (macOS <c>SidebarView</c>, <c>GroupSectionView</c>,
 /// <c>TerminalRowView</c>, <c>SidebarFooterView</c>): a search box, each group's header and rows, and at the bottom
-/// the buttons for a new terminal or group and the MCP server's state. The import, export and reset menu and the
-/// group's broadcast button come with slice 6f.
+/// the buttons for a new terminal or group and the MCP server's state. The import, export and reset menu come with
+/// slice 6f.
 /// </summary>
 /// <remarks>
 /// <para><see cref="Refresh"/> brings it to the store, the sessions and the MCP grants. It keeps one header per group
@@ -554,6 +554,7 @@ internal sealed class Sidebar : DockPanel
         private readonly Button _up;
         private readonly Button _down;
         private readonly Button _add;
+        private readonly Button _broadcast;
         private readonly TextBlock _countText = new() { FontSize = 10.5 };
         private readonly Border _count;
         private readonly TextBlock _emptyHint;
@@ -578,9 +579,11 @@ internal sealed class Sidebar : DockPanel
                 owner._coordinator.SelectGroup(groupId);
                 owner._editors.NewTerminal(groupId);
             });
+            _broadcast = HeaderButton(SidebarGlyphs.Broadcast, L10n.Tr("sidebar.group.broadcast.help"), "", () => owner._coordinator.ToggleBroadcastBar(groupId));
             _buttons.Children.Add(_up);
             _buttons.Children.Add(_down);
             _buttons.Children.Add(_add);
+            _buttons.Children.Add(_broadcast);
             _count = new Border { Child = _countText, CornerRadius = new CornerRadius(8), Padding = new Thickness(5, 0, 5, 1), VerticalAlignment = VerticalAlignment.Center };
 
             var title = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, MinHeight = 22 };
@@ -648,6 +651,7 @@ internal sealed class Sidebar : DockPanel
             AutomationProperties.SetAutomationId(_up, $"group-{key}-up");
             AutomationProperties.SetAutomationId(_down, $"group-{key}-down");
             AutomationProperties.SetAutomationId(_add, $"group-{key}-add");
+            AutomationProperties.SetAutomationId(_broadcast, $"group-{key}-broadcast");
             AutomationProperties.SetName(_header, group.Name);
             _chevron.Content = group.IsExpanded ? SidebarGlyphs.ChevronDown : SidebarGlyphs.ChevronRight;
             _chevron.ToolTip = L10n.Tr(group.IsExpanded ? "sidebar.group.collapse" : "sidebar.group.expand");
@@ -721,6 +725,7 @@ internal sealed class Sidebar : DockPanel
             items.Add(TabStrip.MenuItem(L10n.Tr("menu.new_terminal"), "group-menu-new-terminal", true, () => _owner._editors.NewTerminal(_groupId)));
             items.Add(TabStrip.MenuItem(L10n.Tr("ctx.open_all"), "group-menu-open-all", true, () => coordinator.OpenAllInGroup(group)));
             items.Add(TabStrip.MenuItem(L10n.Tr("ctx.close_all"), "group-menu-close-all", true, () => coordinator.CloseAllInGroup(group)));
+            items.Add(TabStrip.MenuItem(L10n.Tr("ctx.broadcast_ellipsis"), "group-menu-broadcast", true, () => coordinator.ToggleBroadcastBar(_groupId)));
             items.Add(new Separator());
             items.Add(TabStrip.MenuItem(L10n.Tr("ctx.move_up"), "group-menu-move-up", index > 0, () => store.MoveGroupBy(_groupId, -1)));
             items.Add(TabStrip.MenuItem(L10n.Tr("ctx.move_down"), "group-menu-move-down", index >= 0 && index < groups.Count - 1, () => store.MoveGroupBy(_groupId, 1)));
@@ -923,5 +928,5 @@ internal sealed class Sidebar : DockPanel
     }
 
     /// <summary>A name as part of an automation id: spaces become dashes, so a driver step (split at spaces) can name it.</summary>
-    private static string AutomationKey(string name) => name.Replace(' ', '-');
+    internal static string AutomationKey(string name) => name.Replace(' ', '-');
 }
