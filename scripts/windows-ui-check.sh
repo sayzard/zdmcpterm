@@ -6,7 +6,7 @@
 #   scripts/windows-ui-check.sh [--no-build] [--shots <dir>] [--only <sections>]
 #
 # --only runs some of the sections, comma-separated: main, sidebar, broadcast, nosuch, exit-on-end, mcp,
-# special-keys.
+# special-keys, appearance.
 # Screenshots that need a look (the disconnected banner, the screen after a clear and a resize, an approval card)
 # go to --shots (default: a new temporary folder). Buttons that take no focus (the approval cards, the MCP bar,
 # the MCP settings) are pressed and dialogs filled in with UI Automation (KeyDriver invoke:, set:, select:); menus
@@ -19,7 +19,7 @@ vm=scripts/windows-vm.sh
 build=1
 shots=
 only=
-sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp,special-keys
+sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp,special-keys,appearance
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) build=0 ;;
@@ -1044,6 +1044,67 @@ else
 fi
 rm -f "$reply"
 fi # special-keys
+
+# ---- The look: the appearance window, the font size shortcuts, a theme kept over a restart (section appearance) ----
+# Its own workspace. A theme is judged by what the shown view drew (appearance drawn <session>:<hex>), the font by the
+# size the window traced (the stored family of a new workspace is macOS's "SF Mono", which FontSet replaces), and the
+# store by its file.
+if want appearance; then
+appearance_line() { grep -aE '\[ui\] appearance theme ' "$log" | tail -n 1 | sed -E 's/.*\[ui\] appearance theme //'; }
+drawn() { grep -aE '\[ui\] appearance drawn ' "$log" | tail -n 1 | sed -E 's/.*\[ui\] appearance drawn //; s/[0-9a-f]+://g'; }
+launch appearance --shell cmd.exe
+if wait_for '\[ui\] appearance drawn ' 25; then ok "appearance: drawn at start"; else fail "appearance" "no drawn line at start"; fi
+expect "appearance: at start" "$(appearance_line)" '"Catppuccin Mocha" background 1e1e2e font SF Mono 13'
+expect "appearance: drawn at start" "$(drawn)" 1e1e2e
+
+step
+drive chord:Ctrl+Alt+Shift+T || true
+if wait_for '\[ui\] appearance window open' 10; then ok "Ctrl+Alt+Shift+T: the appearance window"; else fail "Ctrl+Alt+Shift+T" "no window"; fi
+sleep 1
+step
+drive "set:appearance-search=dracula" wait:500 invoke:appearance-theme-0 wait:600 || true
+if wait_for '\[ui\] appearance drawn ' 10; then
+    expect "appearance: Dracula picked" "$(appearance_line)" '"Dracula" background 282a36 font SF Mono 13'
+    expect "appearance: Dracula drawn" "$(drawn)" 282a36
+else
+    fail "appearance: Dracula" "no drawn line"
+fi
+shot appearance-window "the appearance window, Dracula picked"
+step
+drive invoke:appearance-done || true
+wait_for '\[ui\] appearance window closed' 10 || fail "appearance window: Done" "no closed line"
+stored=$(vm_ps "(Get-Content -Raw '$run/workspace.json' | ConvertFrom-Json).appearance.themeName")
+expect "appearance: the store" "$stored" Dracula
+
+# The font size shortcuts: one bigger, one smaller twice, back to 13.
+for chord in "Ctrl+Shift+plus:14" "Ctrl+Shift+minus:13" "Ctrl+Shift+minus:12" "Ctrl+Alt+Shift+0:13"; do
+    step
+    drive "chord:${chord%:*}" || true
+    if wait_for "\[ui\] appearance theme .* font SF Mono ${chord##*:}\$" 10; then ok "${chord%:*}: font ${chord##*:}"; else fail "${chord%:*}" "$(appearance_line), expected font ${chord##*:}"; fi
+done
+marker cmd MKAP1
+
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+if wait_for 'closed:' 10; then ok "appearance run: closed"; else fail "appearance run: Alt+F4" "no closed line"; fi
+sleep 2
+expect "appearance run: processes left" "$(alive "$processes")" 0
+
+# The same store again: the theme is there at start.
+rm -f "$log"; log=$(mktemp)
+"$vm" launch "$EXE" --store "$run/workspace.json" --log "$run/ui2.log" --trace-ui --shell cmd.exe < /dev/null > /dev/null
+run_log_saved=$run
+fetch() { "$vm" ssh "type \"${run_log_saved//\//\\}\\ui2.log\"" < /dev/null 2>/dev/null | tr -d '\r' > "$log" || true; }
+mark=0
+if wait_for '\[ui\] appearance drawn ' 25; then expect "appearance: after a restart" "$(drawn)" 282a36; else fail "appearance: restart" "no drawn line"; fi
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+wait_for 'closed:' 10 || fail "appearance restart: Alt+F4" "no closed line"
+sleep 2
+expect "appearance restart: processes left" "$(alive "$processes")" 0
+fi # appearance
 
 if [ "$checks" = 0 ]; then fail "the run" "no check ran"; fi
 echo "==> $failures failed"

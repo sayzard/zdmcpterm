@@ -30,8 +30,10 @@ internal sealed record AppOptions
     public string? StartupCommand { get; init; }
     /// <summary>What <c>--headless</c> runs.</summary>
     public string CommandLine { get; init; } = DefaultShell();
+    /// <summary><c>--font</c>; null uses the workspace's look.</summary>
     public string? FontFamily { get; init; }
-    public double FontSize { get; init; } = 14;
+    /// <summary><c>--font-size</c>; null uses the workspace's look (13 in a new workspace, as on macOS).</summary>
+    public double? FontSize { get; init; }
     public double Width { get; init; } = 960;
     public double Height { get; init; } = 620;
     public string LogPath { get; init; } = Path.Combine(

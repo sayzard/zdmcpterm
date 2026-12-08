@@ -102,6 +102,9 @@ internal sealed class MainWindow : Window
         // The window is made before Application.Run installs the dispatcher's context, so it is made here.
         _sessions = new SessionManager(new DispatcherSynchronizationContext(Dispatcher));
         _coordinator = new AppCoordinator(store, _sessions);
+        // The stored language before any text is made, and the theme before any session starts.
+        _coordinator.ApplyStoredAppearance();
+        _coordinator.AppearanceChanged += OnAppearanceChanged;
         _coordinator.Changed += ScheduleReconcile;
         _coordinator.FocusRequested += OnFocusRequested;
         _sessions.SessionsChanged += WatchSessions;
@@ -137,6 +140,17 @@ internal sealed class MainWindow : Window
         toolbar.Children.Add(toggle);
         DockPanel.SetDock(_mcpBar, Dock.Right);
         toolbar.Children.Add(_mcpBar);
+        // The macOS toolbar's appearance button (⌘⌥T), between MCP and the broadcast button.
+        var appearanceButton = PaneView.IconButton(SidebarGlyphs.Appearance, Shortcuts.ForWindows(L10n.Tr("toolbar.appearance.help")), OpenAppearance);
+        appearanceButton.FontFamily = McpLook.Icons;
+        appearanceButton.FontSize = 14;
+        appearanceButton.Width = 32;
+        appearanceButton.Height = 26;
+        appearanceButton.Focusable = false;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(appearanceButton, "toolbar-appearance");
+        System.Windows.Automation.AutomationProperties.SetName(appearanceButton, L10n.Tr("toolbar.appearance"));
+        DockPanel.SetDock(appearanceButton, Dock.Right);
+        toolbar.Children.Add(appearanceButton);
         // The macOS toolbar's broadcast button, orange while the bar is shown.
         _broadcastButton = PaneView.IconButton(SidebarGlyphs.Broadcast, Shortcuts.ForWindows(L10n.Tr("toolbar.broadcast.help")), () => _coordinator.ToggleBroadcastBar());
         _broadcastButton.FontFamily = McpLook.Icons;
@@ -204,8 +218,8 @@ internal sealed class MainWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
         Closed += OnClosed;
 
-        var fonts = new FontSet(options.FontFamily, options.FontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        _stats.Write($"start: store {store.StoragePath}; font {fonts.FamilyName} {options.FontSize} dip, cell {fonts.CellWidth:F2}x{fonts.CellHeight:F2}, "
+        var fonts = new FontSet(TerminalFontFamily, TerminalFontSize, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        _stats.Write($"start: store {store.StoragePath}; font {fonts.FamilyName} {TerminalFontSize} dip, cell {fonts.CellWidth:F2}x{fonts.CellHeight:F2}, "
             + $"WPF render tier {RenderCapability.Tier >> 16}, text {options.TextRendering}/{options.TextHinting}");
         OpenFirstTerminal(store);
         _mcp.Bootstrap();
@@ -213,6 +227,7 @@ internal sealed class MainWindow : Window
         _exitSession = _coordinator.FocusedSessionId;
         WatchSessions();
         ScheduleReconcile();
+        TraceAppearance(TimeSpan.FromMilliseconds(2500));
     }
 
     /// <summary>The workspace's first terminal, or with <c>--shell</c>/<c>--startup</c> a new one with them.</summary>
@@ -342,12 +357,53 @@ internal sealed class MainWindow : Window
         }
     }
 
+    /// <summary>The terminals' font: <c>--font</c>, else the look's (a font Windows lacks, such as macOS's "SF
+    /// Mono", falls back in <see cref="FontSet"/>).</summary>
+    private string? TerminalFontFamily => _options.FontFamily ?? NonEmpty(_coordinator.Store.Appearance.FontFamily);
+
+    /// <summary><c>--font-size</c>, else the look's, within 9–32.</summary>
+    private double TerminalFontSize => _options.FontSize
+        ?? Math.Clamp(_coordinator.Store.Appearance.FontSize, AppCoordinator.MinFontSize, AppCoordinator.MaxFontSize);
+
+    private static string? NonEmpty(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>The look changed: every view takes the font, and draws again in the theme's colours.</summary>
+    private void OnAppearanceChanged()
+    {
+        foreach (var view in _views.Values)
+        {
+            view.SetFont(TerminalFontFamily, TerminalFontSize);
+            view.Redraw();
+        }
+        TraceAppearance(TimeSpan.FromMilliseconds(400));
+    }
+
+    /// <summary>The look, and after <paramref name="delay"/> what the shown views drew with it and their grids
+    /// (<c>appearance drawn ab12:1e1e2e</c>), for the window check.</summary>
+    private void TraceAppearance(TimeSpan delay)
+    {
+        if (!_options.TraceUI) return;
+        var theme = _coordinator.Theme;
+        Trace($"appearance theme \"{theme.Name}\" background {theme.Background} font {TerminalFontFamily ?? "default"} {TerminalFontSize}");
+        var after = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = delay };
+        after.Tick += (_, _) =>
+        {
+            after.Stop();
+            if (_closed) return;
+            Trace("appearance drawn " + string.Join(" ", _views.Where(entry => entry.Value.IsVisible)
+                .Select(entry => $"{_sessions.Controller(entry.Key)?.ShortSessionId ?? "gone"}:{entry.Value.DrawnBackground}")
+                .Order(StringComparer.Ordinal)));
+            TraceTree();
+        };
+        after.Start();
+    }
+
     /// <summary>The session's view, made the first time the session is shown.</summary>
     private TerminalView? ViewFor(Guid sessionId)
     {
         if (_views.TryGetValue(sessionId, out var view)) return view;
         if (_sessions.Controller(sessionId) is not { } controller) return null;
-        view = new TerminalView(controller, _options.FontFamily, _options.FontSize, _stats) { Trace = _options.Trace };
+        view = new TerminalView(controller, TerminalFontFamily, TerminalFontSize, _stats) { Trace = _options.Trace };
         _views[sessionId] = view;
         return view;
     }
@@ -505,6 +561,16 @@ internal sealed class MainWindow : Window
         ScheduleFocus();
     });
 
+    /// <summary>The appearance window (macOS theme sheet, ⌘⌥T); one at a time.</summary>
+    private void OpenAppearance() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_closed || OwnedWindows.OfType<AppearanceDialog>().Any()) return;
+        Trace("appearance window open");
+        new AppearanceDialog(_coordinator) { Owner = this }.ShowDialog();
+        Trace("appearance window closed");
+        ScheduleFocus();
+    });
+
     // ---- Sidebar and editors ----
 
     /// <summary>Raised on the thread that changed the store, which need not be this one.</summary>
@@ -562,7 +628,7 @@ internal sealed class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        var commands = new WindowCommands(ToggleActivity, OpenMCPSettings, () => _editors.NewTerminal(null), _editors.NewGroup, ToggleSidebar);
+        var commands = new WindowCommands(ToggleActivity, OpenMCPSettings, () => _editors.NewTerminal(null), _editors.NewGroup, ToggleSidebar, OpenAppearance);
         if (Shortcuts.TryRun(e, _coordinator, commands, out var name)) Trace($"shortcut {name}");
     }
 

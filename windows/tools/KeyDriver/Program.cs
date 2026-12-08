@@ -374,6 +374,8 @@ internal static unsafe partial class Program
         "[" => 0xDB,
         "]" => 0xDD,
         "," or "comma" => 0xBC,
+        "=" or "plus" => 0xBB,
+        "-" or "minus" => 0xBD,
         var f when f.Length >= 2 && f[0] == 'f' && int.TryParse(f[1..], out var n) => (ushort)(0x70 + n - 1),
         var single when single.Length == 1 => char.ToUpperInvariant(single[0]),
         _ => throw new ArgumentException($"unknown key {name}"),

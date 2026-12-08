@@ -314,7 +314,8 @@ macOS 앱 계층(`Sources/ZDMCPTermApp`)을 WPF로 옮깁니다. 단계마다 Ma
 | 6e | 사이드바(검색, 그룹 머리글과 터미널 행, 메뉴, 끌어서 옮기기, 새 터미널·그룹 버튼, MCP 상태), 터미널·그룹 편집 창, 단축키(49). 편집 창의 값과 저장은 Core의 `ProfileDraft`·`GroupDraft`(모든 OS에서 테스트) | 완료 |
 | 6f-1 | 그룹 브로드캐스트: 코디네이터의 바 상태·명령 전송·실시간 키 미러링(`AppCoordinator.Broadcast.cs`), 터미널 아래의 바와 위의 배너, 탭 바의 버튼, 그룹 머리글 버튼과 메뉴, Ctrl+Alt+Shift+B(50) | 완료 |
 | 6f-2 | 특수키: 코디네이터의 입력·창 요청(`AppCoordinator.SpecialKeys.cs`), 툴바 줄(탭 바 위로 나눔)의 슬롯 버튼과 메뉴, 특수키 창, Ctrl+Alt+Shift+1~3·K(51) | 완료 |
-| 6f-3~4 | 테마, 백업 | 예정 |
+| 6f-3 | 테마와 글꼴: macOS 테마 목록(485개)과 적용(`TerminalEngine.SetTheme`), 코디네이터의 모양 명령(`AppCoordinator.Appearance.cs`), 모양 창, Ctrl+Shift+=·-, Ctrl+Alt+Shift+0·T(52) | 완료 |
+| 6f-4 | 백업 | 예정 |
 
 VM 창에서 확인한 것(6a): cmd에서 `exit 3` → 종료 안내가 화면에 나오고 창 제목에 `[exited 3]`, Ctrl+Shift+R → 새 cmd가 빈 화면에서 시작하고 제목이 돌아옴, 그 뒤 한글 IME 입력(`echo after-restart 한글`), 창을 닫으면 셸 프로세스가 남지 않음, `--shell cmd.exe --startup exit --exit-on-end` → 시작 명령이 입력되고 종료 코드 0으로 창이 닫힘.
 
@@ -594,6 +595,16 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
       - 좁은 창은 VM 점검의 main 섹션(탭 바)과 special-keys 섹션(툴바 줄)으로 확인합니다. 탭 바 점검은 고치기 전 앱에서 실패하는 것을 먼저 봤습니다.
       - KeyDriver에 `wheel:id=칸수` 단계를 더했습니다(요소 가운데에서 휠, 음수는 몸 쪽). 클릭과 같은 확인(요소가 그 지점에 보이고, 전경 창과 그 지점의 창이 대상 프로세스의 것)을 거칩니다. 키 단계는 대상 창이 비활성일 때(그 창의 모달 창이 열려 있음)도 멈춥니다. 그때는 사용자도 대상 창에 입력할 수 없습니다.
 
+52. 테마와 글꼴(6f-3):
+    - 테마 목록은 macOS 앱이 쓰는 libghostty-spm `GhosttyTheme`(Package.resolved의 리비전)의 Swift 소스에서 `scripts/windows-generate-themes.py`가 만든 `Resources/ghostty-themes.json`입니다(485개, macOS 목록과 같은 순서). Core에 포함 리소스로 들어가고, 원본(iTerm2-Color-Schemes)의 MIT 라이선스 `ghostty-themes-LICENSE.txt`를 출력 폴더에 같이 둡니다. 리비전이 바뀌면 스크립트를 다시 돌립니다.
+    - 이름 찾기는 macOS `resolveThemeDefinition`과 같습니다: 정확한 이름, 대소문자 무시, "Catppuccin Mocha", 첫 테마.
+    - 적용은 libghostty-vt의 전경·배경·커서 색과 256색 팔레트(기본 팔레트 위에 테마의 0~15)입니다. 이미 화면에 있는 글자도 새 색으로 다시 그려집니다(Core 테스트). `backgroundOpacity`는 쓰지 않습니다(WPF 창 투명도는 하지 않음). 선택 색은 아직 그리는 쪽에서 쓰지 않습니다.
+    - 글꼴: 작업 공간의 `appearance.fontFamily`(비어 있으면 기본 Cascadia Mono 계열)와 `fontSize`(9~32)를 씁니다. 명령줄의 `--font`/글꼴 크기 옵션이 있으면 그것이 앞섭니다. 기본 크기는 macOS와 같은 13이고, 위 7의 측정은 14 DIP로 한 것입니다.
+    - 모양 창은 macOS 테마 시트(560×560) 대신 메인 창이 소유한 모달 창입니다: 언어, 글꼴 이름과 크기(9~28, 적용 버튼·Enter·슬라이더를 놓을 때), 즐겨찾기(macOS `popularThemes` 중 목록에 있는 것), 검색과 목록. 테마와 언어는 고르는 즉시 반영합니다. 부제(`theme.subtitle`)는 Metal GPU를 말하므로 쓰지 않습니다. 툴바 줄의 모양 버튼은 MCP와 브로드캐스트 버튼 사이에 있습니다.
+    - 언어는 저장하고 이후 만드는 글자(이 창, 메뉴, 알림, 편집 창)에 반영합니다. 메인 창의 툴바·사이드바·탭 바는 앱을 다시 띄울 때 바뀝니다.
+    - 단축키(46·49의 규칙): Ctrl+Shift+=(⌘+), Ctrl+Shift+-(⌘-), Ctrl+Alt+Shift+0(⌘0, 13으로), Ctrl+Alt+Shift+T(⌘⌥T, 모양 창). ⌘0은 Ctrl+Shift+0이 입력 언어 전환에 잡힐 수 있어 Ctrl+Alt+Shift+0으로 했습니다.
+    - 시험: Core(`TerminalThemeTests`, `AppearanceCommandTests`)와 VM 점검의 `appearance` 섹션(Ctrl+Alt+Shift+T → 검색해 Dracula → 그려진 배경색 → 작업 공간 파일 → 크기 단축키 넷 → 표식 → Alt+F4 → 같은 작업 공간으로 다시 띄우면 Dracula). KeyDriver에 키 이름 `plus`(=), `minus`(-)를 더했습니다.
+
 ### 알려진 차이 (고치지 않음)
 
 - 정수: Swift `Int`는 64비트, C# 모델은 `int`(32비트)입니다. `sortOrder` 등에 ±2³¹을 넘는 값이 있는 파일은 Windows에서 읽지 못합니다. 앱이 그런 값을 쓰지 않습니다.
@@ -611,7 +622,7 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
    - `Evaluate`에는 전체 시간 제한이 없습니다. 라우터는 `Task.Run`으로 부르고(23), UI에서 직접 부를 때도 UI 스레드 밖에서 부릅니다.
    - GUI 세션 관리자(6a)는 UI 스레드에서 만들고 UI 스레드에서만 부릅니다(44). 코디네이터(6b)는 같은 스레드에서 만들고, 창은 `Changed`에서 탭과 분할 창을 다시 그리고 `FocusRequested`에서 그 세션의 뷰에 키보드 포커스를 줍니다. `UserKeystroke`(브로드캐스트 입력)는 코디네이터가 받습니다(6f-1, 50).
    - MCP 클라이언트 설정에 넣는 `command`는 설치된 `zdmcpterm-mcp.exe`의 경로입니다(33). 브리지를 앱과 함께 배포하는 위치와 Focus Context 명령을 찾는 방법(39)은 패키징에서 정합니다.
-2. UI 셸: 탭과 분할 창은 6c, MCP 화면과 승인 카드는 6d, 사이드바와 편집 창은 6e, 그룹 브로드캐스트는 6f-1, 특수키는 6f-2에서 들어왔습니다. 테마, 백업과 6e에서 미룬 메뉴(6f-3~4)가 남았습니다. 분할 창 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
+2. UI 셸: 탭과 분할 창은 6c, MCP 화면과 승인 카드는 6d, 사이드바와 편집 창은 6e, 그룹 브로드캐스트는 6f-1, 특수키는 6f-2에서 들어왔습니다. 테마와 글꼴은 6f-3에서 들어왔습니다. 백업과 6e에서 미룬 메뉴(6f-4)가 남았습니다. 분할 창 여러 개를 한 화면에 띄울 때 렌더링을 다시 측정합니다.
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).
 5. Windows 전용 기능(셸 통합 cwd(37), Focus Context 명령 찾기(39), 승인 요청 토스트 알림(48)), 패키징.

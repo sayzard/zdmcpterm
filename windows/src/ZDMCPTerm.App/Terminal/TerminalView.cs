@@ -34,8 +34,8 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private readonly List<(SnapshotRow? Row, long Version)> _drawn = [];
     private readonly DispatcherTimer _blink;
     private readonly RenderStats _stats;
-    private readonly string? _fontFamily;
-    private readonly double _emSize;
+    private string? _fontFamily;
+    private double _emSize;
     private FontSet _fonts;
     private RowPainter _painter;
     /// <summary>The shortest time between frames: 60 per second.</summary>
@@ -131,6 +131,9 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     /// <summary>Write keyboard and IME events to the log.</summary>
     public bool Trace { get; init; }
 
+    /// <summary>The default background of the last frame, as hex (<c>1e1e2e</c>), for the window's trace.</summary>
+    public string DrawnBackground => $"{_drawnBackground.R:x2}{_drawnBackground.G:x2}{_drawnBackground.B:x2}";
+
     private void TraceEvent(string line)
     {
         if (Trace) _stats.Write($"[input] {line}");
@@ -180,8 +183,33 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private void ApplyDpi(double pixelsPerDip)
     {
         if (pixelsPerDip == _fonts.PixelsPerDip) return;
+        Refont(pixelsPerDip);
+    }
+
+    /// <summary>The look's font (macOS <c>applyAppearance</c>): new cell sizes and a new grid, as for a new scale.
+    /// A view in a tab that is not shown takes its grid when it is shown.</summary>
+    public void SetFont(string? family, double emSize)
+    {
+        if (_disposed || (family == _fontFamily && emSize == _emSize)) return;
+        _fontFamily = family;
+        _emSize = emSize;
+        Refont(_fonts.PixelsPerDip);
+    }
+
+    /// <summary>The theme's colours are the engine's; a frame picks them up.</summary>
+    public void Redraw()
+    {
+        if (_disposed) return;
+        _redrawAll = true;
+        RequestFrame();
+    }
+
+    private void Refont(double pixelsPerDip)
+    {
         _fonts = new FontSet(_fontFamily, _emSize, pixelsPerDip);
         _painter.Fonts = _fonts;
+        _imeBox.FontFamily = new FontFamily(_fonts.FamilyName);
+        _imeBox.FontSize = _emSize;
         _cols = _rows = 0;
         _imeCell = (-1, -1);
         LayoutRows(_rowVisuals.Count);

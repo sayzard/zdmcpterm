@@ -42,6 +42,7 @@ internal static class SidebarGlyphs
     public const string Important = "";
     public const string Toggle = ""; // GlobalNavButton
     public const string Broadcast = ""; // NetworkTower
+    public const string Appearance = "\uE790"; // Color
     public const string Warning = "";
     public const string CheckCircle = ""; // CompletedSolid
     public const string Ring = ""; // CircleRing

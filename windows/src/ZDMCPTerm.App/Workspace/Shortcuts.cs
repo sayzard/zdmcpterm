@@ -6,7 +6,7 @@ using ZDMCPTerm.Core.State;
 namespace ZDMCPTerm.App.Workspace;
 
 /// <summary>What the window's shortcuts run besides the coordinator's commands.</summary>
-internal sealed record WindowCommands(Action ToggleActivity, Action OpenMCPSettings, Action NewTerminal, Action NewGroup, Action ToggleSidebar);
+internal sealed record WindowCommands(Action ToggleActivity, Action OpenMCPSettings, Action NewTerminal, Action NewGroup, Action ToggleSidebar, Action OpenAppearance);
 
 /// <summary>
 /// The window's shortcuts: the macOS menu's key equivalents for tabs, panes and groups (docs/WINDOWS_PORT.ko.md, UI
@@ -17,8 +17,9 @@ internal sealed record WindowCommands(Action ToggleActivity, Action OpenMCPSetti
 /// Ctrl+Shift+C and Ctrl+Shift+V are kept free for copy and paste. A macOS shortcut with Shift or Option besides ⌘
 /// takes Ctrl+Alt+Shift: split down, the MCP activity log (⌘⇧M), the MCP settings (⌘⌥,), a new group (⌘⇧G), moving
 /// the shown group (⌘⌥↑/↓), the broadcast bar (⌘⇧B), the special keys (⌘⌥1–3) and their window (⌘⌥K), and the
-/// sidebar (only a toolbar button on macOS). A new terminal (⌘T, the editor) is
-/// Ctrl+Shift+N, since Ctrl+Shift+T is already the new local tab (⌘⇧T).
+/// sidebar (only a toolbar button on macOS), and the appearance window (⌘⌥T). A new terminal (⌘T, the editor) is
+/// Ctrl+Shift+N, since Ctrl+Shift+T is already the new local tab (⌘⇧T). The font size (⌘+, ⌘-) is Ctrl+Shift+=
+/// and Ctrl+Shift+-; its reset (⌘0) is Ctrl+Alt+Shift+0, as Ctrl+Shift+0 can belong to the input language switcher.
 /// </summary>
 internal static class Shortcuts
 {
@@ -53,6 +54,8 @@ internal static class Shortcuts
                 Key.OemCloseBrackets => ("next-pane", coordinator.FocusNextPane),
                 Key.OemOpenBrackets => ("previous-pane", coordinator.FocusPreviousPane),
                 Key.Tab => ("previous-tab", () => coordinator.SelectAdjacentTab(-1)),
+                Key.OemPlus or Key.Add => ("zoom-in", () => coordinator.AdjustFontSize(1)),
+                Key.OemMinus or Key.Subtract => ("zoom-out", () => coordinator.AdjustFontSize(-1)),
                 _ => null,
             },
             ModifierKeys.Control => key switch
@@ -73,6 +76,8 @@ internal static class Shortcuts
                 Key.B => ("broadcast-bar", () => coordinator.ToggleBroadcastBar()),
                 Key.D1 or Key.D2 or Key.D3 => ($"special-key-{key - Key.D0}", () => coordinator.TriggerSpecialKey(key - Key.D0)),
                 Key.K => ("special-keys", () => coordinator.PresentSpecialKeys()),
+                Key.T => ("appearance", window.OpenAppearance),
+                Key.D0 => ("actual-size", coordinator.ResetFontSize),
                 _ => null,
             },
             CtrlAlt when key is >= Key.D1 and <= Key.D9 && !KeyMapper.AltGrTypes(key, shift: false) =>
@@ -98,6 +103,7 @@ internal static class Shortcuts
         .Replace("⌘⌥↑", "Ctrl+Alt+Shift+Up", StringComparison.Ordinal)
         .Replace("⌘⌥↓", "Ctrl+Alt+Shift+Down", StringComparison.Ordinal)
         .Replace("⌘⌥K", "Ctrl+Alt+Shift+K", StringComparison.Ordinal)
+        .Replace("⌘⌥T", "Ctrl+Alt+Shift+T", StringComparison.Ordinal)
         .Replace("⌘⌥1", "Ctrl+Alt+Shift+1", StringComparison.Ordinal)
         .Replace("⌘⌥2", "Ctrl+Alt+Shift+2", StringComparison.Ordinal)
         .Replace("⌘⌥3", "Ctrl+Alt+Shift+3", StringComparison.Ordinal);
