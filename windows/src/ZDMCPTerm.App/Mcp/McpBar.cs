@@ -9,7 +9,7 @@ using ZDMCPTerm.Core.MCP;
 namespace ZDMCPTerm.App.Mcp;
 
 /// <summary>
-/// The MCP buttons at the right of the tab bar (macOS toolbar): the activity log, with the number of MCP requests
+/// The MCP buttons at the right of the toolbar row (macOS toolbar): the activity log, with the number of MCP requests
 /// waiting, and the server's state, which opens the settings. Automation ids <c>mcp-activity</c> and
 /// <c>mcp-settings</c>.
 /// </summary>

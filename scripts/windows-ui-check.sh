@@ -5,7 +5,8 @@
 #
 #   scripts/windows-ui-check.sh [--no-build] [--shots <dir>] [--only <sections>]
 #
-# --only runs some of the sections, comma-separated: main, sidebar, broadcast, nosuch, exit-on-end, mcp.
+# --only runs some of the sections, comma-separated: main, sidebar, broadcast, nosuch, exit-on-end, mcp,
+# special-keys.
 # Screenshots that need a look (the disconnected banner, the screen after a clear and a resize, an approval card)
 # go to --shots (default: a new temporary folder). Buttons that take no focus (the approval cards, the MCP bar,
 # the MCP settings) are pressed and dialogs filled in with UI Automation (KeyDriver invoke:, set:, select:); menus
@@ -18,7 +19,7 @@ vm=scripts/windows-vm.sh
 build=1
 shots=
 only=
-sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp
+sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp,special-keys
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) build=0 ;;
@@ -155,15 +156,18 @@ shape() {
 }
 tab_count() { tabs | grep -oE '(^| )[0-9]+\*?\(' | wc -l | tr -d ' '; }
 # The trace's lines of a kind, without their prefix: the sidebar's ("query" Local* 1/2 [local-main spike*] | SSH 0/0 [],
-# the marks of Sidebar.cs) or the broadcast bar's ("Local" 2/3 [spike web -db] live=off, or hidden; BroadcastBar.cs).
+# the marks of Sidebar.cs), the broadcast bar's ("Local" 2/3 [spike web -db] live=off, or hidden; BroadcastBar.cs) or
+# the toolbar's special keys ([1 "mark" set enter granted] [2 empty] [3 set] waiting 0; SpecialKeysBar.cs).
 traced() {
     case $1 in
         sidebar) grep -aE '\[ui\] sidebar "' | sed -E 's/.*\[ui\] sidebar //' ;;
         broadcast) grep -aE '\[ui\] broadcast ("|hidden)' | sed -E 's/.*\[ui\] broadcast //' ;;
+        keys) grep -aE '\[ui\] special keys \[' | sed -E 's/.*\[ui\] special keys //' ;;
     esac
 }
 sidebar() { traced sidebar < "$log" | tail -n 1; }
 broadcast() { traced broadcast < "$log" | tail -n 1; }
+keys() { traced keys < "$log" | tail -n 1; }
 # Runs the steps and checks the line of the kind they lead to (waiting up to 10 s for exactly that line).
 traced_after() {
     local kind=$1 what=$2 expected=$3
@@ -181,6 +185,7 @@ traced_after() {
 }
 sidebar_after() { traced_after sidebar "$@"; }
 broadcast_after() { traced_after broadcast "$@"; }
+keys_after() { traced_after keys "$@"; }
 selected_tab() { tabs | grep -oE '[0-9]+\*\(' | tr -d '*('; }
 
 # Runs a shortcut and waits for the tree it changes.
@@ -248,6 +253,49 @@ card_id() {
 
 shot() {
     "$vm" guest-screenshot "$shots/$1.png" < /dev/null > /dev/null 2>&1 && echo "shot  $shots/$1.png ($2)"
+}
+
+# ---- Which sessions a command reached, by the titles it set (sections broadcast, special-keys) ----
+# The ids in a list replaced by the names a section gave them (S1, W1, … K2), sorted.
+named() {
+    local text=" $1 " name id
+    for name in S1 W1 W2 D1 O1 K1 K2; do
+        id=${!name:-}
+        if [ -n "$id" ]; then text=${text// $id / $name }; fi
+    done
+    tr ' ' '\n' <<< "$text" | grep . | sort | tr '\n' ' ' | sed 's/ $//'
+}
+# Checks that the sessions that took the title since the step began are exactly the given ones (names). Waits for
+# them, then 2 s more for any that should not have it.
+titled() {
+    local what=$1 title=$2 expected got
+    expected=$(tr ' ' '\n' <<< "$3" | sort | tr '\n' ' ' | sed 's/ $//')
+    local deadline=$((SECONDS + 15))
+    while :; do
+        fetch
+        got=$(named "$(new_lines | sed -nE "s/.*\[ui\] title ([^:]+): $title\$/\1/p" | tr '\n' ' ')")
+        if [ "$got" = "$expected" ] || [ $SECONDS -ge $deadline ]; then break; fi
+        sleep 1
+    done
+    sleep 2
+    fetch
+    got=$(named "$(new_lines | sed -nE "s/.*\[ui\] title ([^:]+): $title\$/\1/p" | tr '\n' ' ')")
+    expect "$what: $title reached" "$got" "$expected"
+}
+# Clicks a terminal's row and sets $typing to the session that then has the keys (its [ui] focus line).
+row_focus() {
+    typing=
+    step
+    drive "click:row-$1" wait:500 || return 1
+    if ! wait_for '\[ui\] focus ' 10; then fail "row $1" "no session took the keys"; return 1; fi
+    typing=$(new_lines | grep -aE '\[ui\] focus ' | tail -n 1 | sed -E 's/.*\[ui\] focus ([^ ]+).*/\1/')
+}
+# Types a command into the focused terminal and checks where its title went.
+type_title() {
+    local what=$1 title=$2 expected=$3
+    step
+    drive "text:title $title" key:Enter || return 1
+    titled "$what" "$title" "$expected"
 }
 
 if [ "$build" = 1 ]; then
@@ -506,48 +554,6 @@ fi # sidebar
 # expected take it. Keys that came twice would break the command, and that session would not take it. That a
 # command sent with the button runs only once is the Core tests' to check (GroupBroadcastTests).
 if want broadcast; then
-# The ids in a list replaced by their names here (S1, W1, …), sorted.
-named() {
-    local text=" $1 " name id
-    for name in S1 W1 W2 D1 O1; do
-        id=${!name:-}
-        if [ -n "$id" ]; then text=${text// $id / $name }; fi
-    done
-    tr ' ' '\n' <<< "$text" | grep . | sort | tr '\n' ' ' | sed 's/ $//'
-}
-# Checks that the sessions that took the title since the step began are exactly the given ones (names). Waits for
-# them, then 2 s more for any that should not have it.
-titled() {
-    local what=$1 title=$2 expected got
-    expected=$(tr ' ' '\n' <<< "$3" | sort | tr '\n' ' ' | sed 's/ $//')
-    local deadline=$((SECONDS + 15))
-    while :; do
-        fetch
-        got=$(named "$(new_lines | sed -nE "s/.*\[ui\] title ([^:]+): $title\$/\1/p" | tr '\n' ' ')")
-        if [ "$got" = "$expected" ] || [ $SECONDS -ge $deadline ]; then break; fi
-        sleep 1
-    done
-    sleep 2
-    fetch
-    got=$(named "$(new_lines | sed -nE "s/.*\[ui\] title ([^:]+): $title\$/\1/p" | tr '\n' ' ')")
-    expect "$what: $title reached" "$got" "$expected"
-}
-# Clicks a terminal's row and sets $typing to the session that then has the keys (its [ui] focus line).
-row_focus() {
-    typing=
-    step
-    drive "click:row-$1" wait:500 || return 1
-    if ! wait_for '\[ui\] focus ' 10; then fail "row $1" "no session took the keys"; return 1; fi
-    typing=$(new_lines | grep -aE '\[ui\] focus ' | tail -n 1 | sed -E 's/.*\[ui\] focus ([^ ]+).*/\1/')
-}
-# Types a command into the focused terminal and checks where its title went.
-type_title() {
-    local what=$1 title=$2 expected=$3
-    step
-    drive "text:title $title" key:Enter || return 1
-    titled "$what" "$title" "$expected"
-}
-
 launch broadcast --shell cmd.exe
 wait_for '\[ui\] focus ' 20 || true
 S1=$(focus)
@@ -604,6 +610,10 @@ row_focus web
 if [ -n "$typing" ] && { [ "$typing" = "$W1" ] || [ "$typing" = "$W2" ]; }; then ok "live keys: typing in web ($(named "$typing"))"; else fail "row web" "focus ${typing:-none}"; fi
 shot broadcast-live "live keys on: the banner above the terminals"
 type_title "live keys from web" MKBL1 "S1 W1 W2"
+# Text the IME made (Hangul, committed by the Hangul key) is mirrored as typed keys are.
+step
+drive "text:title MKBH" hangul:on keys:gks hangul:off key:Enter || true
+titled "live Hangul from web" "MKBH한" "S1 W1 W2"
 # From a terminal left out, or of another group: they stay there.
 row_focus db
 expect "live keys: typing in db" "$(named "$typing")" D1
@@ -775,6 +785,201 @@ sleep 2
 expect "close with a call running: processes left" "$(alive "$processes")" 0
 rm -f "$reply"
 fi # mcp
+
+# ---- The special keys: the toolbar, their window, the shortcuts and MCP (section special-keys) ----
+# Its own workspace, with the MCP server. Local: spike, split in two (K1, K2), cmd. A key is judged by the title its
+# value sets (title MKSK…) in exactly the sessions expected. The leak token is a value that never becomes a title: it is
+# typed without Enter, read back through MCP (redacted there), and looked for in KeyDriver's log and every file of the
+# run, beside a value that is there (MKSK1, in the window's log), so that finding nothing means something.
+if want special-keys; then
+launch special-keys --shell cmd.exe --mcp-port $mcp_port
+if wait_for "\[ui\] mcp running $mcp_port" 20; then ok "special keys: mcp running"; else fail "special keys" "no running line"; fi
+wait_for '\[ui\] focus ' 20 || true
+K1=$(focus)
+step
+drive size:1650x1000 wait:800 || true
+reply=$(mktemp)
+leak=ZDLEAK7Q
+expect "special keys: at start" "$(keys)" '[1 empty] [2 empty] [3 empty] waiting 0'
+
+# An empty slot's shortcut opens the window on that slot; set there and saved.
+step
+drive chord:Ctrl+Alt+Shift+1 || true
+if wait_for '\[ui\] special keys window open slot=1' 10; then ok "Ctrl+Alt+Shift+1, empty: the window on slot 1"; else fail "Ctrl+Alt+Shift+1" "no window"; fi
+sleep 1
+shot special-keys-window "the special keys window, slot 1 brought forward"
+keys_after "window: slot 1 saved" '[1 "mark" set enter] [2 empty] [3 empty] waiting 0' \
+    set:special-key-1-alias=mark "set:special-key-1-secret=title MKSK1" toggle:special-key-1-enter=on invoke:special-keys-save
+if new_lines | grep -q '\[ui\] special keys window closed saved'; then ok "window: closed by Save"; else fail "window: Save" "no closed line"; fi
+
+# The toolbar's button types into the focused session only; live broadcast keys do not take it to the other one.
+shortcut Ctrl+Shift+D
+K2=$(focus)
+if [ -n "$K2" ] && [ "$K2" != "$K1" ]; then ok "split: a second session of spike"; else fail "split" "focus $K2"; fi
+broadcast_after "live keys on for both sessions" '"Local" 1/1 [spike] live=on' chord:Ctrl+Alt+Shift+B toggle:broadcast-live=on
+step
+drive invoke:special-key-1 || true
+if wait_for '\[ui\] special key 1 sent' 10; then ok "toolbar: key 1 sent"; else fail "toolbar: key 1" "no sent line"; fi
+titled "toolbar key 1 with live keys on" MKSK1 "K2"
+broadcast_after "broadcast bar closed" 'hidden' invoke:broadcast-close
+
+# The window from its toolbar button; slot 2's shortcut types it; the keys go back to the terminal.
+step
+drive invoke:special-keys-settings || true
+if wait_for '\[ui\] special keys window open slot=none' 10; then ok "settings button: the window"; else fail "settings button" "no window"; fi
+keys_after "window: slot 2 saved" '[1 "mark" set enter] [2 set enter] [3 empty] waiting 0' \
+    "set:special-key-2-secret=title MKSK2" toggle:special-key-2-enter=on invoke:special-keys-save
+step
+drive chord:Ctrl+Alt+Shift+2 || true
+if wait_for '\[ui\] special key 2 sent' 10; then ok "Ctrl+Alt+Shift+2: sent"; else fail "Ctrl+Alt+Shift+2" "no sent line"; fi
+titled "Ctrl+Alt+Shift+2" MKSK2 "K2"
+marker cmd MKSK3
+
+# MCP with no grant: a card; allowed once, typed into the session MCP named.
+step
+mcp_call send_special_key "@{ session_id = '$K2'; slot = 1 }" > "$reply" &
+client=$!
+if id=$(card_id "key [0-9a-f]{8} slot 1 "); then
+    ok "send_special_key: card $id"
+    expect "toolbar: one key request waiting" "$(keys)" '[1 "mark" set enter] [2 set enter] [3 empty] waiting 1'
+    drive "invoke:approval-$id-once" || true
+else
+    fail "send_special_key" "no card"
+fi
+wait $client
+expect "send_special_key once: the client's answer" "$(head -1 "$reply")" "isError=False"
+titled "send_special_key once" MKSK1 "K2"
+
+# A grant from the window: MCP types without asking.
+step
+drive invoke:special-keys-settings || true
+wait_for '\[ui\] special keys window open slot=none' 10 || fail "window" "did not open"
+keys_after "window: slot 1 granted for 10 minutes" '[1 "mark" set enter granted] [2 set enter] [3 empty] waiting 0' invoke:special-key-1-grant-10
+step
+drive invoke:special-keys-cancel || true
+if wait_for '\[ui\] special keys window closed cancelled' 10; then ok "window: Cancel keeps the grant: $(keys)"; else fail "window: Cancel" "no closed line"; fi
+marker cmd MKSK4
+step
+mcp_call send_special_key "@{ session_id = '$K2'; slot = 1 }" > "$reply" &
+client=$!
+if wait_for '\[ui\] approval key ' 4; then
+    fail "granted" "a card came"
+    drive "invoke:approval-$(new_lines | grep -m1 -aE '\[ui\] approval key' | sed -E 's/.*approval key ([0-9a-f]{8}).*/\1/')-reject" || true
+else
+    ok "granted: no card"
+fi
+wait $client
+expect "granted: the client's answer" "$(head -1 "$reply")" "isError=False"
+titled "send_special_key granted" MKSK1 "K2"
+
+# Revoked from the slot's menu: MCP asks again, and is denied.
+keys_after "menu: grant revoked" '[1 "mark" set enter] [2 set enter] [3 empty] waiting 0' rclick:special-key-1 invoke:special-key-menu-revoke
+step
+mcp_call send_special_key "@{ session_id = '$K2'; slot = 1 }" > "$reply" &
+client=$!
+if id=$(card_id "key [0-9a-f]{8} slot 1 "); then
+    ok "after revoke: a card again ($id)"
+    drive "invoke:approval-$id-reject" || true
+else
+    fail "after revoke" "no card"
+fi
+wait $client
+expect "after revoke: the client's answer" "$(head -1 "$reply")" "isError=True"
+if grep -q 'USER_REJECTED' "$reply"; then ok "after revoke: denied"; else fail "after revoke" "$(tr '\n' ' ' < "$reply" | cut -c1-120)"; fi
+
+# A grant from a card: the toolbar shows it with the window closed.
+step
+mcp_call request_special_key_approval "@{ unique_name = 'spike'; slot = 2; reason = 'UI check' }" > "$reply" &
+client=$!
+if id=$(card_id "key [0-9a-f]{8} slot 2"); then
+    drive "invoke:approval-$id-minutes-30" "invoke:approval-$id-duration" || true
+else
+    fail "request_special_key_approval" "no card"
+fi
+wait $client
+expect "card: 30 minutes, the client's answer" "$(head -1 "$reply")" "isError=False"
+keys_after "card: the toolbar shows the grant" '[1 "mark" set enter] [2 set enter granted] [3 empty] waiting 0' wait:100
+shot special-keys-toolbar "the toolbar: K1 mark and K2 set, K2 granted"
+
+# Opened and saved untouched, slot 1 shown: the keys and the grant stay, and slot 1 still types its value.
+step
+drive chord:Ctrl+Alt+Shift+K || true
+if wait_for '\[ui\] special keys window open slot=none' 10; then ok "Ctrl+Alt+Shift+K: the window"; else fail "Ctrl+Alt+Shift+K" "no window"; fi
+drive invoke:special-key-1-reveal || true
+sleep 1
+shot special-keys-shown "slot 1 shown (its test value) in the window"
+step
+drive invoke:special-keys-save || true
+wait_for '\[ui\] special keys window closed saved' 10 || fail "window: Save" "no closed line"
+expect "saved untouched" "$(keys)" '[1 "mark" set enter] [2 set enter granted] [3 empty] waiting 0'
+marker cmd MKSK5
+step
+drive chord:Ctrl+Alt+Shift+1 || true
+titled "Ctrl+Alt+Shift+1 after saving shown" MKSK1 "K2"
+
+# The leak token, typed without Enter by the window's Send now.
+step
+drive invoke:special-keys-settings || true
+wait_for '\[ui\] special keys window open slot=none' 10 || fail "window" "did not open"
+step
+driven=$("$vm" drive "set:special-key-3-secret=$leak" invoke:special-key-3-send < /dev/null 2>&1 | tr -d '\r')
+if grep -q 'step set:special-key-3-secret=' <<< "$driven" && ! grep -q "$leak" <<< "$driven"; then
+    ok "KeyDriver's log: the set step, not its value"
+else
+    fail "KeyDriver's log" "$(grep -c "$leak" <<< "$driven") lines with the value"
+fi
+if wait_for '\[ui\] special key 3 sent' 10; then ok "Send now: key 3 sent"; else fail "Send now" "no sent line"; fi
+drive invoke:special-keys-cancel || true
+wait_for '\[ui\] special keys window closed cancelled' 10 || fail "window: Cancel" "no closed line"
+expect "Send now saved slot 3" "$(keys)" '[1 "mark" set enter] [2 set enter granted] [3 set] waiting 0'
+mcp_call read_terminal_screen "@{ session_id = '$K2'; lines = 5 }" > "$reply"
+if grep -qF '[REDACTED_SPECIAL_KEY_#3]' "$reply" && ! grep -q "$leak" "$reply"; then
+    ok "read_terminal_screen: the key on the screen, redacted"
+else
+    fail "read_terminal_screen" "$(tr '\n' ' ' < "$reply" | cut -c1-160)"
+fi
+step
+drive key:Escape || true
+marker cmd MKSK6
+
+keys_after "menu: slot 2 cleared" '[1 "mark" set enter] [2 empty] [3 set] waiting 0' rclick:special-key-2 invoke:special-key-menu-clear
+
+# Send now with the focused session ended: the alert comes over the window.
+step
+drive "text:exit" key:Enter || true
+if wait_for "\[ui\] status $K2: disconnected" 10; then ok "exit: $K2 disconnected"; else fail "exit" "no disconnected status"; fi
+step
+drive invoke:special-keys-settings || true
+wait_for '\[ui\] special keys window open slot=none' 10 || fail "window" "did not open"
+drive invoke:special-key-1-send || true
+if wait_for '\[ui\] alert: ' 10; then ok "Send now, session ended: $(new_lines | grep -m1 -aE '\[ui\] alert: ' | sed -E 's/.*\[ui\] //')"; else fail "Send now, session ended" "no alert"; fi
+sleep 1
+shot special-keys-alert "the alert over the special keys window"
+drive invoke:2 || true
+if wait_for '\[ui\] alert closed' 10; then ok "alert: closed"; else fail "alert" "still up"; fi
+
+# Clear all, and Save.
+keys_after "window: Clear all" '[1 empty] [2 empty] [3 empty] waiting 0' invoke:special-keys-clear-all
+step
+drive invoke:special-keys-save || true
+wait_for '\[ui\] special keys window closed saved' 10 || fail "window: Save" "no closed line"
+
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+if wait_for 'closed:' 10; then ok "special keys run: closed"; else fail "special keys run: Alt+F4" "no closed line"; fi
+sleep 2
+expect "special keys run: processes left" "$(alive "$processes")" 0
+# No file of the run has the leak token; the same search finds a value that is there.
+found=$(vm_ps "@(Get-ChildItem '$run' -Recurse -File | Select-String -SimpleMatch '$leak' -List).Count")
+present=$(vm_ps "@(Get-ChildItem '$run' -Recurse -File | Select-String -SimpleMatch 'MKSK1' -List).Count")
+if [ "$found" = 0 ] && [ "${present:-0}" -ge 1 ]; then
+    ok "files of the run: no value typed without Enter ($present with MKSK1)"
+else
+    fail "files of the run" "$found with the leak token, $present with MKSK1"
+fi
+rm -f "$reply"
+fi # special-keys
 
 if [ "$checks" = 0 ]; then fail "the run" "no check ran"; fi
 echo "==> $failures failed"

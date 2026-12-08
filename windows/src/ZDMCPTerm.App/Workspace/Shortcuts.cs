@@ -16,7 +16,8 @@ internal sealed record WindowCommands(Action ToggleActivity, Action OpenMCPSetti
 /// switcher); Ctrl+PageUp/PageDown stay with programs that switch their own tabs with them.
 /// Ctrl+Shift+C and Ctrl+Shift+V are kept free for copy and paste. A macOS shortcut with Shift or Option besides ⌘
 /// takes Ctrl+Alt+Shift: split down, the MCP activity log (⌘⇧M), the MCP settings (⌘⌥,), a new group (⌘⇧G), moving
-/// the shown group (⌘⌥↑/↓), the broadcast bar (⌘⇧B), and the sidebar (only a toolbar button on macOS). A new terminal (⌘T, the editor) is
+/// the shown group (⌘⌥↑/↓), the broadcast bar (⌘⇧B), the special keys (⌘⌥1–3) and their window (⌘⌥K), and the
+/// sidebar (only a toolbar button on macOS). A new terminal (⌘T, the editor) is
 /// Ctrl+Shift+N, since Ctrl+Shift+T is already the new local tab (⌘⇧T).
 /// </summary>
 internal static class Shortcuts
@@ -70,6 +71,8 @@ internal static class Shortcuts
                 Key.Down => ("move-group-down", () => coordinator.MoveSelectedGroup(1)),
                 Key.S => ("toggle-sidebar", window.ToggleSidebar),
                 Key.B => ("broadcast-bar", () => coordinator.ToggleBroadcastBar()),
+                Key.D1 or Key.D2 or Key.D3 => ($"special-key-{key - Key.D0}", () => coordinator.TriggerSpecialKey(key - Key.D0)),
+                Key.K => ("special-keys", () => coordinator.PresentSpecialKeys()),
                 _ => null,
             },
             CtrlAlt when key is >= Key.D1 and <= Key.D9 && !KeyMapper.AltGrTypes(key, shift: false) =>
@@ -93,5 +96,9 @@ internal static class Shortcuts
         .Replace("⌘R", "Ctrl+Shift+R", StringComparison.Ordinal)
         .Replace("⌘T", "Ctrl+Shift+N", StringComparison.Ordinal)
         .Replace("⌘⌥↑", "Ctrl+Alt+Shift+Up", StringComparison.Ordinal)
-        .Replace("⌘⌥↓", "Ctrl+Alt+Shift+Down", StringComparison.Ordinal);
+        .Replace("⌘⌥↓", "Ctrl+Alt+Shift+Down", StringComparison.Ordinal)
+        .Replace("⌘⌥K", "Ctrl+Alt+Shift+K", StringComparison.Ordinal)
+        .Replace("⌘⌥1", "Ctrl+Alt+Shift+1", StringComparison.Ordinal)
+        .Replace("⌘⌥2", "Ctrl+Alt+Shift+2", StringComparison.Ordinal)
+        .Replace("⌘⌥3", "Ctrl+Alt+Shift+3", StringComparison.Ordinal);
 }

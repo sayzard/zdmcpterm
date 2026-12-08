@@ -16,13 +16,17 @@ namespace ZDMCPTerm.Tools.KeyDriver;
 /// in pixels).</para>
 /// <para>UI Automation steps, which send no input, on the element with that automation id in any window of the
 /// target's process (a dialog, a menu): <c>invoke:approval-1a2b3c4d-once</c> (presses a button, also one that takes
-/// no focus), <c>set:profile-name=web-1</c> (a text box's value), <c>focus:sidebar-search</c>,
+/// no focus), <c>set:profile-name=web-1</c> (a text box's or a password box's value; the log leaves the value out),
+/// <c>focus:sidebar-search</c>,
 /// <c>select:profile-kind-ssh</c> (a radio button or a list or combo box item), <c>expand:profile-group</c> /
 /// <c>collapse:…</c> (a combo box or a submenu), <c>toggle:profile-open-after=off</c> (a check box).</para>
 /// <para>Mouse steps, for what only the mouse reaches (context menus, dragging): <c>click:id</c>, <c>rclick:id</c>
 /// (the element's centre), <c>drag:tab-2>tab-1@0.25</c> (from one element's centre to a point of another, at that
 /// fraction of its height, 0.5 when left out). An element is pressed only where it is shown: UI Automation must find
 /// it, or something inside it, at that point; a clipped or covered element stops the run.</para>
+/// <para>The main window is the one the taskbar would show: visible, owned by no other window and not a tool window.
+/// A WPF popup, such as the tooltip of the button the pointer rests on, is an unowned window of the process too, and
+/// <c>Process.MainWindowHandle</c> can return it; a dialog is owned by the main window.</para>
 /// <para>SendInput goes to whatever window is in the foreground, so every key is sent only after checking that
 /// the target window is the foreground window, and every mouse event only after checking that both the foreground
 /// window and the window under the pointer belong to the target's process; the run stops at the first event that
@@ -55,7 +59,7 @@ internal static unsafe partial class Program
         SetProcessDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2);
         try
         {
-            _target = Process.GetProcessesByName(process).Select(p => p.MainWindowHandle).FirstOrDefault(h => h != 0);
+            _target = MainWindowOf(process);
             if (_target == 0) throw new InvalidOperationException($"no window of process {process}");
             Log($"target 0x{_target:x}; foreground {Describe(GetForegroundWindow())}");
             foreach (var step in steps) Run(step);
@@ -75,7 +79,7 @@ internal static unsafe partial class Program
 
     private static void Run(string step)
     {
-        Log($"step {step}");
+        Log($"step {Masked(step)}");
         var colon = step.IndexOf(':');
         var (kind, value) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
         if (kind is "text" or "keys" or "key" or "chord" or "hangul" or "click" or "rclick" or "drag" && !_foregroundTaken)
@@ -190,6 +194,15 @@ internal static unsafe partial class Program
             throw new InvalidOperationException($"{automationId} has no {which.ProgrammaticName}");
         }
         return (T)pattern;
+    }
+
+    /// <summary>A step as the log shows it: what <c>set:</c> puts in a field is left out, since it can be a secret
+    /// (a special key's value).</summary>
+    private static string Masked(string step)
+    {
+        if (!step.StartsWith("set:", StringComparison.Ordinal)) return step;
+        var equals = step.IndexOf('=');
+        return equals < 0 ? step : step[..(equals + 1)] + "…";
     }
 
     /// <summary>Presses the button <paramref name="automationId"/> with UI Automation's Invoke. No input is sent.</summary>
@@ -435,6 +448,20 @@ internal static unsafe partial class Program
         Log($"Alt tap to hidden {Describe(foreground)}; foreground now {Describe(GetForegroundWindow())}");
     }
 
+    /// <summary>The first window from the top that is the process's main window (see the class's remarks), or 0.</summary>
+    private static nint MainWindowOf(string process)
+    {
+        var ids = Process.GetProcessesByName(process).Select(p => (uint)p.Id).ToHashSet();
+        for (var hwnd = FindWindowExW(0, 0, null, null); hwnd != 0; hwnd = FindWindowExW(0, hwnd, null, null))
+        {
+            GetWindowThreadProcessId(hwnd, out var processId);
+            if (!ids.Contains(processId) || !IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != 0) continue;
+            if ((GetWindowLongPtrW(hwnd, GwlExStyle) & WsExToolWindow) != 0) continue;
+            return hwnd;
+        }
+        return 0;
+    }
+
     private static string Describe(nint hwnd)
     {
         GetWindowThreadProcessId(hwnd, out var processId);
@@ -574,6 +601,19 @@ internal static unsafe partial class Program
 
     [LibraryImport("imm32.dll")]
     private static partial nint ImmGetDefaultIMEWnd(nint hwnd);
+
+    private const uint GwOwner = 4;
+    private const int GwlExStyle = -20;
+    private const nint WsExToolWindow = 0x80;
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint FindWindowExW(nint parent, nint childAfter, string? className, string? windowName);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetWindow(nint hwnd, uint command);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetWindowLongPtrW(nint hwnd, int index);
 
     [LibraryImport("user32.dll")]
     private static partial nint SendMessageW(nint hwnd, uint message, nint wParam, nint lParam);

@@ -19,9 +19,9 @@ using ZDMCPTerm.Core.Terminal;
 namespace ZDMCPTerm.App;
 
 /// <summary>
-/// The workspace window (macOS <c>MainWindowView</c>'s tab bar and terminal area): the shown group's tabs and the
-/// selected tab's split panes, from an <see cref="AppCoordinator"/> on this window's thread, and its MCP part: the
-/// server's state and the activity log at the right of the tab bar, the log beside the terminals and the waiting
+/// The workspace window (macOS <c>MainWindowView</c>'s toolbar, tab bar and terminal area): the shown group's tabs and
+/// the selected tab's split panes, from an <see cref="AppCoordinator"/> on this window's thread, and its MCP part: the
+/// server's state and the activity log at the right of the toolbar row, the log beside the terminals and the waiting
 /// requests' cards over them, from an <see cref="MCPCoordinator"/>. The sidebar and the other macOS menus come in
 /// later UI slices (docs/WINDOWS_PORT.ko.md).
 /// </summary>
@@ -56,6 +56,7 @@ internal sealed class MainWindow : Window
     private readonly BroadcastBar _broadcastBar;
     private readonly BroadcastBanner _broadcastBanner;
     private readonly Button _broadcastButton;
+    private readonly SpecialKeysBar _specialKeysBar;
     private readonly ApprovalOverlay _approvals;
     private readonly ActivityDrawer _activity;
     private readonly Border _paneArea = new() { Background = Brushes.Black };
@@ -119,16 +120,19 @@ internal sealed class MainWindow : Window
         _approvals = new ApprovalOverlay(_mcp, () => store.SecurityPolicy.TemporaryApprovalMinutes, Trace);
         _activity = new ActivityDrawer(_mcp, ToggleActivity, OpenMCPSettings);
         _emptyView = EmptyView();
-        var top = new DockPanel { Background = Palette.Window };
+        // The macOS window toolbar's buttons have a row of their own over the tab strip, which then has the window's
+        // width (docs/WINDOWS_PORT.ko.md, 51): the sidebar's toggle on the left; the special keys, the broadcast
+        // button, the activity log and MCP on the right.
+        var toolbar = new DockPanel { Background = Palette.Window, Height = 34, LastChildFill = false };
         var toggle = PaneView.IconButton(SidebarGlyphs.Toggle, Shortcuts.SidebarToggleKeys, ToggleSidebar);
         toggle.FontFamily = McpLook.Icons;
         toggle.FontSize = 13;
         toggle.Width = 32;
         System.Windows.Automation.AutomationProperties.SetAutomationId(toggle, "sidebar-toggle");
         DockPanel.SetDock(toggle, Dock.Left);
-        top.Children.Add(toggle);
+        toolbar.Children.Add(toggle);
         DockPanel.SetDock(_mcpBar, Dock.Right);
-        top.Children.Add(_mcpBar);
+        toolbar.Children.Add(_mcpBar);
         // The macOS toolbar's broadcast button, orange while the bar is shown.
         _broadcastButton = PaneView.IconButton(SidebarGlyphs.Broadcast, Shortcuts.ForWindows(L10n.Tr("toolbar.broadcast.help")), () => _coordinator.ToggleBroadcastBar());
         _broadcastButton.FontFamily = McpLook.Icons;
@@ -139,7 +143,15 @@ internal sealed class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetAutomationId(_broadcastButton, "toolbar-broadcast");
         System.Windows.Automation.AutomationProperties.SetName(_broadcastButton, L10n.Tr("toolbar.broadcast"));
         DockPanel.SetDock(_broadcastButton, Dock.Right);
-        top.Children.Add(_broadcastButton);
+        toolbar.Children.Add(_broadcastButton);
+        // The macOS toolbar's special keys, left of the broadcast button.
+        _specialKeysBar = new SpecialKeysBar(_coordinator, _mcp, Trace);
+        DockPanel.SetDock(_specialKeysBar, Dock.Right);
+        toolbar.Children.Add(_specialKeysBar);
+        _coordinator.SpecialKeysChanged += _specialKeysBar.Refresh;
+        _coordinator.SpecialKeysRequested += OpenSpecialKeys;
+        var top = new StackPanel();
+        top.Children.Add(new Border { BorderBrush = Palette.Separator, BorderThickness = new Thickness(0, 0, 0, 1), Child = toolbar });
         top.Children.Add(_tabStrip);
         var panes = new Grid();
         panes.Children.Add(_paneArea);
@@ -447,6 +459,7 @@ internal sealed class MainWindow : Window
             Trace($"mcp {state}");
         }
         _mcpBar.Refresh(_mcp.State, _mcp.Approvals.PendingRequests.Count);
+        _specialKeysBar.Refresh();
         _activity.Refresh();
         _sidebar.Refresh();
         // A card that went may have had the focus (its text was selected): the terminal takes it back.
@@ -475,6 +488,16 @@ internal sealed class MainWindow : Window
         Trace("mcp settings open");
         new McpSettingsDialog(_coordinator, _mcp, HelperPath) { Owner = this }.ShowDialog();
         Trace("mcp settings closed");
+        ScheduleFocus();
+    });
+
+    /// <summary>The special keys window, on the slot asked for; one at a time.</summary>
+    private void OpenSpecialKeys(int? slot) => Dispatcher.BeginInvoke(() =>
+    {
+        if (_closed || OwnedWindows.OfType<SpecialKeysDialog>().Any()) return;
+        Trace($"special keys window open slot={slot?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}");
+        var saved = new SpecialKeysDialog(_coordinator, slot, Trace) { Owner = this }.ShowDialog() == true;
+        Trace($"special keys window closed {(saved ? "saved" : "cancelled")}");
         ScheduleFocus();
     });
 
@@ -539,10 +562,13 @@ internal sealed class MainWindow : Window
         if (Shortcuts.TryRun(e, _coordinator, commands, out var name)) Trace($"shortcut {name}");
     }
 
+    /// <summary>Over the dialog the user is in (the special keys window's Send now), else over the window.</summary>
     private void ShowAlert(string message)
     {
         Trace($"alert: {message}");
-        MessageBox.Show(this, message, L10n.Tr("common.notice"), MessageBoxButton.OK, MessageBoxImage.Information);
+        var owner = OwnedWindows.OfType<Window>().FirstOrDefault(window => window.IsVisible && window.IsActive) ?? this;
+        MessageBox.Show(owner, message, L10n.Tr("common.notice"), MessageBoxButton.OK, MessageBoxImage.Information);
+        Trace("alert closed");
         _alertShowing = false;
         if (!_closed) _coordinator.DismissAlert();
     }
