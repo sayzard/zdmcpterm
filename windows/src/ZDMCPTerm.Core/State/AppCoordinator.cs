@@ -8,8 +8,9 @@ namespace ZDMCPTerm.Core.State;
 
 /// <summary>
 /// Port of the macOS <c>AppCoordinator</c>'s tabs, panes, groups and terminals: what the window shows and what the
-/// user's commands do to sessions and the workspace. MCP server and approvals, broadcast and special keys come in
-/// later UI slices; sheets and other presentation state stay in the WPF layer.
+/// user's commands do to sessions and the workspace, and the group broadcast (<c>AppCoordinator.Broadcast.cs</c>).
+/// The MCP server and approvals have their own coordinator; sheets and other presentation state stay in the WPF
+/// layer.
 /// </summary>
 /// <remarks>
 /// <para>Belongs to the <see cref="SessionManager"/>'s thread (the UI thread), like the macOS <c>@MainActor</c>
@@ -20,7 +21,7 @@ namespace ZDMCPTerm.Core.State;
 /// <see cref="FocusRequested"/> follows it where macOS calls <c>focusInWindow</c>.</para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class AppCoordinator : IDisposable
+public sealed partial class AppCoordinator : IDisposable
 {
     private readonly ThreadAffinity _thread;
     private readonly WorkspaceTabs _tabs = new();
@@ -43,11 +44,13 @@ public sealed class AppCoordinator : IDisposable
         sessions.OpenTabRequested += OnOpenTabRequested;
         sessions.CloseSessionRequested += OnCloseSessionRequested;
         sessions.SessionFocused += OnSessionFocused;
+        sessions.UserKeystroke += OnUserKeystroke;
         store.InventoryImported += OnInventoryImported;
         _notifiedTabsVersion = _tabs.Version;
+        BroadcastTargetGroupId = store.Groups.FirstOrDefault()?.Id;
     }
 
-    /// <summary>The tabs, the selection or <see cref="AlertMessage"/> changed.</summary>
+    /// <summary>The tabs, the selection, the broadcast bar or <see cref="AlertMessage"/> changed.</summary>
     public event Action? Changed;
 
     /// <summary>The session's view should take keyboard focus (macOS <c>focusInWindow</c>).</summary>
@@ -142,9 +145,11 @@ public sealed class AppCoordinator : IDisposable
 
     // ---- Groups and tabs ----
 
+    /// <summary>The user chose the group in the sidebar; the broadcast bar follows it unless live keys are on.</summary>
     public void SelectGroup(Guid groupId) => Mutate(() =>
     {
         _tabs.SelectedGroupId = groupId;
+        if (!IsLiveKeystrokeBroadcastEnabled) RetargetBroadcast(groupId);
         RequestFocus(SelectedTab?.FocusedSessionId);
     });
 
@@ -515,10 +520,11 @@ public sealed class AppCoordinator : IDisposable
 
     private void Flush()
     {
-        if (_tabs.Version != _notifiedTabsVersion || _alertChanged)
+        if (_tabs.Version != _notifiedTabsVersion || _alertChanged || _broadcastChanged)
         {
             _notifiedTabsVersion = _tabs.Version;
             _alertChanged = false;
+            _broadcastChanged = false;
             Changed?.Invoke();
         }
         if (_pendingFocus is { } sessionId)
@@ -550,6 +556,7 @@ public sealed class AppCoordinator : IDisposable
         Sessions.OpenTabRequested -= OnOpenTabRequested;
         Sessions.CloseSessionRequested -= OnCloseSessionRequested;
         Sessions.SessionFocused -= OnSessionFocused;
+        Sessions.UserKeystroke -= OnUserKeystroke;
         Store.InventoryImported -= OnInventoryImported;
     }
 }
