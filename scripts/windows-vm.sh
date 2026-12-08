@@ -16,6 +16,10 @@
 #   scripts/windows-vm.sh drive <steps...>  type into the running zdmcpterm window (tools/KeyDriver; steps
 #                                           like text:dir key:Enter chord:Ctrl+C hangul:on keys:gks wait:500)
 #   scripts/windows-vm.sh ssh <command...>  run a command in the VM
+#   scripts/windows-vm.sh package [out-dir]  sync, publish self-contained Release builds for win-x64 and win-arm64
+#                                           and make an MSI of each (windows/installer, WiX Toolset 5, installed
+#                                           in the VM with `dotnet tool install --global wix --version 5.0.2`);
+#                                           the MSIs go to out-dir (default windows/dist)
 #
 # The VM comes from the environment or from windows/vm.local.env (git-ignored), never from this file:
 #   ZD_WIN_VM    user@host of the VM's OpenSSH server
@@ -78,7 +82,7 @@ sync() {
     COPYFILE_DISABLE=1 tar -cf "$work/windows.tar" \
         --exclude 'bin' --exclude 'obj' --exclude '.vs' --exclude 'TestResults' \
         --exclude 'vm.local.env' --exclude 'native/.download' --exclude 'native/osx-*' --exclude '.DS_Store' \
-        windows Sources/ZDMCPTermCore/Resources Tests/Fixtures
+        windows Sources/ZDMCPTermCore/Resources Tests/Fixtures LICENSE
     scp_to_vm "$work/windows.tar" "$DIR.tar"
     # Replace the sources but keep bin/ and obj/ for incremental builds.
     pwsh_vm "
@@ -217,6 +221,39 @@ screenshot() {
     echo "$out"
 }
 
+package() {
+    local out=${1:-windows/dist}
+    local version
+    version=$(sed -nE 's:.*<Version>([^<]+)</Version>.*:\1:p' windows/Directory.Build.props | head -1)
+    sync
+    echo "==> MSIs $version (win-x64, win-arm64)"
+    pwsh_vm "
+        \$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; \$env:DOTNET_NOLOGO = '1'
+        \$src = '$DIR/windows/src'; \$pub = '$DIR-pub'
+        if (Test-Path \$pub) { Remove-Item -Recurse -Force \$pub }
+        foreach (\$rid in 'win-x64', 'win-arm64') {
+            \$app = \"\$pub/\$rid/app\"
+            # The bridge goes beside the app: the MCP settings window points clients at zdmcpterm-mcp.exe there.
+            foreach (\$project in 'ZDMCPTerm.App/ZDMCPTerm.App.csproj', 'ZDMCPTerm.Mcp/ZDMCPTerm.Mcp.csproj') {
+                dotnet publish \"\$src/\$project\" -c Release -r \$rid --self-contained true -p:RuntimeIdentifier=\$rid -o \$app -nologo -v:quiet
+                if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }
+            }
+            Get-ChildItem \$app -Recurse -Filter *.pdb | Remove-Item -Force
+            Copy-Item '$DIR/LICENSE' \"\$app/LICENSE.txt\"
+            Copy-Item \"$DIR/windows/native/\$rid/ghostty-vt-LICENSE.txt\" \$app
+            \$arch = \$rid.Substring(4)
+            & \"\$env:USERPROFILE/.dotnet/tools/wix.exe\" build '$DIR/windows/installer/Package.wxs' -arch \$arch -d Version=$version -bindpath \"app=\$app\" -o \"\$pub/zdmcpterm-$version-\$rid.msi\"
+            if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }
+            Write-Output \"zdmcpterm-$version-\$rid.msi \$([math]::Round((Get-Item \"\$pub/zdmcpterm-$version-\$rid.msi\").Length / 1MB)) MB\"
+        }
+    " | tr -d '\r'
+    mkdir -p "$out"
+    for rid in win-x64 win-arm64; do
+        scp_from_vm "$DIR-pub/zdmcpterm-$version-$rid.msi" "$out/"
+    done
+    ls -l "$out"/zdmcpterm-"$version"-*.msi
+}
+
 command=${1:-}
 shift || true
 case "$command" in
@@ -229,8 +266,9 @@ case "$command" in
     guest-screenshot) guest_screenshot "$@" ;;
     drive) drive "$@" ;;
     ssh) ssh_vm "$@" ;;
+    package) package "$@" ;;
     *)
-        sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac

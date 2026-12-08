@@ -605,6 +605,13 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
     - 단축키(46·49의 규칙): Ctrl+Shift+=(⌘+), Ctrl+Shift+-(⌘-), Ctrl+Alt+Shift+0(⌘0, 13으로), Ctrl+Alt+Shift+T(⌘⌥T, 모양 창). ⌘0은 Ctrl+Shift+0이 입력 언어 전환에 잡힐 수 있어 Ctrl+Alt+Shift+0으로 했습니다.
     - 시험: Core(`TerminalThemeTests`, `AppearanceCommandTests`)와 VM 점검의 `appearance` 섹션(Ctrl+Alt+Shift+T → 검색해 Dracula → 그려진 배경색 → 작업 공간 파일 → 크기 단축키 넷 → 표식 → Alt+F4 → 같은 작업 공간으로 다시 띄우면 Dracula). KeyDriver에 키 이름 `plus`(=), `minus`(-)를 더했습니다. 새 작업 공간의 글꼴 이름은 macOS 기본값 `SF Mono`로 저장되고, Windows에 없으므로 `FontSet`이 Cascadia Mono 계열로 대신합니다(창 로그에는 저장된 이름이 남음). 2026-12-08 실행: 이전 항목을 합쳐 221개 모두 통과(appearance 섹션 16개). Core는 VM 일반 권한 589개 중 587 통과 / 2 건너뜀(심볼릭 링크).
 
+53. 설치 파일(MSI):
+    - `scripts/windows-vm.sh package`가 VM에서 앱과 stdio 브리지를 self-contained Release로 같은 폴더에 publish하고(win-x64, win-arm64), WiX Toolset 5.0.2(MIT, VM에 `dotnet tool install --global wix --version 5.0.2`)로 아키텍처마다 MSI를 만들어 `windows/dist/`(git 제외)로 가져옵니다.
+    - 설치 정의는 `windows/installer/Package.wxs`입니다: 컴퓨터 전체 설치(`C:\Program Files\zdmcpterm`, UAC), 시작 메뉴 바로가기, 프로그램 추가/제거 등록, 새 버전이 이전 버전을 대체(MajorUpgrade, UpgradeCode는 바꾸지 않음). 사용자 데이터(`%LOCALAPPDATA%\zdmcpterm`)는 제거해도 남습니다.
+    - 출력 폴더에 저장소 LICENSE와 libghostty-vt 라이선스를 넣습니다(publish는 Core의 라이선스 파일을 `Resources\`에만 복사).
+    - 서명하지 않습니다. Focus Context 명령 위치(39)는 아직 정하지 않았습니다.
+    - 확인(2026-12-08, VM): 두 MSI 모두 조용한 설치 → 파일 265·267개, 바로가기, 등록 → 설치된 앱 실행(셸 입력, MCP 서버) → 설치된 `zdmcpterm-mcp.exe`로 `initialize`와 `list_terminals`(arm64) → 제거 뒤 폴더와 바로가기가 남지 않음. x64는 ARM VM의 x64 에뮬레이션에서 확인했습니다.
+
 ### 알려진 차이 (고치지 않음)
 
 - 정수: Swift `Int`는 64비트, C# 모델은 `int`(32비트)입니다. `sortOrder` 등에 ±2³¹을 넘는 값이 있는 파일은 Windows에서 읽지 못합니다. 앱이 그런 값을 쓰지 않습니다.

@@ -1,0 +1,37 @@
+<!--
+  The Windows installer (WiX Toolset 5): the published app folder (zdmcpterm.exe, the stdio bridge
+  zdmcpterm-mcp.exe, the .NET runtime, libghostty-vt, ConPTY) under Program Files\zdmcpterm, and a Start menu
+  shortcut. Built by `scripts/windows-vm.sh package`, once per architecture:
+
+    wix build Package.wxs -arch x64|arm64 -d Version=0.1.0 -bindpath app=<publish folder> -o zdmcpterm-<version>-<rid>.msi
+
+  The user's data (%LOCALAPPDATA%\zdmcpterm: workspace.json, mcp-auth.json) is not the installer's and stays on
+  uninstall. A newer version replaces an older one (MajorUpgrade); the UpgradeCode must never change.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="zdmcpterm"
+           Manufacturer="zdmcpterm"
+           Version="$(Version)"
+           UpgradeCode="D07E0F22-0FE8-467C-9499-342ED80363EE"
+           Scope="perMachine"
+           Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of zdmcpterm is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="zdmcpterm" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="zdmcpterm">
+      <Files Directory="INSTALLFOLDER" Include="!(bindpath.app)\**" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="AppShortcut" Name="zdmcpterm" Target="[INSTALLFOLDER]zdmcpterm.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKLM" Key="Software\zdmcpterm" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Package>
+</Wix>

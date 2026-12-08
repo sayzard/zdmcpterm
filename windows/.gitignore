@@ -6,3 +6,4 @@ obj/
 *.user
 vm.local.env
 TestResults/
+/dist/
