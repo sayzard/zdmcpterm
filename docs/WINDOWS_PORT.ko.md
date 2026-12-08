@@ -603,7 +603,7 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
     - 모양 창은 macOS 테마 시트(560×560) 대신 메인 창이 소유한 모달 창입니다: 언어, 글꼴 이름과 크기(9~28, 적용 버튼·Enter·슬라이더를 놓을 때), 즐겨찾기(macOS `popularThemes` 중 목록에 있는 것), 검색과 목록. 테마와 언어는 고르는 즉시 반영합니다. 부제(`theme.subtitle`)는 Metal GPU를 말하므로 쓰지 않습니다. 툴바 줄의 모양 버튼은 MCP와 브로드캐스트 버튼 사이에 있습니다.
     - 언어는 저장하고 이후 만드는 글자(이 창, 메뉴, 알림, 편집 창)에 반영합니다. 메인 창의 툴바·사이드바·탭 바는 앱을 다시 띄울 때 바뀝니다.
     - 단축키(46·49의 규칙): Ctrl+Shift+=(⌘+), Ctrl+Shift+-(⌘-), Ctrl+Alt+Shift+0(⌘0, 13으로), Ctrl+Alt+Shift+T(⌘⌥T, 모양 창). ⌘0은 Ctrl+Shift+0이 입력 언어 전환에 잡힐 수 있어 Ctrl+Alt+Shift+0으로 했습니다.
-    - 시험: Core(`TerminalThemeTests`, `AppearanceCommandTests`)와 VM 점검의 `appearance` 섹션(Ctrl+Alt+Shift+T → 검색해 Dracula → 그려진 배경색 → 작업 공간 파일 → 크기 단축키 넷 → 표식 → Alt+F4 → 같은 작업 공간으로 다시 띄우면 Dracula). KeyDriver에 키 이름 `plus`(=), `minus`(-)를 더했습니다.
+    - 시험: Core(`TerminalThemeTests`, `AppearanceCommandTests`)와 VM 점검의 `appearance` 섹션(Ctrl+Alt+Shift+T → 검색해 Dracula → 그려진 배경색 → 작업 공간 파일 → 크기 단축키 넷 → 표식 → Alt+F4 → 같은 작업 공간으로 다시 띄우면 Dracula). KeyDriver에 키 이름 `plus`(=), `minus`(-)를 더했습니다. 새 작업 공간의 글꼴 이름은 macOS 기본값 `SF Mono`로 저장되고, Windows에 없으므로 `FontSet`이 Cascadia Mono 계열로 대신합니다(창 로그에는 저장된 이름이 남음). 2026-12-08 실행: 이전 항목을 합쳐 221개 모두 통과(appearance 섹션 16개). Core는 VM 일반 권한 589개 중 587 통과 / 2 건너뜀(심볼릭 링크).
 
 ### 알려진 차이 (고치지 않음)
 
