@@ -4,6 +4,16 @@ All notable changes to `zdmcpterm` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Drop files from Finder on an SSH terminal to choose between uploading them to the remote host and pasting their local paths. The upload dialog starts in the remote shell's current folder when the shell reports it with OSC 7, otherwise in the folder used last for that terminal or `~/zdmcpterm-uploads`. It copies each file or folder with `scp`, never overwrites a remote file (`notes.txt` becomes `notes-1.txt`), and then types the remote paths at the prompt, copies them, or both, so a remote Claude Code can read local files. An image dragged from a browser uploads the same way.
+
+### Changed
+
+- SSH sessions now start as an OpenSSH connection master on a private per-session socket (`ControlMaster=yes`), which uploads reuse, so a host that asked for a password or OTP does not ask again. Each session keeps its own connection. Add `-o ControlMaster=no` to a profile's extra arguments to turn this off; uploads then log in on their own in batch mode, which needs a key or ssh-agent.
+
 ## [1.3.0] - 2026-12-09
 
 ### Added

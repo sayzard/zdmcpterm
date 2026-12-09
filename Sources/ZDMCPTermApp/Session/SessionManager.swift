@@ -17,6 +17,8 @@ final class SessionManager: TerminalSessionManaging {
     var onCloseSessionRequested: ((UUID) -> Void)?
     var onSessionFocused: ((UUID) -> Void)?
     var onUserKeystroke: ((UUID, Data) -> Void)?
+    /// Called with a session and the files the user chose to upload to its host.
+    var onRemoteUploadRequested: ((UUID, [URL]) -> Void)?
     /// Answers which session has keyboard focus; the coordinator owns tab and pane selection.
     var focusedSessionProvider: (() -> UUID?)?
 
@@ -157,6 +159,9 @@ final class SessionManager: TerminalSessionManaging {
                 self?.onSessionFocused?(sessionId)
             }
         )
+        ctrl.onRemoteUploadRequested = { [weak self] urls in
+            self?.onRemoteUploadRequested?(sessionId, urls)
+        }
         controllers[sessionId] = ctrl
         do {
             try ctrl.start(profile: profile)

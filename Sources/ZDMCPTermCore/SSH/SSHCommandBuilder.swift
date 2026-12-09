@@ -20,8 +20,12 @@ public struct ProcessLaunchSpec: Sendable, Equatable {
 }
 
 public enum SSHCommandBuilder {
+    /// - Parameter controlPath: For an SSH profile, the socket through which the session shares its
+    ///   connection (`ControlMaster=yes`), so file uploads reuse the login instead of asking for a password
+    ///   again. Options in `extraArgs` come first and win, so `-o ControlMaster=no` there turns sharing off.
     public static func buildLaunchSpec(
         for profile: TerminalProfile,
+        controlPath: String? = nil,
         baseEnvironment: [String: String] = ProcessInfo.processInfo.environment
     ) -> ProcessLaunchSpec {
         var env = baseEnvironment
@@ -51,8 +55,11 @@ public enum SSHCommandBuilder {
                 "-o", "ServerAliveCountMax=3",
             ]
 
+            let sharingArgs = controlPath.map { ["-o", "ControlMaster=yes", "-o", "ControlPath=\($0)"] } ?? []
+
             if ssh.useSSHConfigAlias {
                 args.append(contentsOf: ssh.extraArgs)
+                args.append(contentsOf: sharingArgs)
                 args.append("--")
                 args.append(sanitizeDestinationToken(ssh.host))
             } else {
@@ -66,6 +73,7 @@ public enum SSHCommandBuilder {
                     args.append(contentsOf: ["-J", jump])
                 }
                 args.append(contentsOf: ssh.extraArgs)
+                args.append(contentsOf: sharingArgs)
                 args.append("--")
                 let safeHost = sanitizeDestinationToken(ssh.host)
                 if let user = nonEmpty(ssh.username), !user.hasPrefix("-") {
@@ -95,7 +103,7 @@ public enum SSHCommandBuilder {
         return path
     }
 
-    private static func nonEmpty(_ value: String?) -> String? {
+    static func nonEmpty(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return nil
         }
@@ -103,7 +111,7 @@ public enum SSHCommandBuilder {
     }
 
     /// Defense-in-depth sanitizer preventing a destination string starting with `-` from being parsed as an OpenSSH flag.
-    private static func sanitizeDestinationToken(_ raw: String) -> String {
+    static func sanitizeDestinationToken(_ raw: String) -> String {
         var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while cleaned.hasPrefix("-") {
             cleaned.removeFirst()

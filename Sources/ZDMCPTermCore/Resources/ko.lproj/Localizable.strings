@@ -561,3 +561,30 @@
 "router.import.detail" = "그룹 %d · 생성 %d · 업데이트 %d";
 "router.reset.detail" = "초기 상태(Local · SSH)로 리셋됨";
 "router.reset.detail_with_backup" = "초기 상태로 리셋됨 (백업: %@)";
+
+/* Remote file upload (files dropped on an SSH terminal) */
+"upload.menu.upload" = "원격 서버에 업로드 (%d)…";
+"upload.menu.paste_local" = "로컬 경로 붙여넣기";
+"upload.title" = "원격 서버에 업로드";
+"upload.section.files" = "파일 (%d)";
+"upload.section.destination" = "업로드 위치";
+"upload.directory" = "원격 폴더";
+"upload.directory.use_current" = "셸 현재 폴더";
+"upload.directory.use_default" = "기본 폴더";
+"upload.directory.no_osc7" = "원격 셸이 현재 폴더(OSC 7)를 알려주지 않아 마지막 폴더나 기본 폴더를 씁니다. 같은 이름의 파일이 있으면 새 이름(notes-1.txt)으로 올립니다.";
+"upload.directory.collision_note" = "원격 셸의 현재 폴더로 시작합니다. 같은 이름의 파일이 있으면 새 이름(notes-1.txt)으로 올립니다.";
+"upload.directory.osc7_help" = "bash가 현재 폴더를 알려주게 하려면 원격 호스트의 ~/.bashrc에 추가하세요:\nPROMPT_COMMAND='printf \"\\033]7;file://%s%s\\007\" \"$HOSTNAME\" \"$PWD\"'\nzsh: precmd() { printf '\\e]7;file://%s%s\\a' \"$HOST\" \"$PWD\" }";
+"upload.after" = "완료 후";
+"upload.after.paste" = "터미널에 입력";
+"upload.after.copy" = "클립보드 복사";
+"upload.after.both" = "둘 다";
+"upload.warning.not_connected" = "이 터미널은 연결되어 있지 않습니다. 업로드가 따로 로그인하므로 키나 ssh-agent 인증일 때만 됩니다.";
+"upload.progress" = "%d / %d 업로드 중…";
+"upload.start" = "업로드";
+"upload.retry" = "다시 시도";
+"upload.folder" = "폴더";
+"upload.error.invalid_directory" = "원격 폴더를 한 줄로 입력하세요.";
+"upload.error.invalid_name" = "파일 이름에 줄바꿈이 있습니다: %@";
+"upload.error.prepare" = "원격 폴더를 준비하지 못했습니다:\n%@";
+"upload.error.unexpected_output" = "원격 호스트의 응답을 해석하지 못했습니다. POSIX sh가 있는지 확인하세요.";
+"upload.error.copy" = "%@ 업로드 실패:\n%@";

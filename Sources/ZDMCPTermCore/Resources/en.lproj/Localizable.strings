@@ -561,3 +561,30 @@
 "router.import.detail" = "Groups %d · Created %d · Updated %d";
 "router.reset.detail" = "Reset to defaults (Local · SSH)";
 "router.reset.detail_with_backup" = "Reset to defaults (backup: %@)";
+
+/* Remote file upload (files dropped on an SSH terminal) */
+"upload.menu.upload" = "Upload to Remote Host (%d)…";
+"upload.menu.paste_local" = "Paste Local Path";
+"upload.title" = "Upload to Remote Host";
+"upload.section.files" = "FILES (%d)";
+"upload.section.destination" = "DESTINATION";
+"upload.directory" = "Remote folder";
+"upload.directory.use_current" = "Shell's Current Folder";
+"upload.directory.use_default" = "Default Folder";
+"upload.directory.no_osc7" = "The remote shell does not report its current folder (OSC 7), so the last or default folder is used. A file whose name is taken there gets a new name (notes-1.txt).";
+"upload.directory.collision_note" = "Starts in the remote shell's current folder. A file whose name is taken there gets a new name (notes-1.txt).";
+"upload.directory.osc7_help" = "To have bash report its folder, add to ~/.bashrc on the host:\nPROMPT_COMMAND='printf \"\\033]7;file://%s%s\\007\" \"$HOSTNAME\" \"$PWD\"'\nzsh: precmd() { printf '\\e]7;file://%s%s\\a' \"$HOST\" \"$PWD\" }";
+"upload.after" = "When done";
+"upload.after.paste" = "Type in Terminal";
+"upload.after.copy" = "Copy";
+"upload.after.both" = "Both";
+"upload.warning.not_connected" = "This terminal is not connected. The upload logs in on its own, which works only with a key or ssh-agent.";
+"upload.progress" = "Uploading %d of %d…";
+"upload.start" = "Upload";
+"upload.retry" = "Retry";
+"upload.folder" = "Folder";
+"upload.error.invalid_directory" = "Enter a remote folder on one line.";
+"upload.error.invalid_name" = "A file name cannot hold a line break: %@";
+"upload.error.prepare" = "Could not prepare the remote folder:\n%@";
+"upload.error.unexpected_output" = "The remote host answered in an unexpected way. Check that it has a POSIX sh.";
+"upload.error.copy" = "Could not upload %@:\n%@";

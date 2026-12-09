@@ -42,6 +42,7 @@ final class AppCoordinator {
     var editingProfileSheet: ProfileSheetRequest?
     var editingGroupSheet: GroupSheetRequest?
     var backupSheetRequest: BackupSheetRequest?
+    var remoteUploadRequest: RemoteUploadRequest?
     var isShowingResetInventoryConfirm: Bool = false
     var alertMessage: String?
 
@@ -57,6 +58,13 @@ final class AppCoordinator {
     struct GroupSheetRequest: Identifiable {
         let id = UUID()
         let existingGroup: TerminalGroup?
+    }
+
+    /// Files dropped on an SSH session that the user chose to upload to its host.
+    struct RemoteUploadRequest: Identifiable {
+        let id = UUID()
+        let sessionId: UUID
+        let files: [URL]
     }
 
     struct BackupSheetRequest: Identifiable {
@@ -119,6 +127,10 @@ final class AppCoordinator {
 
         sessionManager.onUserKeystroke = { [weak self] sourceSessionId, data in
             self?.mirrorLiveBroadcastKeystroke(from: sourceSessionId, data: data)
+        }
+
+        sessionManager.onRemoteUploadRequested = { [weak self] sessionId, files in
+            self?.remoteUploadRequest = RemoteUploadRequest(sessionId: sessionId, files: files)
         }
 
         store.onInventoryImported = { [weak self] result in

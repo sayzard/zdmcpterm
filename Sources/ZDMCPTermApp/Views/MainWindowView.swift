@@ -154,6 +154,9 @@ struct MainWindowView: View {
         .sheet(isPresented: $coordinator.isShowingSpecialKeysSheet) {
             SpecialKeysSheet(coordinator: coordinator)
         }
+        .sheet(item: $coordinator.remoteUploadRequest) { req in
+            RemoteUploadSheet(coordinator: coordinator, request: req)
+        }
         .sheet(item: $coordinator.backupSheetRequest) { req in
             WorkspaceBackupSheet(
                 coordinator: coordinator,

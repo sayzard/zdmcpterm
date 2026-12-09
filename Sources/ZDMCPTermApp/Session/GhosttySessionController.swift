@@ -16,6 +16,76 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
     /// means nothing to a program on a remote host.
     var pastesClipboardImagesAsFiles = false
 
+    /// Set for SSH sessions: files dropped on the terminal then open a menu that uploads them to the
+    /// remote host (this closure) or pastes their local paths, instead of always pasting local paths.
+    var onRemoteUploadRequested: (([URL]) -> Void)?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if onRemoteUploadRequested != nil, DroppedFiles.isAvailable(in: sender.draggingPasteboard) {
+            return .copy
+        }
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        if onRemoteUploadRequested != nil, DroppedFiles.isAvailable(in: sender.draggingPasteboard) {
+            return .copy
+        }
+        return super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard onRemoteUploadRequested != nil, DroppedFiles.isAvailable(in: sender.draggingPasteboard) else {
+            return super.performDragOperation(sender)
+        }
+        guard let urls = DroppedFiles.read(from: sender.draggingPasteboard) else {
+            NSSound.beep()
+            return false
+        }
+        let point = convert(sender.draggingLocation, from: nil)
+        // The drag session waits for this method; open the menu once it has ended.
+        DispatchQueue.main.async { [weak self] in
+            self?.showFileDropMenu(for: urls, at: point)
+        }
+        return true
+    }
+
+    private func showFileDropMenu(for urls: [URL], at point: NSPoint) {
+        let menu = NSMenu()
+        let upload = NSMenuItem(
+            title: L10n.tr("upload.menu.upload", urls.count),
+            action: #selector(uploadDroppedFiles(_:)),
+            keyEquivalent: ""
+        )
+        upload.representedObject = urls
+        upload.target = self
+        upload.image = NSImage(systemSymbolName: "arrow.up.doc", accessibilityDescription: nil)
+        let pasteLocal = NSMenuItem(
+            title: L10n.tr("upload.menu.paste_local"),
+            action: #selector(pasteDroppedLocalPaths(_:)),
+            keyEquivalent: ""
+        )
+        pasteLocal.representedObject = urls
+        pasteLocal.target = self
+        pasteLocal.image = NSImage(systemSymbolName: "text.cursor", accessibilityDescription: nil)
+        menu.addItem(upload)
+        menu.addItem(pasteLocal)
+        NSApp.activate()
+        window?.makeKeyAndOrderFront(nil)
+        menu.popUp(positioning: upload, at: point, in: self)
+    }
+
+    @objc private func uploadDroppedFiles(_ sender: NSMenuItem) {
+        guard let urls = sender.representedObject as? [URL] else { return }
+        onRemoteUploadRequested?(urls)
+    }
+
+    @objc private func pasteDroppedLocalPaths(_ sender: NSMenuItem) {
+        guard let urls = sender.representedObject as? [URL] else { return }
+        window?.makeFirstResponder(self)
+        _ = pasteWithProtection(text: urls.map { PastedImageStaging.shellEscaped($0.path) }.joined(separator: " "))
+    }
+
     override func paste(_ sender: Any?) {
         if pastesClipboardImagesAsFiles, let image = ClipboardImage.read(from: .general) {
             pasteImageFile(image)
@@ -110,6 +180,16 @@ final class GhosttySessionController {
     private(set) var lastExitCode: Int32?
     private(set) var hasUnreadActivity: Bool = false
 
+    /// The directory the remote shell last reported with OSC 7, for SSH sessions whose shell reports it.
+    private(set) var remoteWorkingDirectory: String?
+    /// The SSH profile as the running session was started, and the socket that shares its connection.
+    @ObservationIgnored private(set) var launchedSSHProfile: TerminalProfile?
+    @ObservationIgnored private(set) var controlPath: String?
+    /// Called with the files dropped on an SSH session that the user chose to upload.
+    @ObservationIgnored var onRemoteUploadRequested: (([URL]) -> Void)? {
+        didSet { updateRemoteFileDrop() }
+    }
+
     // Live UI reconnect state (driven either by UI Auto-Reconnect or MCP `reconnect_terminal`)
     private(set) var isAutoReconnecting: Bool = false
     private(set) var reconnectAttempt: Int = 0
@@ -194,6 +274,15 @@ final class GhosttySessionController {
         terminalView.pastesClipboardImagesAsFiles = profile.kind == .local
     }
 
+    /// The connection an upload uses to reach this session's host; nil for a local session.
+    var uploadConnection: RemoteFileUpload.Connection? {
+        launchedSSHProfile.map { RemoteFileUpload.Connection(profile: $0, controlPath: controlPath) }
+    }
+
+    private func updateRemoteFileDrop() {
+        terminalView.onRemoteUploadRequested = launchedSSHProfile == nil ? nil : onRemoteUploadRequested
+    }
+
     func updateProfileName(_ newName: String) {
         profileName = newName
         terminalView.setAccessibilityIdentifier("zdmcpterm.terminal.\(newName).\(shortSessionId)")
@@ -252,6 +341,11 @@ final class GhosttySessionController {
         lastExitCode = nil
         profileName = profile.uniqueName
         terminalView.pastesClipboardImagesAsFiles = profile.kind == .local
+        launchedSSHProfile = profile.kind == .ssh ? profile : nil
+        controlPath = profile.kind == .ssh ? SSHConnectionSharing.preparedControlPath() : nil
+        remoteWorkingDirectory = nil
+        updateRemoteFileDrop()
+        let workingDirectoryTracker = profile.kind == .ssh ? WorkingDirectoryTracker() : nil
 
         if wasDisconnected {
             appendSystemNotice(L10n.tr("pty.notice.reconnecting"), ansiColor: "36")
@@ -268,10 +362,14 @@ final class GhosttySessionController {
                 buffer.append(data)
                 ghosttySession.receive(data)
                 let established = !isSSH || SSHConnectionStateDetector.hasEstablishedSession(in: data)
+                let reportedDirectory = workingDirectoryTracker?.consume(data)
                 Task { @MainActor [weak self] in
                     guard !token.isCancelled, let self else { return }
                     if self.status == .connecting && established {
                         self.status = .running
+                    }
+                    if let reportedDirectory, self.remoteWorkingDirectory != reportedDirectory {
+                        self.remoteWorkingDirectory = reportedDirectory
                     }
                     self.hasUnreadActivity = true
                 }
@@ -294,7 +392,7 @@ final class GhosttySessionController {
             }
         )
 
-        let spec = SSHCommandBuilder.buildLaunchSpec(for: profile)
+        let spec = SSHCommandBuilder.buildLaunchSpec(for: profile, controlPath: controlPath)
         try pty.start(
             spec: spec,
             cols: UInt16(max(20, cols)),
@@ -563,5 +661,17 @@ final class GhosttySessionController {
         func terminalDidUpdateSearchSelected(_ selected: Int?) {
             owner?.handleSearchSelected(selected)
         }
+    }
+}
+
+/// Feeds one session's output to an `OSC7WorkingDirectoryParser` from the PTY's read thread.
+private final class WorkingDirectoryTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private var parser = OSC7WorkingDirectoryParser()
+
+    func consume(_ data: Data) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return parser.consume(data)
     }
 }
