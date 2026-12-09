@@ -3,9 +3,9 @@ import Foundation
 /// Picks the working directory a shell reports with OSC 7 (`ESC ] 7 ; file://host/path BEL`) out of the
 /// bytes a session prints.
 ///
-/// The terminal drops OSC 7 from a host other than this Mac, which is every report from an SSH session,
-/// so the session reads the reports itself. A report can be split across reads; the parser keeps the
-/// unfinished part for the next call. The path comes from the remote machine and may be pasted into
+/// The session reads the reports from its own output, so it does not depend on whether the terminal
+/// passes on a report from a host other than this Mac, as every report from an SSH session is. A
+/// report can be split across reads; the parser keeps the unfinished part for the next call. The path comes from the remote machine and may be pasted into
 /// the terminal, so a path that is not absolute or holds control characters is ignored.
 public struct OSC7WorkingDirectoryParser: Sendable {
     /// Longest report kept while waiting for its end; anything longer is dropped.

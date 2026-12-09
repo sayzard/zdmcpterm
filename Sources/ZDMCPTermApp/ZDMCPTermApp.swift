@@ -9,11 +9,14 @@ final class ZDMCPTermAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         // Pasted image files from an earlier run: its shells are gone, so nothing can read them.
         PastedImageStaging.removeAllFiles()
+        // Connection-sharing sockets of SSH sessions from an earlier run, which are gone too.
+        SSHConnectionSharing.removeAllSockets()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         // The app's shells end with it, so no program can still read a pasted image file.
         PastedImageStaging.removeAllFiles()
+        SSHConnectionSharing.removeAllSockets()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

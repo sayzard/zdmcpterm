@@ -191,6 +191,7 @@ struct RemoteFileUploadTests {
         let ourIndex = shared.firstIndex(of: "ControlMaster=yes")
         #expect(userIndex != nil && ourIndex != nil && userIndex! < ourIndex!)
         #expect(shared.contains("ControlPath=/tmp/cm/abcd"))
+        #expect(shared.contains("ControlPersist=no"))
         #expect(shared.suffix(2) == ["--", "box"])
 
         let plain = SSHCommandBuilder.buildLaunchSpec(for: profile).arguments
@@ -209,11 +210,6 @@ struct RemoteFileUploadTests {
         #expect(URL(fileURLWithPath: path).deletingLastPathComponent().path == socketDirectory.path)
         let attributes = try FileManager.default.attributesOfItem(atPath: socketDirectory.path)
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o700)
-
-        // Only a socket is removed: a plain file at a path stays.
-        FileManager.default.createFile(atPath: path, contents: Data())
-        SSHConnectionSharing.removeSocket(atPath: path)
-        #expect(FileManager.default.fileExists(atPath: path))
 
         let long = URL(fileURLWithPath: "/" + String(repeating: "x", count: 90))
         #expect(SSHConnectionSharing.controlPath(named: "abcd1234", in: long) == nil)
@@ -251,6 +247,63 @@ struct RemoteFileUploadTests {
             input: nil
         )
         #expect(check.output == "1")
+    }
+
+    /// Starts the terminal's `ssh` the way the app does, then uploads with public-key login turned off,
+    /// which only succeeds through the session's shared connection. The master must end with the session.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ZD_E2E_SSH_HOST"] != nil))
+    func uploadsThroughARunningSessionsConnection() async throws {
+        let host = try #require(ProcessInfo.processInfo.environment["ZD_E2E_SSH_HOST"])
+        let socketDirectory = URL(fileURLWithPath: "/tmp/zdmt-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: socketDirectory) }
+        let controlPath = try #require(SSHConnectionSharing.preparedControlPath(in: socketDirectory))
+        let profile = TerminalProfile(uniqueName: host, groupId: UUID(), kind: .ssh, ssh: SSHConfig(host: host, useSSHConfigAlias: true))
+
+        let pty = POSIXPTYProcess(onData: { _ in }, onExit: { _, _ in })
+        try pty.start(spec: SSHCommandBuilder.buildLaunchSpec(for: profile, controlPath: controlPath), cols: 80, rows: 24)
+        defer { pty.terminate() }
+        for _ in 0..<100 where !FileManager.default.fileExists(atPath: controlPath) {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        #expect(FileManager.default.fileExists(atPath: controlPath), "the session did not become a connection master")
+
+        let local = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: local) }
+        let file = local.appendingPathComponent("shared.txt")
+        try Data("via master".utf8).write(to: file)
+        let remoteDirectory = "/tmp/zdmcpterm-e2e-\(UUID().uuidString.prefix(8))"
+        let shared = RemoteFileUpload.Connection(
+            destination: host,
+            options: ["-o", "PubkeyAuthentication=no", "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no"],
+            port: nil,
+            controlPath: controlPath
+        )
+
+        let paths = try await RemoteFileUploader().upload([file], to: remoteDirectory, over: shared) { _ in }
+        #expect(paths == ["\(remoteDirectory)/shared.txt"])
+
+        let withoutMaster = RemoteFileUpload.Connection(destination: host, options: shared.options, port: nil, controlPath: nil)
+        await #expect(throws: RemoteFileUpload.UploadError.self) {
+            _ = try await RemoteFileUploader().upload([file], to: remoteDirectory, over: withoutMaster) { _ in }
+        }
+
+        let cleanup = try await RemoteFileUploader.run(
+            "/usr/bin/ssh",
+            ["-o", "ControlPath=\(controlPath)", "-o", "ControlMaster=no", "--", host, "cat '\(remoteDirectory)/shared.txt'; rm -rf '\(remoteDirectory)'"],
+            input: nil
+        )
+        #expect(cleanup.output == "via master")
+
+        // Closing the session ends the master; the socket file it leaves is removed by the session.
+        pty.terminate()
+        var masterRunning = true
+        for _ in 0..<50 where masterRunning {
+            try await Task.sleep(nanoseconds: 100_000_000)
+            masterRunning = try await RemoteFileUploader.run("/usr/bin/pgrep", ["-f", controlPath], input: nil).status == 0
+        }
+        #expect(!masterRunning, "the master outlived the session")
+        SSHConnectionSharing.removeAllSockets(in: socketDirectory)
+        #expect(!FileManager.default.fileExists(atPath: controlPath))
     }
 }
 

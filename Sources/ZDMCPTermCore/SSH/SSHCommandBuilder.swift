@@ -55,7 +55,11 @@ public enum SSHCommandBuilder {
                 "-o", "ServerAliveCountMax=3",
             ]
 
-            let sharingArgs = controlPath.map { ["-o", "ControlMaster=yes", "-o", "ControlPath=\($0)"] } ?? []
+            // ControlPersist=no keeps the master in the terminal: a ControlPersist from ~/.ssh/config would
+            // move it to the background, where it would outlive the session.
+            let sharingArgs = controlPath.map {
+                ["-o", "ControlMaster=yes", "-o", "ControlPath=\($0)", "-o", "ControlPersist=no"]
+            } ?? []
 
             if ssh.useSSHConfigAlias {
                 args.append(contentsOf: ssh.extraArgs)

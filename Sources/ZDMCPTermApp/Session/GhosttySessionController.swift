@@ -346,6 +346,7 @@ final class GhosttySessionController {
         remoteWorkingDirectory = nil
         updateRemoteFileDrop()
         let workingDirectoryTracker = profile.kind == .ssh ? WorkingDirectoryTracker() : nil
+        let sessionControlPath = controlPath
 
         if wasDisconnected {
             appendSystemNotice(L10n.tr("pty.notice.reconnecting"), ansiColor: "36")
@@ -375,6 +376,10 @@ final class GhosttySessionController {
                 }
             },
             onExit: { [weak self] exitCode, _ in
+                // A master ended by a signal leaves its socket file behind.
+                if let sessionControlPath {
+                    SSHConnectionSharing.removeSocket(atPath: sessionControlPath)
+                }
                 guard !token.isCancelled else { return }
                 // IMPORTANT: Do NOT call `ghosttySession.finish(...)` here!
                 // Calling `ghostty_surface_process_exit` puts Ghostty into a permanent `child_exited`
@@ -421,6 +426,9 @@ final class GhosttySessionController {
         lifecycleToken = nil
         ptyProcess?.terminate()
         ptyProcess = nil
+        if let controlPath {
+            SSHConnectionSharing.removeSocket(atPath: controlPath)
+        }
         if status.isActive {
             status = .idle
         }
