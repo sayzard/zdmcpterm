@@ -4,12 +4,12 @@
 
   # zdmcpterm
 
-  **A native macOS Ghostty terminal built for multi-host OpenSSH operations and human-in-the-loop MCP automation.**
+  **A native Ghostty-based terminal for macOS and Windows, built for multi-host OpenSSH operations and human-in-the-loop MCP automation.**
 
   <p>
-    <img src="https://img.shields.io/badge/Platform-macOS%2014%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+">
+    <img src="https://img.shields.io/badge/Platform-macOS%2014%2B%20%7C%20Windows%2011-000000?style=flat-square" alt="macOS 14+ and Windows 11">
     <img src="https://img.shields.io/badge/Swift-6.2-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2">
-    <img src="https://img.shields.io/badge/Engine-libghostty%20(Metal)-10B981?style=flat-square" alt="libghostty Metal">
+    <img src="https://img.shields.io/badge/Engine-libghostty-10B981?style=flat-square" alt="libghostty">
     <img src="https://img.shields.io/badge/MCP-2025--03--26-3B82F6?style=flat-square" alt="MCP 2025-03-26">
     <img src="https://img.shields.io/badge/i18n-EN%20%7C%20KO-8B5CF6?style=flat-square" alt="English and Korean">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License"></a>
@@ -36,17 +36,17 @@ Modern infrastructure and AI-assisted operations suffer from a split brain:
 - **Traditional GPU terminals** (`Ghostty`, `iTerm2`, `WezTerm`) give humans fast rendering, tabs, and splits — but AI coding agents cannot inspect or orchestrate live remote sessions without manual copy-paste.
 - **Headless SSH / shell MCP servers** execute commands invisibly in the background — leaving you blind to what the agent is running, hanging silently on interactive prompts (`sudo`, host-key verification, 2FA/OTP), losing session state across reboots, and forcing plaintext passwords into `.env` files or the LLM context window.
 
-**`zdmcpterm` puts humans and AI agents on the same glass.** Every MCP tool call operates on a real, visible `libghostty` Metal GPU terminal tab or split pane — governed by hierarchical Global / Group / Per-Terminal approval policies and zero-knowledge, in-memory Special Keys.
+**`zdmcpterm` puts humans and AI agents on the same glass.** Every MCP tool call operates on a real, visible `libghostty` terminal tab or split pane — governed by hierarchical Global / Group / Per-Terminal approval policies and zero-knowledge, in-memory Special Keys.
 
 | Capability | Traditional Terminals (`iTerm2`, `Ghostty`) | Headless SSH MCP Servers | **zdmcpterm** |
 | :--- | :---: | :---: | :---: |
-| Native Metal GPU rendering (`libghostty`) & 480+ themes | ✅ | ❌ | **✅** |
+| `libghostty` terminal engine (Metal GPU on macOS) & 480+ themes | ✅ | ❌ | **✅** |
 | Shared live screen between human & AI agent | ❌ | ❌ (Invisible) | **✅** |
 | Multi-terminal & `1:N` split-pane MCP addressing | ❌ | ⚠️ Limited | **✅ (`session_id` / `#short_id`)** |
 | Hierarchical approval (`Global` × `Group` × `Terminal`) | N/A | ⚠️ Static rules | **✅ Live in-app approval + Read-Only lock** |
 | Zero-knowledge password/token injection (`sudo`, hashes) | Manual typing | ❌ Plaintext / `.env` | **✅ 3 Ephemeral RAM-only Special Keys** |
 | Reboot-resilient in-place reconnect (`reconnect_terminal`) | Manual | ❌ Drops session | **✅ Auto-polling + same `session_id`** |
-| OpenSSH native (`~/.ssh/config`, `ProxyJump`, Keychain, 2FA) | ✅ | ⚠️ Custom SSH libs | **✅ Real `/usr/bin/ssh` in POSIX PTY** |
+| OpenSSH native (`~/.ssh/config`, `ProxyJump`, Keychain, 2FA) | ✅ | ⚠️ Custom SSH libs | **✅ Real system `ssh` in a native PTY** |
 
 ---
 
@@ -63,7 +63,7 @@ Modern infrastructure and AI-assisted operations suffer from a split brain:
 ### 2. Flexible Group Workspaces & Zero-Friction OpenSSH
 - **Per-Group Isolated Workspaces**: Organize local shells and SSH fleets into custom groups with icons, accent colors, search filtering, and drag-and-drop ordering (`⌘⌥↑` / `⌘⌥↓`). Switching groups swaps the active tab/split workspace cleanly while keeping background sessions alive.
 - **One-Click `~/.ssh/config` Importer**: Recursively parses `~/.ssh/config` and `Include` directives (filtering out wildcards) to onboard existing hosts in seconds.
-- **100% Native OpenSSH**: Spawns macOS `/usr/bin/ssh` inside a real Controlling TTY (`forkpty`), preserving full compatibility with `ProxyJump`, `ssh-agent`, macOS Keychain passphrases, `ControlMaster`, hardware FIDO2/YubiKey keys, and interactive MFA prompts.
+- **100% Native OpenSSH**: Spawns the system `ssh` inside a real pseudo-terminal (macOS `/usr/bin/ssh` through `forkpty`, the Windows OpenSSH client through ConPTY), preserving full compatibility with `ProxyJump`, `ssh-agent`, macOS Keychain passphrases, `ControlMaster`, hardware FIDO2/YubiKey keys, and interactive MFA prompts.
 
 ### 3. Three Ephemeral In-Memory Special Keys for Fleet Provisioning
 Automating bare-metal setups, OS upgrades, or `sudo` package rollouts across dozens of servers usually stalls at password prompts — or forces operators to hand raw root passwords to an LLM.
@@ -93,7 +93,8 @@ Kernel upgrades, driver installations, and bare-metal provisioning routinely reb
 - **Automated Backoff Polling**: Supports `initial_delay_seconds`, `retry_interval_seconds`, and `timeout_seconds` (`wait_until_connected: true`) to poll through SSH downtime until the remote shell is back online — mirrored in the UI with a one-click **Auto-Reconnect** banner (`⌘R`).
 - **Smart Handshake & Prompt Detection**: `SSHConnectionStateDetector` distinguishes OpenSSH banners from an established shell, surfaces interactive prompts (`host_key_verification`, `password`, `passphrase`, `otp`) immediately so agents/operators can respond via `send_input`, and aborts retries early on non-recoverable errors (`host_key_changed`, `permission_denied`, `could_not_resolve_hostname`).
 
-### 6. Native macOS Craftsmanship & Live Bilingual UI
+### 6. Native macOS & Windows Apps & Live Bilingual UI
+- **Windows 11 App**: A WPF app with the same groups, split panes, approval governance and MCP server. It uses `libghostty-vt` for the terminal engine and ConPTY for local shells, accepts Korean IME input, and ships `zd-copy-id`, an `ssh-copy-id` for Windows.
 - **Ghostty (`libghostty`) Metal Engine**: GPU-accelerated rendering, crisp CoreText typography (`⌘+` / `⌘-` / `⌘0`), full CJK/Korean IME composition, screen and scrollback search with highlighted matches (`⌘F`), and 480+ built-in Ghostty color themes with live preview.
 - **Image Paste for AI CLIs**: Press `⌘V` with an image on the clipboard, such as a screenshot, in a local terminal. zdmcpterm saves it to a private temporary file, deleted when the app quits, and pastes the path, which Claude Code attaches as `[Image #N]`.
 - **Live English & Korean Localization**: English by default with full Korean localization; switch languages instantly inside **Appearance & Language (`⌘⌥T`)** without restarting or dropping live SSH connections.

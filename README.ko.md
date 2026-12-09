@@ -4,12 +4,12 @@
 
   # zdmcpterm
 
-  **다중 OpenSSH 서버 운영과 Human-in-the-Loop MCP 자동화를 위해 설계된 네이티브 macOS Ghostty 터미널**
+  **다중 OpenSSH 서버 운영과 Human-in-the-Loop MCP 자동화를 위해 설계된 macOS·Windows용 네이티브 Ghostty 기반 터미널**
 
   <p>
-    <img src="https://img.shields.io/badge/Platform-macOS%2014%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+">
+    <img src="https://img.shields.io/badge/Platform-macOS%2014%2B%20%7C%20Windows%2011-000000?style=flat-square" alt="macOS 14+ 및 Windows 11">
     <img src="https://img.shields.io/badge/Swift-6.2-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2">
-    <img src="https://img.shields.io/badge/Engine-libghostty%20(Metal)-10B981?style=flat-square" alt="libghostty Metal">
+    <img src="https://img.shields.io/badge/Engine-libghostty-10B981?style=flat-square" alt="libghostty">
     <img src="https://img.shields.io/badge/MCP-2025--03--26-3B82F6?style=flat-square" alt="MCP 2025-03-26">
     <img src="https://img.shields.io/badge/i18n-EN%20%7C%20KO-8B5CF6?style=flat-square" alt="English and Korean">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License"></a>
@@ -36,17 +36,17 @@ https://github.com/user-attachments/assets/4148493d-8aa5-4fad-a7f0-cfde61388139
 - **기존 고성능 터미널** (`Ghostty`, `iTerm2`, `WezTerm`)은 사람에게는 빠르고 쾌적하지만, AI 에이전트가 실시간 원격 세션을 직접 읽거나 제어할 수 없어 매번 출력을 복사·붙여넣어야 합니다.
 - **헤드리스(Headless) SSH MCP 서버**는 눈에 보이지 않는 백그라운드에서 명령을 실행하므로 에이전트가 무엇을 하는지 실시간 확인이 불가능하고, 대화형 프롬프트(`sudo`, 호스트 키 확인, 2FA/OTP)에서 멈추거나 서버 재부팅 시 세션을 잃어버리며, 비밀번호를 평문 `.env`나 LLM 컨텍스트에 노출해야 합니다.
 
-**`zdmcpterm`은 사람과 AI 에이전트가 완전히 동일한 터미널 화면을 공유합니다.** 모든 MCP 도구 호출은 눈앞에 보이는 네이티브 `libghostty` Metal GPU 탭·분할 패인 위에서 동작하며, **광역·그룹별·터미널별 3계층 승인 정책**과 **인메모리 전용 특수키(1~3)** 로 안전하게 통제됩니다.
+**`zdmcpterm`은 사람과 AI 에이전트가 완전히 동일한 터미널 화면을 공유합니다.** 모든 MCP 도구 호출은 눈앞에 보이는 네이티브 `libghostty` 터미널 탭·분할 패인 위에서 동작하며, **광역·그룹별·터미널별 3계층 승인 정책**과 **인메모리 전용 특수키(1~3)** 로 안전하게 통제됩니다.
 
 | 비교 항목 | 기존 터미널 (`iTerm2`, `Ghostty`) | 헤드리스 SSH MCP 서버 | **zdmcpterm** |
 | :--- | :---: | :---: | :---: |
-| 네이티브 Metal GPU 렌더링 (`libghostty`) & 480+ 테마 | ✅ | ❌ | **✅** |
+| `libghostty` 터미널 엔진(macOS는 Metal GPU) & 480+ 테마 | ✅ | ❌ | **✅** |
 | 사람과 AI 에이전트의 실시간 화면 공유 | ❌ | ❌ (블랙박스) | **✅** |
 | 다중 터미널 & `1:N` 분할 패인 정밀 라우팅 | ❌ | ⚠️ 제한적 | **✅ (`session_id` / `#short_id`)** |
 | 다계층 승인 정책 (`광역` × `그룹` × `터미널`) | 해당 없음 | ⚠️ 정적 규칙 | **✅ 실시간 앱 내 승인 + 읽기 전용 잠금** |
 | 비밀번호·토큰 비노출 자동 입력 (`sudo`, 배포 해시) | 수동 타이핑 | ❌ 평문 / `.env` 노출 | **✅ 인메모리 전용 특수키 3개** |
 | 재부팅 대응 제자리 재접속 (`reconnect_terminal`) | 수동 재접속 | ❌ 세션 단절 | **✅ 자동 폴링 + 동일 `session_id` 유지** |
-| 순정 OpenSSH 호환 (`~/.ssh/config`, `ProxyJump`, 키체인) | ✅ | ⚠️ 별도 SSH 라이브러리 | **✅ POSIX PTY 내 `/usr/bin/ssh` 직접 구동** |
+| 순정 OpenSSH 호환 (`~/.ssh/config`, `ProxyJump`, 키체인) | ✅ | ⚠️ 별도 SSH 라이브러리 | **✅ 네이티브 PTY 안에서 시스템 `ssh` 직접 구동** |
 
 ---
 
@@ -63,7 +63,7 @@ https://github.com/user-attachments/assets/4148493d-8aa5-4fad-a7f0-cfde61388139
 ### 2. 자유로운 그룹핑 & 완벽한 OpenSSH 호환
 - **그룹별 독립 워크스페이스**: 아이콘·강조색을 지정해 로컬/원격 서버를 원하는 그룹 단위로 묶고 드래그 앤 드롭(`⌘⌥↑` / `⌘⌥↓`)으로 정렬할 수 있습니다. 좌측에서 그룹을 전환하면 백그라운드 SSH 연결을 끊지 않은 채 해당 그룹의 탭·분할 레이아웃으로 즉시 전환됩니다.
 - **`~/.ssh/config` 원클릭 가져오기**: `Include` 지시자까지 재귀 파싱하여 기존 호스트 설정을 손쉽게 등록합니다.
-- **100% 네이티브 OpenSSH**: 자체 POSIX 제어 터미널(`forkpty`) 안에서 macOS 기본 `/usr/bin/ssh`를 실행하므로 `ProxyJump`, `ssh-agent`, macOS 키체인, `ControlMaster`, 하드웨어 보안키(YubiKey/FIDO2), MFA 프롬프트가 그대로 동작합니다.
+- **100% 네이티브 OpenSSH**: 의사 터미널 안에서 시스템 `ssh`를 실행하므로(macOS는 `forkpty`로 `/usr/bin/ssh`, Windows는 ConPTY로 OpenSSH 클라이언트) `ProxyJump`, `ssh-agent`, macOS 키체인, `ControlMaster`, 하드웨어 보안키(YubiKey/FIDO2), MFA 프롬프트가 그대로 동작합니다.
 
 ### 3. 특수키 3개로 대량 서버 설치·배포 자동화 (인메모리 전용)
 수십 대의 리눅스 서버에 패키지를 설치하거나 `sudo` 작업을 자동화할 때 매번 비밀번호 입력에서 멈추거나, AI에게 평문 비밀번호를 알려줘야 하는 문제를 해결합니다.
@@ -92,7 +92,8 @@ https://github.com/user-attachments/assets/4148493d-8aa5-4fad-a7f0-cfde61388139
 - **자동 재시도 폴링**: `initial_delay_seconds`, `retry_interval_seconds`, `timeout_seconds` 옵션으로 서버가 부팅을 마치고 SSH가 열릴 때까지 자동으로 재시도하며, UI에서도 원클릭 **자동 재연결** 배너(`⌘R`)를 제공합니다.
 - **지능형 프롬프트·오류 감지**: `SSHConnectionStateDetector`가 접속 배너와 실제 셸 진입을 구분하고, 대화형 입력 대기(`password`, `passphrase`, `host_key_verification`, `otp`)나 재시도 불가능한 치명적 오류(`host_key_changed`, `permission_denied`, `could_not_resolve_hostname`)를 즉시 감지해 무한 대기를 방지합니다.
 
-### 6. 네이티브 macOS 완성도 & 실시간 영/한 전환
+### 6. 네이티브 macOS·Windows 앱 & 실시간 영/한 전환
+- **Windows 11 앱**: 같은 그룹, 분할 패인, 승인 정책, MCP 서버를 갖춘 WPF 앱입니다. 터미널 엔진은 `libghostty-vt`, 로컬 셸은 ConPTY를 쓰고, 한글 IME 입력을 지원하며, Windows용 `ssh-copy-id`인 `zd-copy-id`를 함께 설치합니다.
 - **Ghostty (`libghostty`) Metal GPU**: 480개 이상의 내장 테마 실시간 미리보기, CoreText 글꼴 크기 조절(`⌘+` / `⌘-` / `⌘0`), 화면·스크롤백 찾기와 결과 강조(`⌘F`), 한글 두벌식 IME 상태와 무관한 단축키(`⌘C` / `⌘V` / `⌘A`) 완벽 호환.
 - **AI CLI 이미지 붙여넣기**: 로컬 터미널에서 클립보드에 스크린샷 같은 이미지가 있을 때 `⌘V`를 누르면, 이미지를 본인만 읽을 수 있는 임시 파일로 저장하고 그 경로를 붙여넣습니다. 임시 파일은 앱을 종료할 때 지웁니다. Claude Code는 이 경로를 `[Image #N]`으로 첨부합니다.
 - **실시간 다국어(i18n)**: 영어(`en`) 기본 + 한국어(`ko`) 지원. **모양 및 언어(`⌘⌥T`)** 에서 세션을 끊지 않고 즉시 UI 언어를 전환할 수 있습니다.
