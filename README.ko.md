@@ -102,7 +102,7 @@ https://github.com/user-attachments/assets/4148493d-8aa5-4fad-a7f0-cfde61388139
 ## 빠른 시작 (Quickstart)
 
 ### 요구 사항
-- **macOS 14.0 (Sonoma)** 이상
+- **macOS 14.0 (Sonoma)** 이상, 또는 **Windows 11** (x64·ARM64, ARM64에서 검증)
 - **Swift 6.2+ / Xcode 16.3+** (소스에서 빌드 시)
 
 ### DMG로 간편 설치 (권장)

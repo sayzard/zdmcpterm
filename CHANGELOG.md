@@ -4,6 +4,18 @@ All notable changes to `zdmcpterm` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-09
+
+### Added
+
+- zdmcpterm for Windows, built with C# and WPF and distributed as MSI installers for x64 and ARM64. It has the same terminal groups, split panes, SSH profiles, approval governance and MCP server as the Mac app, with the terminal engine from libghostty-vt and ConPTY for local shells. It also handles Korean IME input. It was tested on Windows 11 ARM64 only, and the installers are not code-signed, so Windows SmartScreen may warn on first run.
+- The Windows installer puts `zd-copy-id` on the system `PATH`. It copies your public key to a server's `authorized_keys` like `ssh-copy-id`, and also works when the server is Windows OpenSSH, where `ssh-copy-id` does not.
+- The Windows installer includes a Korean guide for connecting MCP clients, in the Start menu.
+
+### Changed
+
+- The MCP server reports version 1.3.0 on both platforms. The Mac app itself has no behavior changes in this release.
+
 ## [1.2.0] - 2026-12-07
 
 ### Added

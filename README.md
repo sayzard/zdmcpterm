@@ -128,12 +128,16 @@ Here is how an MCP agent upgrades packages with `sudo`, reboots a remote host, a
 ## Quickstart
 
 ### Requirements
-- **macOS 14.0 (Sonoma)** or later (Apple Silicon or Intel)
+- **macOS 14.0 (Sonoma)** or later (Apple Silicon or Intel), or **Windows 11** (x64 or ARM64; tested on ARM64)
 - **Swift 6.2+ / Xcode 16.3+** (when building from source)
 
 ### Install via DMG (Recommended)
 
 Download the latest Apple-notarized Universal (`arm64` + `x86_64`) `.dmg` from [GitHub Releases](https://github.com/sayzard/zdmcpterm/releases), open it, and drag **`zdmcpterm.app`** into **`Applications`**.
+
+### Install on Windows
+
+Download `zdmcpterm-<version>-win-x64.msi` or `zdmcpterm-<version>-win-arm64.msi` from [GitHub Releases](https://github.com/sayzard/zdmcpterm/releases) and run it. The installers are not code-signed, so Windows SmartScreen may ask for confirmation. The installer also adds `zd-copy-id`, an `ssh-copy-id` for Windows, to `PATH`.
 
 ### Build & Run from Source
 
