@@ -19,7 +19,8 @@
 #   scripts/windows-vm.sh package [out-dir]  sync, publish self-contained Release builds for win-x64 and win-arm64
 #                                           and make an MSI of each (windows/installer, WiX Toolset 5, installed
 #                                           in the VM with `dotnet tool install --global wix --version 5.0.2`);
-#                                           the MSIs go to out-dir (default windows/dist)
+#                                           the MSIs go to out-dir (default windows/dist); zd-copy-id
+#                                           (windows/tools/zd-copy-id) is built here with Go and goes in bin
 #
 # The VM comes from the environment or from windows/vm.local.env (git-ignored), never from this file:
 #   ZD_WIN_VM    user@host of the VM's OpenSSH server
@@ -226,6 +227,14 @@ package() {
     local version
     version=$(sed -nE 's:.*<Version>([^<]+)</Version>.*:\1:p' windows/Directory.Build.props | head -1)
     sync
+    # zd-copy-id, cross-compiled here (the VM has no Go), goes in the app's bin folder (on PATH once installed).
+    local gobin
+    gobin=$(mktemp -d)
+    for arch in amd64 arm64; do
+        (cd windows/tools/zd-copy-id && CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$gobin/zd-copy-id-$arch.exe" .)
+        scp_to_vm "$gobin/zd-copy-id-$arch.exe" "$DIR-zd-copy-id-$arch.exe"
+    done
+    rm -rf "$gobin"
     echo "==> MSIs $version (win-x64, win-arm64)"
     pwsh_vm "
         \$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'; \$env:DOTNET_NOLOGO = '1'
@@ -243,6 +252,8 @@ package() {
             Copy-Item \"$DIR/windows/native/\$rid/ghostty-vt-LICENSE.txt\" \$app
             Copy-Item '$DIR/windows/installer/MCP_SETUP.ko.md' \$app
             \$arch = \$rid.Substring(4)
+            New-Item -ItemType Directory \"\$app/bin\" | Out-Null
+            Move-Item \"$DIR-zd-copy-id-\$(if (\$arch -eq 'x64') { 'amd64' } else { 'arm64' }).exe\" \"\$app/bin/zd-copy-id.exe\"
             & \"\$env:USERPROFILE/.dotnet/tools/wix.exe\" build '$DIR/windows/installer/Package.wxs' -arch \$arch -d Version=$version -bindpath \"app=\$app\" -o \"\$pub/zdmcpterm-$version-\$rid.msi\"
             if (\$LASTEXITCODE -ne 0) { exit \$LASTEXITCODE }
             Write-Output \"zdmcpterm-$version-\$rid.msi \$([math]::Round((Get-Item \"\$pub/zdmcpterm-$version-\$rid.msi\").Length / 1MB)) MB\"

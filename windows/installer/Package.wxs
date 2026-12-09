@@ -1,7 +1,8 @@
 <!--
   The Windows installer (WiX Toolset 5): the published app folder (zdmcpterm.exe, the stdio bridge
-  zdmcpterm-mcp.exe, the .NET runtime, libghostty-vt, ConPTY, the setup guide MCP_SETUP.ko.md) under
-  Program Files\zdmcpterm, and Start menu shortcuts to the app and the guide. Built by
+  zdmcpterm-mcp.exe, the .NET runtime, libghostty-vt, ConPTY, the setup guide MCP_SETUP.ko.md, and
+  bin\zd-copy-id.exe) under Program Files\zdmcpterm, Start menu shortcuts to the app and the guide, and
+  bin on the system PATH. Built by
   `scripts/windows-vm.sh package`, once per architecture:
 
     wix build Package.wxs -arch x64|arm64 -d Version=0.1.0 -bindpath app=<publish folder> -o zdmcpterm-<version>-<rid>.msi
@@ -16,7 +17,9 @@
            UpgradeCode="D07E0F22-0FE8-467C-9499-342ED80363EE"
            Scope="perMachine"
            Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of zdmcpterm is already installed." />
+    <!-- AllowSameVersionUpgrades: a test build of the same version replaces the installed one instead of going
+         in beside it as a second product (each build has a new ProductCode). -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of zdmcpterm is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
@@ -26,6 +29,11 @@
     <Feature Id="Main" Title="zdmcpterm">
       <Files Directory="INSTALLFOLDER" Include="!(bindpath.app)\**" />
       <ComponentRef Id="StartMenuShortcut" />
+      <!-- Only bin goes on PATH (zd-copy-id, ssh-copy-id for Windows): the app folder's runtime DLLs stay off it. -->
+      <Component Id="PathEntry" Directory="INSTALLFOLDER">
+        <Environment Id="PathBin" Name="PATH" Value="[INSTALLFOLDER]bin" Part="last" Action="set" System="yes" />
+        <RegistryValue Root="HKLM" Key="Software\zdmcpterm" Name="PathEntry" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
     </Feature>
 
     <StandardDirectory Id="ProgramMenuFolder">

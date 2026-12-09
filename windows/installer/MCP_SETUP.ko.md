@@ -81,7 +81,25 @@ claude mcp add --transport http zdmcpterm http://127.0.0.1:24580/mcp --header "A
 
 제공 도구(21개): `list_groups`, `list_terminals`, `create_terminal`, `open_terminal`, `reconnect_terminal`, `close_terminal`, `rename_terminal`, `list_terminal_snapshots`, `export_terminals`, `import_terminals`, `reset_terminals`, `read_focused_terminal`, `read_terminal_screen`, `read_terminal_output`, `send_input`, `run_command`, `broadcast_to_group`, `list_special_keys`, `send_special_key`, `request_terminal_approval`, `request_special_key_approval`.
 
-## 4. 주요 단축키
+## 4. SSH 공개키 등록 (zd-copy-id)
+
+Windows에는 `ssh-copy-id`가 없어서 같은 일을 하는 `zd-copy-id`를 함께 설치합니다. 설치 폴더의 `bin`이 PATH에 추가되므로, 설치 뒤 새로 연 명령 창(cmd, PowerShell, zdmcpterm 터미널)에서 바로 쓸 수 있습니다.
+
+```powershell
+zd-copy-id user@server            # ~/.ssh/id_ed25519.pub (없으면 id_ecdsa, id_rsa)를 등록
+zd-copy-id -i C:\keys\work user@server -p 2222
+```
+
+- 비밀번호를 한 번 입력하면 서버의 authorized_keys에 키를 추가하고, 그 키만으로 로그인되는지 확인합니다.
+- 서버가 Linux·macOS이면 `~/.ssh/authorized_keys`에 넣습니다.
+- 서버가 Windows(OpenSSH 서버)이면 계정에 따라 넣는 곳이 다릅니다.
+  - 일반 계정: `%USERPROFILE%\.ssh\authorized_keys`
+  - Administrators 그룹 계정: `C:\ProgramData\ssh\administrators_authorized_keys`. 이 파일의 권한도 Windows OpenSSH가 요구하는 대로(Administrators, SYSTEM만) 맞춥니다.
+- 이미 등록된 키면 다시 넣지 않습니다. 그래도 넣으려면 `-f`, 어떤 키를 쓸지 확인만 하려면 `-n`을 붙입니다.
+- 키가 없으면 먼저 `ssh-keygen -t ed25519`로 만드세요.
+- 접속에는 Windows에 들어 있는 `ssh.exe`를 씁니다. `-o`, `-J` 옵션과 `~/.ssh/config`도 그대로 적용됩니다.
+
+## 5. 주요 단축키
 
 macOS의 ⌘는 Windows에서 Ctrl+Shift이고, ⌘⌥나 ⌘⇧는 Ctrl+Alt+Shift입니다.
 
@@ -97,7 +115,7 @@ macOS의 ⌘는 Windows에서 Ctrl+Shift이고, ⌘⌥나 ⌘⇧는 Ctrl+Alt+Shi
 | 모양(테마·글꼴·언어) | `Ctrl+Alt+Shift+T` |
 | 글꼴 크게 / 작게 / 기본 크기(13) | `Ctrl+Shift+=` / `Ctrl+Shift+-` / `Ctrl+Alt+Shift+0` |
 
-## 5. 이 빌드의 제한
+## 6. 이 빌드의 제한
 
 - 백업 메뉴와 내보내기·가져오기 메뉴는 아직 없습니다. 같은 기능의 MCP 도구 `export_terminals`, `import_terminals`는 동작합니다.
 - 터미널 안에서 찾기(macOS의 ⌘F)는 아직 없습니다.

@@ -611,6 +611,13 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
     - 출력 폴더에 저장소 LICENSE와 libghostty-vt 라이선스를 넣습니다(publish는 Core의 라이선스 파일을 `Resources\`에만 복사).
     - 서명하지 않습니다. Focus Context 명령 위치(39)는 아직 정하지 않았습니다.
     - 확인(2026-12-08, VM): 두 MSI 모두 조용한 설치 → 파일 265·267개, 바로가기, 등록 → 설치된 앱 실행(셸 입력, MCP 서버) → 설치된 `zdmcpterm-mcp.exe`로 `initialize`와 `list_terminals`(arm64) → 제거 뒤 폴더와 바로가기가 남지 않음. x64는 ARM VM의 x64 에뮬레이션에서 확인했습니다.
+54. `zd-copy-id`(Windows용 ssh-copy-id):
+    - Windows에는 `ssh-copy-id`가 없고, OpenSSH의 것은 서버에서 sh 명령을 실행하므로 Windows 서버에는 쓸 수 없습니다. 그래서 Go로 만든 단일 exe(`windows/tools/zd-copy-id`, 외부 의존성 없음, 약 2MB)를 MSI의 `bin`에 넣고 `bin`만 시스템 PATH에 추가합니다(앱 폴더의 런타임 DLL은 PATH에 넣지 않음). VM에 Go가 없어 `package`가 Mac에서 win-x64·win-arm64로 교차 컴파일합니다.
+    - 접속은 시스템 `ssh`(Windows는 `System32\OpenSSH\ssh.exe`)로 하므로 비밀번호·호스트 키 확인·`~/.ssh/config`·`-o`·`-J`는 ssh가 처리합니다. 한 번 로그인해서 `powershell -NoProfile -NonInteractive -EncodedCommand <스크립트> || sh`를 실행하고 설치 스크립트를 stdin으로 보냅니다. 이 명령줄에는 따옴표·리디렉션이 없어 cmd.exe, PowerShell 7, sh·bash·zsh·tcsh·fish가 같게 읽습니다. Windows에서는 PowerShell 쪽이, Unix에서는 powershell이 없어 sh가 같은 stdin을 실행합니다. 서버 셸이 Windows PowerShell 5.1이라 `||`를 거부하면 PowerShell 쪽만 다시 보냅니다(로그인 한 번 더).
+    - Windows 서버: Administrators 그룹이고 sshd_config에 기본 `Match Group administrators`가 있으면 `C:\ProgramData\ssh\administrators_authorized_keys`에 넣고 권한을 Administrators·SYSTEM만으로 맞춥니다(언어와 무관하게 SID로). 그 밖에는 `%USERPROFILE%\.ssh\authorized_keys`입니다. stdin은 UTF-8로 읽어 한글 주석도 그대로 들어갑니다. Unix 서버는 ssh-copy-id와 같습니다(`~/.ssh` 700, `authorized_keys` 600, 마지막 줄바꿈 보충, restorecon).
+    - 이미 있는 키(키 본문 비교)는 다시 넣지 않습니다. 개인 키가 있으면 설치 전후에 그 키만으로 로그인해 봅니다. `ssh -G`로 푼 호스트·사용자·포트·점프·known_hosts를 `-F none`과 함께 써서, 설정 파일의 `IdentityFile`(`Host *` 포함)이 다른 키로 로그인해 확인을 속이지 않게 합니다. 설치 전에 되면 건너뛰고(`-f`로 강제), 설치 뒤에 안 되면 경고만 합니다(키는 들어갔고, 암호 걸린 키에 에이전트가 없으면 늘 그렇기 때문).
+    - 같은 버전의 MSI를 다시 설치하면 두 번째 제품으로 나란히 설치되던 것을 `AllowSameVersionUpgrades`로 대체하게 했습니다(빌드마다 ProductCode가 새로 생김).
+    - 확인(2026-12-09): Go 단위 테스트(명령줄 문자, 인코딩 왕복, POSIX 스크립트를 임시 HOME에서 두 번 실행, 셸 sh·bash·zsh·tcsh로 `-c` 실행). Mac의 exe → VM의 임시 표준 계정(비밀번호, `SSH_ASKPASS`): 추가 → 다시 실행하면 이미 됨 → `-f`면 이미 있음, 그 키만으로 로그인, 한글 주석 보존. Mac → VM의 관리자 계정(키 로그인): `administrators_authorized_keys`와 권한, 기존 키 접속 유지. VM의 zdmcpterm 터미널(cmd)에서 Windows exe → 표준 계정: 출력을 파일로 돌려도 비밀번호를 콘솔에서 묻고 받음. MSI 설치 → `bin\zd-copy-id.exe`, 새 세션의 `where`로 찾음 → 제거 뒤 PATH에서 빠짐. Linux 서버는 셸 단위 테스트로만 확인했습니다(실제 sshd는 아님). 같은 버전 대체는 VM에 사용자가 설치한 앱이 있어 설치로는 확인하지 않았습니다.
 
 ### 알려진 차이 (고치지 않음)
 
