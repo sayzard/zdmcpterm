@@ -9,6 +9,7 @@
     <RootNamespace>ZDMCPTerm.App</RootNamespace>
     <AssemblyName>zdmcpterm</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\zdmcpterm.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
