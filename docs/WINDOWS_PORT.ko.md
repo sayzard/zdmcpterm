@@ -648,3 +648,4 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
 3. 터미널 표면 보강: 선택과 복사, 스크롤백 탐색 UI, 마우스 보고, 붙여넣기(bracketed paste).
 4. 실제 Windows 하드웨어(4K 전체 화면)에서 렌더 스레드 비용 측정 → 글리프 아틀라스 렌더러로 바꿀지 결정(7절).
 5. Windows 전용 기능(셸 통합 cwd(37), Focus Context 명령 찾기(39), 승인 요청 토스트 알림(48)), 패키징.
+6. 업로드의 연결 재사용(55) 다시 확인: Win32-OpenSSH에는 `ControlMaster`가 없습니다. 요청 이슈 [#405](https://github.com/PowerShell/Win32-OpenSSH/issues/405)·[#1328](https://github.com/PowerShell/Win32-OpenSSH/issues/1328)은 2016·2019년부터 Backlog이고, 메인테이너의 일정 언급은 없습니다. 외부 기여자의 구현 [openssh-portable PR #863](https://github.com/PowerShell/openssh-portable/pull/863)(named pipe와 핸들 전달로 대신함)이 열려 있습니다(2026-12-10 기준 병합 안 됨, 메인테이너 리뷰 없음). 병합되어 Win32-OpenSSH 릴리스와 Windows 기본 OpenSSH에 들어가면, 사용자의 `ssh -V`나 시험 연결로 지원을 판별해 macOS처럼 터미널의 로그인을 재사용하게 바꿉니다. 그 전에 비밀번호·OTP 서버가 필요해지면 열린 터미널 세션으로 보내는 방식(원격에서 받는 명령 + base64)을 검토합니다.
