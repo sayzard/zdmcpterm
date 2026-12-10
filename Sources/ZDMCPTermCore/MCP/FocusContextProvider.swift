@@ -147,9 +147,11 @@ public enum FocusContextProvider {
                 if value.hasPrefix("ref: refs/heads/") { return String(value.dropFirst("ref: refs/heads/".count)) }
                 return value.isEmpty ? nil : "detached at \(value.prefix(7))"
             }
-            let parent = folder.deletingLastPathComponent()
-            guard parent.path != folder.path else { return nil }
-            folder = parent
+            // Stops at the root. `URL.deletingLastPathComponent()` of `/` gives `/..` with some Foundation versions
+            // (macOS 15), which never ends the walk; the path string's parent of `/` is `/`.
+            let parent = (folder.path as NSString).deletingLastPathComponent
+            guard !parent.isEmpty, parent != folder.path else { return nil }
+            folder = URL(fileURLWithPath: parent, isDirectory: true)
         }
     }
 
