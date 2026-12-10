@@ -589,3 +589,5 @@
 "upload.error.prepare" = "원격 폴더를 준비하지 못했습니다:\n%@";
 "upload.error.unexpected_output" = "원격 호스트의 응답을 해석하지 못했습니다. POSIX sh가 있는지 확인하세요.";
 "upload.error.copy" = "%@ 업로드 실패:\n%@";
+"upload.error.no_scp" = "터미널이 쓰는 ssh와 같은 폴더에서 OpenSSH scp를 찾지 못했습니다.";
+"upload.windows.login_note" = "Windows의 OpenSSH는 터미널의 로그인을 함께 쓰지 못해, 업로드는 키나 ssh-agent로 따로 로그인합니다. 비밀번호만 받는 서버는 zd-copy-id로 키를 등록하세요.";

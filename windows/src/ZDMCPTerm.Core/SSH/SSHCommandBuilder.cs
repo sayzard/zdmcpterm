@@ -166,7 +166,7 @@ public static partial class SSHCommandBuilder
     }
 
     /// <summary>Strips leading <c>-</c> so a destination can never be read as an OpenSSH option.</summary>
-    private static string SanitizeDestinationToken(string raw) => SwiftText.Trim(raw).TrimStart('-');
+    internal static string SanitizeDestinationToken(string raw) => SwiftText.Trim(raw).TrimStart('-');
 
     /// <summary>
     /// Why <paramref name="ssh"/> is unsafe or unusable (prefixed <c>INVALID_SSH_CONFIG:</c>, the text MCP clients see),

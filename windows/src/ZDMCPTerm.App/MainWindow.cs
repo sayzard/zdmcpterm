@@ -12,6 +12,7 @@ using ZDMCPTerm.App.Workspace;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.MCP;
 using ZDMCPTerm.Core.Models;
+using ZDMCPTerm.Core.SSH;
 using ZDMCPTerm.Core.State;
 using ZDMCPTerm.Core.Storage;
 using ZDMCPTerm.Core.Terminal;
@@ -404,9 +405,72 @@ internal sealed class MainWindow : Window
         if (_views.TryGetValue(sessionId, out var view)) return view;
         if (_sessions.Controller(sessionId) is not { } controller) return null;
         view = new TerminalView(controller, TerminalFontFamily, TerminalFontSize, _stats) { Trace = _options.Trace };
+        var dropped = view;
+        view.FilesDropped += paths => OnFilesDropped(sessionId, dropped, paths);
         _views[sessionId] = view;
         return view;
     }
+
+    // ---- Dropped files ----
+
+    private RemoteUploadPreferences? _uploadPreferences;
+
+    /// <summary>Beside the workspace file, so a test run with its own <c>--store</c> keeps its own choices.</summary>
+    private RemoteUploadPreferences UploadPreferences => _uploadPreferences ??= new RemoteUploadPreferences(System.IO.Path.Combine(
+        System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_options.StorePath ?? WorkspaceStore.DefaultStoragePath())) ?? "",
+        RemoteUploadPreferences.FileName));
+
+    /// <summary>
+    /// Files dropped on a terminal (macOS <c>ZDMCPTermTerminalView</c>'s drop): a local terminal gets their paths
+    /// typed for its shell; an SSH terminal offers a menu at the pointer, to upload them to its host or to type the
+    /// local paths.
+    /// </summary>
+    private void OnFilesDropped(Guid sessionId, TerminalView view, IReadOnlyList<string> paths)
+    {
+        if (_closed || _coordinator.ProfileForSession(sessionId) is not { } profile) return;
+        Trace($"files dropped on {view.Controller.ShortSessionId} kind={(profile.Kind == TerminalKind.Ssh ? "ssh" : "local")} count={paths.Count}");
+        // Dragged from Explorer, the window is behind it: bring it up, so the menu and the keys go to it.
+        Activate();
+        if (profile.Kind == TerminalKind.Local)
+        {
+            var shell = string.IsNullOrWhiteSpace(profile.LocalShell) ? DefaultShell.Path() : profile.LocalShell;
+            view.Paste(DroppedPaths.Text(paths, DroppedPaths.SyntaxOf(shell)));
+            OnFocusRequested(sessionId);
+            return;
+        }
+
+        var menu = new ContextMenu { PlacementTarget = view, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(menu, "drop-menu");
+        var upload = new MenuItem { Header = L10n.Tr("upload.menu.upload", paths.Count) };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(upload, "drop-menu-upload");
+        upload.Click += (_, _) => OpenRemoteUpload(sessionId, view, paths);
+        var pasteLocal = new MenuItem { Header = L10n.Tr("upload.menu.paste_local") };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(pasteLocal, "drop-menu-paste-local");
+        pasteLocal.Click += (_, _) =>
+        {
+            Trace("drop menu: paste local paths");
+            // The host's shell reads them, so they are written for a POSIX shell, as on macOS.
+            view.Paste(DroppedPaths.Text(paths, LocalShellSyntax.Posix));
+            OnFocusRequested(sessionId);
+        };
+        menu.Items.Add(upload);
+        menu.Items.Add(pasteLocal);
+        menu.Closed += (_, _) => Trace("drop menu closed");
+        menu.IsOpen = true;
+        Trace("drop menu open");
+    }
+
+    /// <summary>The upload dialog for files dropped on an SSH terminal; one at a time.</summary>
+    private void OpenRemoteUpload(Guid sessionId, TerminalView view, IReadOnlyList<string> paths) => Dispatcher.BeginInvoke(() =>
+    {
+        if (_closed || OwnedWindows.OfType<RemoteUploadDialog>().Any()) return;
+        if (_sessions.Controller(sessionId) is not { } controller || _coordinator.ProfileForSession(sessionId) is not { } profile) return;
+        var dialog = new RemoteUploadDialog(controller, profile, paths, UploadPreferences, Trace) { Owner = this };
+        var uploaded = dialog.ShowDialog() == true;
+        Trace($"upload window closed {(uploaded ? "uploaded" : "cancelled")}");
+        if (uploaded && dialog.PasteText is { } text) view.Paste(text);
+        OnFocusRequested(sessionId);
+    });
 
     // ---- Focus ----
 

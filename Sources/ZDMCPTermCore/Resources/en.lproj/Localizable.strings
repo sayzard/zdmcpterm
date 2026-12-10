@@ -589,3 +589,5 @@
 "upload.error.prepare" = "Could not prepare the remote folder:\n%@";
 "upload.error.unexpected_output" = "The remote host answered in an unexpected way. Check that it has a POSIX sh.";
 "upload.error.copy" = "Could not upload %@:\n%@";
+"upload.error.no_scp" = "No OpenSSH scp was found next to the ssh the terminals use.";
+"upload.windows.login_note" = "Windows' OpenSSH cannot share the terminal's login, so the upload logs in on its own with a key or ssh-agent. For a host that only takes a password, add your key with zd-copy-id.";

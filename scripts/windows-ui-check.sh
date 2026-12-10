@@ -6,7 +6,9 @@
 #   scripts/windows-ui-check.sh [--no-build] [--shots <dir>] [--only <sections>]
 #
 # --only runs some of the sections, comma-separated: main, sidebar, broadcast, nosuch, exit-on-end, mcp,
-# special-keys, appearance.
+# special-keys, appearance, upload.
+# The upload section needs a host the VM logs in to with its key and a POSIX sh: ZD_UPLOAD_HOST=user@host, and
+# ZD_UPLOAD_PORT when it is not 22 (without them the section is skipped). It writes under /tmp there and removes it.
 # Screenshots that need a look (the disconnected banner, the screen after a clear and a resize, an approval card)
 # go to --shots (default: a new temporary folder). Buttons that take no focus (the approval cards, the MCP bar,
 # the MCP settings) are pressed and dialogs filled in with UI Automation (KeyDriver invoke:, set:, select:); menus
@@ -19,7 +21,7 @@ vm=scripts/windows-vm.sh
 build=1
 shots=
 only=
-sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp,special-keys,appearance
+sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp,special-keys,appearance,upload
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) build=0 ;;
@@ -41,6 +43,8 @@ fi
 DIR=${ZD_WIN_DIR:-C:/dev/zdmcpterm}
 RID=win-${ZD_WIN_ARCH:-arm64}
 EXE="$DIR/windows/src/ZDMCPTerm.App/bin/Debug/net10.0-windows/$RID/zdmcpterm.exe"
+# Keys and clicks go only to this build, never to an installed zdmcpterm that is also running.
+export ZD_DRIVE_EXE=$EXE
 RUNS=C:/dev/zdmcpterm-ui/check-$(date +%Y%m%d-%H%M%S)
 shots=${shots:-$(mktemp -d)}
 mkdir -p "$shots"
@@ -107,10 +111,12 @@ launch() {
         echo "the app is already running in the VM (processes $running); close it first" >&2
         exit 1
     fi
-    "$vm" launch "$EXE" --store "$run/workspace.json" --log "$run/ui.log" --trace-ui "$@" < /dev/null > /dev/null
+    ui_log=ui.log
+    "$vm" launch "$EXE" --store "$run/workspace.json" --log "$run/$ui_log" --trace-ui "$@" < /dev/null > /dev/null
 }
 
-fetch() { "$vm" ssh "type \"${run//\//\\}\\ui.log\"" < /dev/null 2>/dev/null | tr -d '\r' > "$log" || true; }
+# The window log of the last launch (a restart in the same run folder writes another file).
+fetch() { "$vm" ssh "type \"${run//\//\\}\\$ui_log\"" < /dev/null 2>/dev/null | tr -d '\r' > "$log" || true; }
 
 # Lines written since the last step started.
 new_lines() { tail -n +$((mark + 1)) "$log"; }
@@ -1093,9 +1099,8 @@ expect "appearance run: processes left" "$(alive "$processes")" 0
 
 # The same store again: the theme is there at start.
 rm -f "$log"; log=$(mktemp)
-"$vm" launch "$EXE" --store "$run/workspace.json" --log "$run/ui2.log" --trace-ui --shell cmd.exe < /dev/null > /dev/null
-run_log_saved=$run
-fetch() { "$vm" ssh "type \"${run_log_saved//\//\\}\\ui2.log\"" < /dev/null 2>/dev/null | tr -d '\r' > "$log" || true; }
+ui_log=ui2.log
+"$vm" launch "$EXE" --store "$run/workspace.json" --log "$run/$ui_log" --trace-ui --shell cmd.exe < /dev/null > /dev/null
 mark=0
 if wait_for '\[ui\] appearance drawn ' 25; then expect "appearance: after a restart" "$(drawn)" 282a36; else fail "appearance: restart" "no drawn line"; fi
 processes=$(app_tree)
@@ -1105,6 +1110,138 @@ wait_for 'closed:' 10 || fail "appearance restart: Alt+F4" "no closed line"
 sleep 2
 expect "appearance restart: processes left" "$(alive "$processes")" 0
 fi # appearance
+
+# ---- Files dropped on terminals, uploaded to an SSH terminal's host (section upload) ----
+if want upload && [ -z "${ZD_UPLOAD_HOST:-}" ]; then
+    echo "skip  upload: set ZD_UPLOAD_HOST=user@host (and ZD_UPLOAD_PORT) to run it"
+elif want upload; then
+up_user=${ZD_UPLOAD_HOST%@*}
+up_host=${ZD_UPLOAD_HOST#*@}
+up_port=${ZD_UPLOAD_PORT:-22}
+launch upload --shell cmd.exe --mcp-port $mcp_port
+wait_for '\[ui\] focus ' 20 || true
+L=$(focus)
+reply=$(mktemp)
+win_run=${run//\//\\}
+file1="$win_run\\files\\a b 한글.txt"
+folder="$win_run\\files\\dir x"
+vm_ps "
+    New-Item -ItemType Directory -Force '$folder' | Out-Null
+    [System.IO.File]::WriteAllText('$file1', 'hello')
+    [System.IO.File]::WriteAllText('$folder\\in.txt', '1')
+" > /dev/null
+# The last lines of a session's screen in one line (a long path wraps onto the next row).
+screen() {
+    mcp_call read_terminal_screen "@{ session_id = '$1'; lines = ${2:-6} }" > "$reply"
+    # The reply's text is JSON: the screen's quotes and backslashes are escaped there. Its lines are joined, as a
+    # long path wraps.
+    tail -n +2 "$reply" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("screen", "").replace("\n", ""))' 2> /dev/null
+}
+
+# A local terminal (cmd): the paths are typed, quoted for cmd.
+step
+drive "dropfiles:terminal-$L=$file1|$folder" || true
+if wait_for "\[ui\] files dropped on $L kind=local count=2" 10; then ok "local drop: taken by $L"; else fail "local drop" "no dropped line"; fi
+sleep 1
+text=$(screen "$L" 3)
+if grep -qF "\"$file1\" \"$folder\"" <<< "$text"; then ok "local drop: both paths typed, quoted for cmd"; else fail "local drop: typed text" "$(cut -c1-300 <<< "$text")"; fi
+drive key:Escape || true
+
+# An SSH terminal to the host; its shell reports a folder (OSC 7), which the dialog starts in.
+step
+drive invoke:tabbar-new-terminal || true
+wait_for '\[ui\] profile editor open' 10 || fail "upload: new terminal" "no editor"
+step
+drive select:profile-kind-ssh set:profile-name=up set:profile-ssh-host=$up_host set:profile-ssh-user=$up_user \
+    set:profile-ssh-port=$up_port invoke:profile-save || true
+S=$L
+for _ in $(seq 20); do
+    fetch
+    S=$(focus)
+    if [ -n "$S" ] && [ "$S" != "$L" ]; then break; fi
+    sleep 1
+done
+if wait_for "\[ui\] status $S: running" 25; then ok "upload: SSH terminal $S connected"; else fail "upload: SSH terminal" "$S not running"; fi
+remote_dir=/tmp/zdmcpterm-ui-$(date +%s)
+sleep 2
+drive "text:printf '\\033]7;file://remote$remote_dir\\007'" key:Enter wait:800 || true
+
+step
+drive "dropfiles:terminal-$S=$file1|$folder" || true
+if wait_for '\[ui\] drop menu open' 10; then ok "SSH drop: the menu opened"; else fail "SSH drop" "no menu"; fi
+step
+drive invoke:drop-menu-upload || true
+if wait_for "\[ui\] upload window open files=2 directory=$remote_dir current=$remote_dir" 10; then
+    ok "upload window: starts in the shell's folder $remote_dir"
+else
+    fail "upload window" "$(new_lines | grep -m1 'upload window open' || echo 'did not open')"
+fi
+step
+drive select:upload-after-pasteInTerminal invoke:upload-start || true
+expected_paths="$remote_dir/a\\ b\\ 한글.txt $remote_dir/dir\\ x"
+if wait_for '\[ui\] upload (done|failed)' 40 && new_lines | grep -qF "upload done after=pasteInTerminal paths=$expected_paths"; then
+    ok "upload: done, remote paths $expected_paths"
+else
+    fail "upload" "$(new_lines | grep -m1 -E 'upload (done|failed)' || echo 'no result')"
+fi
+if wait_for '\[ui\] upload window closed uploaded' 10; then ok "upload window: closed after the upload"; else fail "upload window" "still open"; fi
+# The typed line is run as printf's arguments: the host's shell splits it into the two paths. (Its line editor
+# may show non-ASCII as escapes when the session has no UTF-8 locale; printf's output does not depend on that.)
+sleep 1
+drive chord:Ctrl+A "text:printf '[%s]\\n' " key:Enter wait:800 || true
+text=$(screen "$S" 4)
+if grep -qF "[$remote_dir/a b 한글.txt][$remote_dir/dir x]" <<< "$text"; then
+    ok "upload: the remote paths typed in $S, two arguments for its shell"
+else
+    fail "upload: typed paths" "$(cut -c1-300 <<< "$text")"
+fi
+remote=$(vm_ps "ssh -o BatchMode=yes -p $up_port $ZD_UPLOAD_HOST \"cat '$remote_dir/a b 한글.txt' '$remote_dir/dir x/in.txt'\"")
+expect "upload: the files on the host" "$remote" "hello1"
+
+# Again: a name in use is not overwritten; the folder stays the last one used, and Cancel closes.
+step
+drive "dropfiles:terminal-$S=$file1" || true
+wait_for '\[ui\] drop menu open' 10 || fail "second drop" "no menu"
+step
+drive invoke:drop-menu-upload || true
+wait_for '\[ui\] upload window open files=1' 10 || fail "second upload window" "did not open"
+step
+drive select:upload-after-copyToClipboard invoke:upload-start || true
+if wait_for '\[ui\] upload (done|failed)' 40 && new_lines | grep -qF "upload done after=copyToClipboard paths=$remote_dir/a\\ b\\ 한글-1.txt"; then
+    ok "upload again: a new name, a b 한글-1.txt"
+else
+    fail "upload again" "$(new_lines | grep -m1 -E 'upload (done|failed)' || echo 'no result')"
+fi
+step
+drive "dropfiles:terminal-$S=$file1" || true
+wait_for '\[ui\] drop menu open' 10 || fail "third drop" "no menu"
+step
+drive invoke:drop-menu-upload || true
+wait_for '\[ui\] upload window open' 10 || fail "third upload window" "did not open"
+step
+drive invoke:upload-cancel || true
+if wait_for '\[ui\] upload window closed cancelled' 10; then ok "upload window: Cancel"; else fail "upload window: Cancel" "no cancelled line"; fi
+
+# The local path, typed for the host's shell.
+step
+drive "dropfiles:terminal-$S=$file1" || true
+wait_for '\[ui\] drop menu open' 10 || fail "fourth drop" "no menu"
+step
+drive invoke:drop-menu-paste-local || true
+if wait_for '\[ui\] drop menu: paste local paths' 10; then ok "SSH drop: paste the local path"; else fail "SSH drop: paste the local path" "no line"; fi
+sleep 1
+drive chord:Ctrl+A "text:printf '[%s]\\n' " key:Enter wait:800 || true
+text=$(screen "$S" 4)
+if grep -qF "[$file1]" <<< "$text"; then ok "SSH drop: the local path typed, quoted for sh"; else fail "SSH drop: local path" "$(cut -c1-300 <<< "$text")"; fi
+vm_ps "ssh -o BatchMode=yes -p $up_port $ZD_UPLOAD_HOST \"rm -rf '$remote_dir'\"" > /dev/null
+
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+if wait_for 'closed:' 10; then ok "upload run: closed"; else fail "upload run: Alt+F4" "no closed line"; fi
+sleep 2
+expect "upload run: processes left" "$(alive "$processes")" 0
+fi # upload
 
 if [ "$checks" = 0 ]; then fail "the run" "no check ran"; fi
 echo "==> $failures failed"

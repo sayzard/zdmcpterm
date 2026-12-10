@@ -181,7 +181,10 @@ drive() {
     for step in "$@"; do
         quoted+=" '${step//\'/\'\'}'"
     done
-    desktop_pwsh "& '$exe' --log '$log'$quoted"
+    # ZD_DRIVE_EXE: drive only the app started from this file, not another copy (an installed one).
+    local only=""
+    if [ -n "${ZD_DRIVE_EXE:-}" ]; then only=" --exe '$ZD_DRIVE_EXE'"; fi
+    desktop_pwsh "& '$exe' --log '$log'$only$quoted"
     ssh_vm "type \"${log//\//\\}\"" | tr -d '\r'
 }
 

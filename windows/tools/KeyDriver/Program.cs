@@ -23,7 +23,9 @@ namespace ZDMCPTerm.Tools.KeyDriver;
 /// <para>Mouse steps, for what only the mouse reaches (context menus, dragging): <c>click:id</c>, <c>rclick:id</c>
 /// (the element's centre), <c>drag:tab-2>tab-1@0.25</c> (from one element's centre to a point of another, at that
 /// fraction of its height, 0.5 when left out), <c>wheel:tabbar-tabs=-3</c> (wheel notches over the element's centre,
-/// negative towards the user). An element is pressed only where it is shown: UI Automation must find it, or something
+/// negative towards the user), <c>dropfiles:terminal-view=C:\a.txt|C:\b</c> (drags those files onto the element
+/// from its centre as Explorer does: an OLE drag and drop with a file list, started in this process and steered with
+/// the mouse). An element is pressed only where it is shown: UI Automation must find it, or something
 /// inside it, at that point; a clipped or covered element stops the run.</para>
 /// <para>The main window is the one the taskbar would show: visible, owned by no other window and not a tool window.
 /// A WPF popup, such as the tooltip of the button the pointer rests on, is an unowned window of the process too, and
@@ -43,6 +45,9 @@ internal static unsafe partial class Program
     private static nint _target;
     private static int _gap = 40;
     private static bool _foregroundTaken;
+    /// <summary><c>--exe</c>: only a process started from this file is the target (another copy of the app, such as
+    /// an installed one, is left alone).</summary>
+    private static string? _exe;
 
     public static int Main(string[] args)
     {
@@ -53,6 +58,7 @@ internal static unsafe partial class Program
             switch (args[i])
             {
                 case "--process": process = args[++i]; break;
+                case "--exe": _exe = args[++i]; break;
                 case "--log": _log = new StreamWriter(args[++i], append: false, Encoding.UTF8) { AutoFlush = true }; break;
                 default: steps.Add(args[i]); break;
             }
@@ -84,7 +90,7 @@ internal static unsafe partial class Program
         Log($"step {Masked(step)}");
         var colon = step.IndexOf(':');
         var (kind, value) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
-        if (kind is "text" or "keys" or "key" or "chord" or "hangul" or "click" or "rclick" or "drag" or "wheel" && !_foregroundTaken)
+        if (kind is "text" or "keys" or "key" or "chord" or "hangul" or "click" or "rclick" or "drag" or "wheel" or "dropfiles" && !_foregroundTaken)
         {
             TakeForeground();
             _foregroundTaken = true;
@@ -164,6 +170,9 @@ internal static unsafe partial class Program
                 break;
             case "drag":
                 Drag(value);
+                break;
+            case "dropfiles":
+                DropFiles(value);
                 break;
             default:
                 throw new ArgumentException($"unknown step {step}");
@@ -305,6 +314,128 @@ internal static unsafe partial class Program
         Thread.Sleep(_gap * 3);
         Log($"dragged {start.X},{start.Y} to {end.X},{end.Y}");
     }
+
+    /// <summary>
+    /// <c>id=path|path</c>: an OLE drag of the files (the file list Explorer offers) from a thread of this process onto
+    /// the element, as from Explorer. No button is pressed: a press on the target's window would not let this
+    /// process's drag take the mouse. The pointer is moved over the element (checked as every mouse event), and the
+    /// drag source drops after a few rounds of its loop, where it would see the button let go; it cancels instead when
+    /// the pointer is not over the target.
+    /// </summary>
+    private static void DropFiles(string value)
+    {
+        var equals = value.IndexOf('=');
+        if (equals < 0) throw new ArgumentException($"dropfiles needs id=path|path: {value}");
+        var id = value[..equals];
+        var paths = value[(equals + 1)..].Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var start = Centre(id);
+        Mouse(start, MouseEventFMove);
+        Exception? failure = null;
+        var effect = System.Windows.DragDropEffects.None;
+        var rounds = 0;
+        var moved = new ManualResetEventSlim();
+        uint dragThread = 0;
+        var mover = new Thread(() =>
+        {
+            try
+            {
+                // DoDragDrop has started by now. Without a press its loop gets no mouse messages, so each move is
+                // also posted to the drag's thread, which wakes the loop: it then finds the target under the
+                // pointer and asks the source whether to go on.
+                Thread.Sleep(300);
+                for (var i = 1; i <= 8; i++)
+                {
+                    Mouse((start.X + i * 2, start.Y + i), MouseEventFMove);
+                    WakeDrag(dragThread);
+                    Thread.Sleep(60);
+                }
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
+            finally
+            {
+                moved.Set();
+                for (var i = 0; i < 5; i++)
+                {
+                    WakeDrag(dragThread);
+                    Thread.Sleep(60);
+                }
+            }
+        });
+        var dragger = new Thread(() =>
+        {
+            var source = new System.Windows.Controls.Border();
+            System.Windows.DragDrop.AddQueryContinueDragHandler(source, (_, e) =>
+            {
+                rounds++;
+                // Drops only over the target: anything else under the pointer (the desktop) would take the files.
+                e.Action = !moved.IsSet ? System.Windows.DragAction.Continue
+                    : failure is null && PointerOverTarget() ? System.Windows.DragAction.Drop
+                    : System.Windows.DragAction.Cancel;
+                e.Handled = true;
+            });
+            var data = new System.Windows.DataObject(System.Windows.DataFormats.FileDrop, paths);
+            dragThread = GetCurrentThreadId();
+            mover.Start();
+            try
+            {
+                effect = System.Windows.DragDrop.DoDragDrop(source, data, System.Windows.DragDropEffects.Copy);
+            }
+            catch (Exception e)
+            {
+                failure ??= e;
+            }
+        });
+        dragger.SetApartmentState(ApartmentState.STA);
+        dragger.IsBackground = true;
+        dragger.Start();
+        if (!dragger.Join(TimeSpan.FromSeconds(15))) throw new InvalidOperationException($"the drag did not end ({rounds} rounds)");
+        mover.Join();
+        if (failure is not null) throw failure;
+        Thread.Sleep(_gap * 3);
+        Log($"dropped {paths.Length} files on {id} after {rounds} rounds: {effect}");
+        if (effect != System.Windows.DragDropEffects.Copy) throw new InvalidOperationException($"the drop was not taken: {effect}");
+    }
+
+    /// <summary>
+    /// Posts a mouse move to the drag's thread: to its message-only windows (OLE's drag window, which
+    /// EnumThreadWindows does not list) and to its queue. The loop takes the pointer from the message, so the move
+    /// carries where the pointer is; with 0,0 the drop lands at the screen's top left, on the desktop.
+    /// </summary>
+    private static void WakeDrag(uint thread)
+    {
+        if (thread == 0) return;
+        GetCursorPos(out var at);
+        var position = (at.X & 0xFFFF) | ((at.Y & 0xFFFF) << 16);
+        for (nint hwnd = 0; (hwnd = FindWindowExW(HwndMessage, hwnd, null, null)) != 0;)
+        {
+            if (GetWindowThreadProcessId(hwnd, out _) == thread) PostMessageW(hwnd, WmMouseMove, 0, position);
+        }
+        PostThreadMessageW(thread, WmMouseMove, 0, position);
+    }
+
+    /// <summary>Whether the window under the pointer belongs to the target's process.</summary>
+    private static bool PointerOverTarget()
+    {
+        GetWindowThreadProcessId(_target, out var processId);
+        GetCursorPos(out var at);
+        GetWindowThreadProcessId(GetAncestor(WindowFromPoint(at), GaRoot), out var underProcess);
+        return underProcess == processId;
+    }
+
+    private const uint WmMouseMove = 0x0200;
+
+    private const nint HwndMessage = -3;
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostThreadMessageW(uint thread, uint message, nint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessageW(nint hwnd, uint message, nint wParam, nint lParam);
 
     /// <summary><c>id=notches</c>: turns the wheel over the element's centre, negative towards the user.</summary>
     private static void Wheel(string value)
@@ -473,7 +604,10 @@ internal static unsafe partial class Program
     /// <summary>The first window from the top that is the process's main window (see the class's remarks), or 0.</summary>
     private static nint MainWindowOf(string process)
     {
-        var ids = Process.GetProcessesByName(process).Select(p => (uint)p.Id).ToHashSet();
+        var ids = Process.GetProcessesByName(process)
+            .Where(p => _exe is null || string.Equals(PathOf(p), Path.GetFullPath(_exe), StringComparison.OrdinalIgnoreCase))
+            .Select(p => (uint)p.Id)
+            .ToHashSet();
         for (var hwnd = FindWindowExW(0, 0, null, null); hwnd != 0; hwnd = FindWindowExW(0, hwnd, null, null))
         {
             GetWindowThreadProcessId(hwnd, out var processId);
@@ -482,6 +616,18 @@ internal static unsafe partial class Program
             return hwnd;
         }
         return 0;
+    }
+
+    private static string? PathOf(Process process)
+    {
+        try
+        {
+            return process.MainModule?.FileName;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static string Describe(nint hwnd)
@@ -500,9 +646,12 @@ internal static unsafe partial class Program
 
     private static void Log(string line)
     {
-        var text = $"{DateTime.Now:HH:mm:ss.fff} {line}";
-        Console.WriteLine(text);
-        _log?.WriteLine(text);
+        lock (typeof(Program))
+        {
+            var text = $"{DateTime.Now:HH:mm:ss.fff} {line}";
+            Console.WriteLine(text);
+            _log?.WriteLine(text);
+        }
     }
 
     private const uint InputMouse = 0;
@@ -571,6 +720,10 @@ internal static unsafe partial class Program
 
     [LibraryImport("user32.dll")]
     private static partial nint WindowFromPoint(Point point);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorPos(out Point point);
 
     [LibraryImport("user32.dll")]
     private static partial nint GetAncestor(nint hwnd, uint flags);

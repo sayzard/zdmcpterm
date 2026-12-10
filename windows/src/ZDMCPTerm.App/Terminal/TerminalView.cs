@@ -21,6 +21,9 @@ namespace ZDMCPTerm.App.Terminal;
 /// cursor, because only a TextBox gets a full TSF text store and the Korean IME composes correctly in it.
 /// Named keys and Ctrl/Alt combinations are encoded from PreviewKeyDown; typed and committed text comes from
 /// TextInput; the composition is drawn at the cursor from TextInputUpdate.</para>
+/// <para>Files dropped on the view (from Explorer) are taken in the Preview drag events, before the TextBox at the
+/// cursor can take them as text, and handed to <see cref="FilesDropped"/>: the window decides what a drop does,
+/// since that depends on the terminal's profile.</para>
 /// </remarks>
 internal sealed class TerminalView : FrameworkElement, IDisposable
 {
@@ -72,6 +75,8 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
 
         Focusable = true;
         FocusVisualStyle = null;
+        AllowDrop = true;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(this, $"terminal-{controller.ShortSessionId}");
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
 
@@ -126,6 +131,9 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
 
     public TerminalSessionController Controller => _controller;
 
+    /// <summary>Files or folders were dropped on the view: their full paths. Raised after the drop has finished.</summary>
+    public event Action<IReadOnlyList<string>>? FilesDropped;
+
     public FontSet Fonts => _fonts;
 
     /// <summary>Write keyboard and IME events to the log.</summary>
@@ -141,6 +149,10 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
 
     private static string Show(string text) =>
         string.Concat(text.Select(c => char.IsControl(c) ? $"\\x{(int)c:x2}" : c.ToString()));
+
+    /// <summary>A UI Automation element of its own (<c>terminal-&lt;short id&gt;</c>), so tests can drop files on it.</summary>
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
+        new System.Windows.Automation.Peers.FrameworkElementAutomationPeer(this);
 
     // ---- Layout ----
 
@@ -412,6 +424,53 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     }
 
     // ---- Input ----
+
+    /// <summary>
+    /// Sends <paramref name="text"/> as a paste: bracketed when the program turned that on (mode 2004), as the macOS
+    /// terminal pastes. False when no program runs.
+    /// </summary>
+    public bool Paste(string text)
+    {
+        if (_exited || text.Length == 0) return false;
+        var bytes = DroppedPaths.PasteBytes(text, _controller.Engine.IsModeEnabled(2004));
+        TraceEvent($"paste {bytes.Length} bytes");
+        _controller.Engine.ScrollViewportToBottom();
+        _controller.SendUserInput(bytes);
+        RestartBlink();
+        return true;
+    }
+
+    private static string[]? DroppedFiles(DragEventArgs e) =>
+        e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } paths ? paths : null;
+
+    protected override void OnPreviewDragEnter(DragEventArgs e)
+    {
+        base.OnPreviewDragEnter(e);
+        OnDragging(e);
+    }
+
+    protected override void OnPreviewDragOver(DragEventArgs e)
+    {
+        base.OnPreviewDragOver(e);
+        OnDragging(e);
+    }
+
+    private void OnDragging(DragEventArgs e)
+    {
+        e.Effects = !_disposed && DroppedFiles(e) is not null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    protected override void OnPreviewDrop(DragEventArgs e)
+    {
+        base.OnPreviewDrop(e);
+        e.Handled = true;
+        if (_disposed || DroppedFiles(e) is not { } paths) return;
+        e.Effects = DragDropEffects.Copy;
+        TraceEvent($"files dropped {paths.Length}");
+        // After the drop returns: Explorer waits for it, and a menu or a dialog must not open inside it.
+        Dispatcher.BeginInvoke(() => FilesDropped?.Invoke(paths));
+    }
 
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {

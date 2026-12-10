@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Drop files from Finder on an SSH terminal to choose between uploading them to the remote host and pasting their local paths. The upload dialog starts in the remote shell's current folder when the shell reports it with OSC 7, otherwise in the folder used last for that terminal or `~/zdmcpterm-uploads`. It copies each file or folder with `scp`, never overwrites a remote file (`notes.txt` becomes `notes-1.txt`), and then types the remote paths at the prompt, copies them, or both, so a remote Claude Code can read local files. An image dragged from a browser uploads the same way.
+- The upload dialog can also leave the remote paths alone when it is done ("Nothing").
+- Windows: drop files from Explorer on a terminal. A local terminal gets the paths quoted for its shell (cmd, PowerShell, or a POSIX shell such as Git Bash), and an SSH terminal offers the same upload and paste choices as the Mac app. Windows' OpenSSH has no `ControlMaster`, so uploads log in on their own in batch mode with a key or ssh-agent; for a host that only takes a password, add your key with `zd-copy-id`. The remote shell's current folder (OSC 7) passes through ConPTY, so the dialog starts there as on the Mac.
 
 ### Changed
 
