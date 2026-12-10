@@ -29,7 +29,25 @@ jobs:
         run: swift build --product zdmcpterm-mcp
 
       - name: Run Swift Testing suite
-        run: swift test
+        run: |
+          swift build --build-tests
+          swift test --skip-build > test.log 2>&1 &
+          runner=$!
+          for i in $(seq 1 150); do kill -0 $runner 2>/dev/null || break; sleep 1; done
+          if kill -0 $runner 2>/dev/null; then
+            echo "== still running after 150 s"
+            ps -axo pid,ppid,etime,command | grep -E 'xctest|PackageTests|swiftpm-testing|zdmcpterm' | grep -v grep
+            for p in $(pgrep -f 'zdmcptermPackageTests'); do
+              sudo sample $p 3 -file sample-$p.txt > /dev/null 2>&1 || true
+              echo "== main thread of $p"
+              awk '/^Call graph:/{c=1} c && /Thread_/{n++} c && n==1' sample-$p.txt | head -150
+              echo "== thread heads of $p"
+              grep -E '^ +[0-9]+ Thread_' sample-$p.txt | head -40
+            done
+            kill $runner || true
+          fi
+          tail -40 test.log
+          wait $runner
 
       - name: Package release zdmcpterm.app bundle
         run: ./scripts/build-app.sh
