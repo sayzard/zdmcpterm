@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - SSH sessions now start as an OpenSSH connection master on a private per-session socket (`ControlMaster=yes`), which uploads reuse, so a host that asked for a password or OTP does not ask again. Each session keeps its own connection. Add `-o ControlMaster=no` to a profile's extra arguments to turn this off; uploads then log in on their own in batch mode, which needs a key or ssh-agent.
 
+### Fixed
+
+- ⌘K (Terminal ▸ Clear Screen) clears the way iTerm2 and Terminal.app do: the scrollback and the lines above the cursor go, and the line you are typing on stays at the top. It no longer sends Ctrl+L to the program, so `cat`, a REPL or a remote session never receives a stray character, and a full-screen program such as Vim keeps its display. ⌘K also works while a Korean or other non-Latin input source is active.
+
 ## [1.3.0] - 2026-12-09
 
 ### Added
