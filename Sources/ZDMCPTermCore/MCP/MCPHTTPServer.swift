@@ -488,9 +488,13 @@ public final class MCPHTTPServer: @unchecked Sendable {
         }
 
         let headerData = data[data.startIndex..<headerEndRange.lowerBound]
-        guard let headerText = String(data: headerData, encoding: .utf8) else {
+        guard String(data: headerData, encoding: .utf8) != nil else {
             return .malformed
         }
+        // One leading BOM is skipped. `String(data:encoding:)` drops it on newer macOS but keeps it on macOS 15, so
+        // the text comes from the standard library's decoding, which always keeps it (the bytes are valid UTF-8).
+        var headerText = String(decoding: headerData, as: UTF8.self)
+        if headerText.hasPrefix("\u{FEFF}") { headerText.removeFirst() }
 
         let lines = headerText.components(separatedBy: "\r\n")
         guard let requestLine = lines.first else { return .malformed }
