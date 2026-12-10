@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-10
+
 ### Added
 
 - Drop files from Finder on an SSH terminal to choose between uploading them to the remote host and pasting their local paths. The upload dialog starts in the remote shell's current folder when the shell reports it with OSC 7, otherwise in the folder used last for that terminal or `~/zdmcpterm-uploads`. It copies each file or folder with `scp`, never overwrites a remote file (`notes.txt` becomes `notes-1.txt`), and then types the remote paths at the prompt, copies them, or both, so a remote Claude Code can read local files. An image dragged from a browser uploads the same way.
@@ -14,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The MCP server reports version 1.4.0 on both platforms.
 - SSH sessions now start as an OpenSSH connection master on a private per-session socket (`ControlMaster=yes`), which uploads reuse, so a host that asked for a password or OTP does not ask again. Each session keeps its own connection. Add `-o ControlMaster=no` to a profile's extra arguments to turn this off; uploads then log in on their own in batch mode, which needs a key or ssh-agent.
 
 ### Fixed

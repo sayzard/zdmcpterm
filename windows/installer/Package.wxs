@@ -5,7 +5,7 @@
   bin on the system PATH. Built by
   `scripts/windows-vm.sh package`, once per architecture:
 
-    wix build Package.wxs -arch x64|arm64 -d Version=1.3.0 -bindpath app=<publish folder> -o zdmcpterm-<version>-<rid>.msi
+    wix build Package.wxs -arch x64|arm64 -d Version=1.4.0 -bindpath app=<publish folder> -o zdmcpterm-<version>-<rid>.msi
 
   The user's data (%LOCALAPPDATA%\zdmcpterm: workspace.json, mcp-auth.json) is not the installer's and stays on
   uninstall. A newer version replaces an older one (MajorUpgrade); the UpgradeCode must never change.

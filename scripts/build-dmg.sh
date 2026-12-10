@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$ROOT_DIR/build"
 
-APP_VERSION="${APP_VERSION:-1.3.0}"
-APP_BUILD="${APP_BUILD:-4}"
+APP_VERSION="${APP_VERSION:-1.4.0}"
+APP_BUILD="${APP_BUILD:-5}"
 ARCH="${ARCH:-universal}"
 SKIP_APP_BUILD="${SKIP_APP_BUILD:-0}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
