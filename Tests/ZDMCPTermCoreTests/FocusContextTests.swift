@@ -227,5 +227,7 @@ struct FocusContextTests {
 
     @Test func hasNoBranchOutsideARepository() throws {
         #expect(FocusContextProvider.gitBranch(at: try temporaryFolder("plain").path) == nil)
+        // The walk ends at the root (on macOS 15, `URL.deletingLastPathComponent()` of `/` is `/..`).
+        #expect(FocusContextProvider.gitBranch(at: "/") == nil)
     }
 }
