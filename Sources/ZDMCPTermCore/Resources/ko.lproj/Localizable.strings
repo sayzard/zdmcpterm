@@ -578,6 +578,7 @@
 "upload.after.paste" = "터미널에 입력";
 "upload.after.copy" = "클립보드 복사";
 "upload.after.both" = "둘 다";
+"upload.after.nothing" = "안 함";
 "upload.warning.not_connected" = "이 터미널은 연결되어 있지 않습니다. 업로드가 따로 로그인하므로 키나 ssh-agent 인증일 때만 됩니다.";
 "upload.progress" = "%d / %d 업로드 중…";
 "upload.start" = "업로드";

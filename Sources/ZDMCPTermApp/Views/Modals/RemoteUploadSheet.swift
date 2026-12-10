@@ -7,6 +7,7 @@ enum AfterUploadAction: String, CaseIterable, Identifiable {
     case pasteInTerminal
     case copyToClipboard
     case both
+    case nothing
 
     var id: String { rawValue }
 
@@ -15,11 +16,12 @@ enum AfterUploadAction: String, CaseIterable, Identifiable {
         case .pasteInTerminal: L10n.tr("upload.after.paste")
         case .copyToClipboard: L10n.tr("upload.after.copy")
         case .both: L10n.tr("upload.after.both")
+        case .nothing: L10n.tr("upload.after.nothing")
         }
     }
 
-    var pastes: Bool { self != .copyToClipboard }
-    var copies: Bool { self != .pasteInTerminal }
+    var pastes: Bool { self == .pasteInTerminal || self == .both }
+    var copies: Bool { self == .copyToClipboard || self == .both }
 }
 
 /// Remembers the upload choices: what to do with the paths, and the last folder used per terminal.
@@ -131,7 +133,7 @@ struct RemoteUploadSheet: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
-                        .frame(width: 300)
+                        .frame(width: 380)
                         .disabled(isUploading)
                     }
                 }

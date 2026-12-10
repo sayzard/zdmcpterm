@@ -578,6 +578,7 @@
 "upload.after.paste" = "Type in Terminal";
 "upload.after.copy" = "Copy";
 "upload.after.both" = "Both";
+"upload.after.nothing" = "Nothing";
 "upload.warning.not_connected" = "This terminal is not connected. The upload logs in on its own, which works only with a key or ssh-agent.";
 "upload.progress" = "Uploading %d of %d…";
 "upload.start" = "Upload";
