@@ -29,7 +29,13 @@ jobs:
         run: swift build --product zdmcpterm-mcp
 
       - name: Run Swift Testing suite
-        run: swift test
+        run: |
+          swift test || true
+          ZD_WRITE_FIXTURES=1 swift test --skip-build --filter 'MCPHTTPFixtureTests' > /dev/null 2>&1 || true
+          git status --short
+          git diff --stat
+          git diff --unified=2 | head -200
+          exit 1
 
       - name: Package release zdmcpterm.app bundle
         run: ./scripts/build-app.sh
