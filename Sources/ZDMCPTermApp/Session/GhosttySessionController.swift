@@ -10,6 +10,7 @@ import Observation
 final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterfaceValidations {
     /// Opens the session's find bar for ⌘F.
     var onFindRequested: (() -> Void)?
+    var onClearRequested: (() -> Void)?
 
     /// Whether pasting an image-only clipboard writes the image to a file and pastes the file's path,
     /// which Claude Code attaches as an image. Only local sessions turn it on: a path on this Mac
@@ -111,7 +112,7 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if mods == .command {
             // Physical ANSI keyCodes work regardless of active IME (e.g. CJK / 2-Set Korean):
-            // 0x08 = C, 0x09 = V, 0x00 = A
+            // 0x08 = C, 0x09 = V, 0x00 = A, 0x03 = F, 0x28 = K
             switch event.keyCode {
             case 8: // Cmd+C -> Copy selected text
                 _ = copySelectedTextToPasteboard()
@@ -125,6 +126,10 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
             case 3: // Cmd+F -> Find in terminal
                 guard let onFindRequested else { break }
                 onFindRequested()
+                return true
+            case 40: // Cmd+K -> Clear the screen and scrollback
+                guard let onClearRequested else { break }
+                onClearRequested()
                 return true
             default:
                 break
@@ -270,6 +275,9 @@ final class GhosttySessionController {
         terminalView.setAccessibilityIdentifier("zdmcpterm.terminal.\(profile.uniqueName).\(shortSessionId)")
         terminalView.onFindRequested = { [weak self] in
             self?.presentSearch()
+        }
+        terminalView.onClearRequested = { [weak self] in
+            self?.clearScreen()
         }
         terminalView.pastesClipboardImagesAsFiles = profile.kind == .local
     }
@@ -553,9 +561,13 @@ final class GhosttySessionController {
         ptyProcess?.write(data)
     }
 
+    /// Cmd+K, as in iTerm2 and Terminal.app: drops the scrollback and the screen above the cursor line, keeping
+    /// the line the shell's prompt is on. Ghostty does this itself and leaves a full-screen program's display alone.
+    /// Nothing reaches the program, so a stray Ctrl+L never lands in `cat`, a REPL or a remote session.
     func clearScreen() {
-        // Send Form Feed (Ctrl+L) to redraw prompt cleanly and clear local ring buffer
-        sendRawToPTY(Data([0x0C]))
+        if !terminalView.performBindingAction("clear_screen") {
+            sendRawToPTY(Data([0x0C]))
+        }
         outputBuffer.clear()
     }
 
