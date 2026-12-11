@@ -6,7 +6,7 @@
 #   scripts/windows-ui-check.sh [--no-build] [--shots <dir>] [--only <sections>]
 #
 # --only runs some of the sections, comma-separated: main, sidebar, broadcast, nosuch, exit-on-end, mcp,
-# special-keys, appearance, upload.
+# special-keys, appearance, upload, mouse.
 # The upload section needs a host the VM logs in to with its key and a POSIX sh: ZD_UPLOAD_HOST=user@host, and
 # ZD_UPLOAD_PORT when it is not 22 (without them the section is skipped). It writes under /tmp there and removes it.
 # Screenshots that need a look (the disconnected banner, the screen after a clear and a resize, an approval card)
@@ -21,7 +21,7 @@ vm=scripts/windows-vm.sh
 build=1
 shots=
 only=
-sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp,special-keys,appearance,upload
+sections=main,sidebar,broadcast,nosuch,exit-on-end,mcp,special-keys,appearance,upload,mouse
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) build=0 ;;
@@ -1242,6 +1242,65 @@ if wait_for 'closed:' 10; then ok "upload run: closed"; else fail "upload run: A
 sleep 2
 expect "upload run: processes left" "$(alive "$processes")" 0
 fi # upload
+
+# ---- Mouse reports to a program that tracks the mouse, through ConPTY (section mouse) ----
+if want mouse; then
+launch mouse --shell cmd.exe --trace
+wait_for '\[ui\] focus ' 20 || true
+L=$(focus)
+win_run=${run//\//\\}
+# A console program that asks for SGR mouse reports (as Claude Code's fullscreen renderer does) and reads its
+# input as VT sequences, writing what it gets to a file until it reads a q.
+vm_ps "
+    New-Item -ItemType Directory -Force '$win_run' | Out-Null
+    Set-Content -Encoding ASCII '$win_run\\mouse.ps1' @'
+param([string]\$Out)
+Add-Type -Namespace Zd -Name Con -MemberDefinition @\"
+[DllImport(\"kernel32.dll\")] public static extern IntPtr GetStdHandle(int n);
+[DllImport(\"kernel32.dll\")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+[DllImport(\"kernel32.dll\")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+[DllImport(\"kernel32.dll\")] public static extern bool ReadFile(IntPtr h, byte[] b, uint n, out uint r, IntPtr o);
+\"@
+\$in = [Zd.Con]::GetStdHandle(-10)
+\$mode = 0; [void][Zd.Con]::GetConsoleMode(\$in, [ref]\$mode)
+[void][Zd.Con]::SetConsoleMode(\$in, 0x200)
+\$e = [char]27
+[Console]::Out.Write(\"\$e[?1000h\$e[?1006hMOUSE READY\")
+\$got = New-Object System.Collections.Generic.List[byte]
+\$buf = New-Object byte[] 256
+while (-not \$got.Contains([byte]113)) {
+    \$n = 0
+    if (-not [Zd.Con]::ReadFile(\$in, \$buf, 256, [ref]\$n, [IntPtr]::Zero)) { break }
+    for (\$i = 0; \$i -lt \$n; \$i++) { \$got.Add(\$buf[\$i]) }
+}
+[Console]::Out.Write(\"\$e[?1006l\$e[?1000l\")
+[void][Zd.Con]::SetConsoleMode(\$in, \$mode)
+[System.IO.File]::WriteAllText(\$Out, ([System.Text.Encoding]::ASCII.GetString(\$got.ToArray()) -replace [char]27, '\\e'))
+'@
+" > /dev/null
+step
+drive "text:powershell -NoProfile -ExecutionPolicy Bypass -File $win_run\\mouse.ps1 $win_run\\mouse.txt" key:Enter || true
+wait_for '\[ui\] title ' 15 || true
+sleep 4
+step
+drive "click:terminal-$L" wait:300 "wheel:terminal-$L=-1" wait:300 text:q || true
+sleep 2
+got=$(vm_ps "Get-Content -Raw '$win_run\\mouse.txt' -ErrorAction SilentlyContinue")
+fetch
+if grep -qE '\\e\[<0;[0-9]+;[0-9]+M\\e\[<0;[0-9]+;[0-9]+m' <<< "$got"; then
+    ok "mouse: a click reached the program as SGR press and release ($(grep -oE '\\e\[<0;[0-9]+;[0-9]+M' <<< "$got" | head -1))"
+else
+    fail "mouse: click" "program got '$(cut -c1-200 <<< "$got")'; view: $(grep -m2 -E 'mouse (Press|Release)' "$log" | sed 's/.*mouse/mouse/' | tr '\n' ' ')"
+fi
+if grep -qE '\\e\[<65;[0-9]+;[0-9]+M' <<< "$got"; then ok "mouse: the wheel towards the user reached it as button 65"; else fail "mouse: wheel" "program got '$(cut -c1-200 <<< "$got")'"; fi
+
+processes=$(app_tree)
+step
+drive chord:Alt+F4 wait:2500 || true
+if wait_for 'closed:' 10; then ok "mouse run: closed"; else fail "mouse run: Alt+F4" "no closed line"; fi
+sleep 2
+expect "mouse run: processes left" "$(alive "$processes")" 0
+fi # mouse
 
 if [ "$checks" = 0 ]; then fail "the run" "no check ran"; fi
 echo "==> $failures failed"

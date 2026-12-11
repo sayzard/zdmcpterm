@@ -959,6 +959,8 @@ final class AppCoordinator {
 
     private func mirrorLiveBroadcastKeystroke(from sourceSessionId: UUID, data: Data) {
         guard isShowingBroadcastBar, isLiveKeystrokeBroadcastEnabled else { return }
+        // A click or a focus change in one terminal is not typing, and means nothing at the others' screens.
+        guard !TerminalGeneratedInput.isOnlyPointerOrFocusReports(data) else { return }
         let targets = broadcastSelectedProfiles
         let targetProfileIds = Set(targets.map(\.id))
         guard let sourceProfileId = sessionManager.profileId(forSessionId: sourceSessionId),

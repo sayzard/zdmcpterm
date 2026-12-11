@@ -408,6 +408,84 @@ internal static unsafe partial class GhosttyVt
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial int FocusEncode(int focusEvent, byte* buf, nuint bufLen, out nuint written);
 
+    // ---- Input: mouse (mouse/encoder.h, mouse/event.h) ----
+
+    // GhosttyMouseEncoderOption
+    public const int MouseEncoderOptSize = 3;
+    public const int MouseEncoderOptAnyButtonPressed = 4;
+    public const int MouseEncoderOptTrackLastCell = 5;
+
+    /// <summary>GhosttyMouseEncoderSize, a sized struct: <see cref="Size"/> holds its own size in bytes.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MouseEncoderSize
+    {
+        public nuint Size;
+        public uint ScreenWidth;
+        public uint ScreenHeight;
+        public uint CellWidth;
+        public uint CellHeight;
+        public uint PaddingTop;
+        public uint PaddingBottom;
+        public uint PaddingRight;
+        public uint PaddingLeft;
+    }
+
+    /// <summary>GhosttyMousePosition: surface-space pixels.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MousePosition
+    {
+        public float X;
+        public float Y;
+    }
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_encoder_new")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEncoderNew(void* allocator, out nint encoder);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_encoder_free")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void MouseEncoderFree(nint encoder);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_encoder_set")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEncoderSet(nint encoder, int option, void* value);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_encoder_set_from_terminal")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEncoderSetFromTerminal(nint encoder, nint terminal);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_encoder_encode")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEncoderEncode(nint encoder, nint mouseEvent, byte* buf, nuint bufLen, out nuint written);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_event_new")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEventNew(void* allocator, out nint mouseEvent);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_event_free")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial void MouseEventFree(nint mouseEvent);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_event_set_action")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEventSetAction(nint mouseEvent, int action);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_event_set_button")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEventSetButton(nint mouseEvent, int button);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_event_clear_button")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEventClearButton(nint mouseEvent);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_event_set_mods")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEventSetMods(nint mouseEvent, ushort mods);
+
+    [LibraryImport(Lib, EntryPoint = "ghostty_mouse_event_set_position")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int MouseEventSetPosition(nint mouseEvent, MousePosition position);
+
     public static string ReadString(in GhosttyString value)
     {
         if (value.Ptr == null || value.Len == 0) return string.Empty;

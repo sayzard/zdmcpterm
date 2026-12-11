@@ -61,6 +61,10 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
     private bool _exited;
     private bool _disposed;
     private bool _controllerDisposed;
+    /// <summary>The button pressed in a tracking program, until its release: the mouse is captured meanwhile.</summary>
+    private TerminalMouseButton? _heldButton;
+    /// <summary>Wheel movement short of a notch, while a program tracks the mouse.</summary>
+    private int _wheelDelta;
 
     public TerminalView(TerminalSessionController controller, string? fontFamily, double emSize, RenderStats stats)
     {
@@ -83,6 +87,8 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         _imeBox = new TextBox
         {
             Opacity = 0,
+            // Clicks at the cursor reach the view, which reports them to a program that tracks the mouse.
+            IsHitTestVisible = false,
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
             AcceptsReturn = false,
@@ -478,11 +484,79 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         if (ReferenceEquals(e.NewFocus, this)) _imeBox.Focus();
     }
 
+    // ---- Mouse ----
+    // A program that turns on mouse tracking (vim, htop, Claude Code's fullscreen renderer) gets presses, releases,
+    // motion and the wheel as reports in the format it asked for; Claude Code selects the option clicked. Reports go
+    // with SendRaw, like focus reports: they are not typing, so a live broadcast does not mirror them.
+
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
         base.OnMouseDown(e);
         _imeBox.Focus();
         e.Handled = true;
+        if (MouseButtonOf(e.ChangedButton) is not { } button || !IsMouseTracking()) return;
+        // Positions count from the bottom of the screen the program draws, which a scrolled viewport does not show.
+        _controller.Engine.ScrollViewportToBottom();
+        RequestFrame();
+        _heldButton = button;
+        CaptureMouse();
+        SendMouse(TerminalMouseAction.Press, button, e);
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (MouseButtonOf(e.ChangedButton) is not { } button || _heldButton != button) return;
+        e.Handled = true;
+        _heldButton = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        if (IsMouseTracking()) SendMouse(TerminalMouseAction.Release, button, e);
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        // Another window took the mouse (Alt+Tab, a dialog): its release never comes here.
+        if (_heldButton is { } button && IsMouseTracking()) SendMouse(TerminalMouseAction.Release, button, e);
+        _heldButton = null;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        // The encoder drops motion the mode leaves out and motion inside the cell of the last report.
+        if (IsMouseTracking()) SendMouse(TerminalMouseAction.Motion, _heldButton, e);
+    }
+
+    private bool IsMouseTracking() => !_exited && _controller.Engine.IsMouseTracking;
+
+    private static TerminalMouseButton? MouseButtonOf(System.Windows.Input.MouseButton button) => button switch
+    {
+        System.Windows.Input.MouseButton.Left => TerminalMouseButton.Left,
+        System.Windows.Input.MouseButton.Middle => TerminalMouseButton.Middle,
+        System.Windows.Input.MouseButton.Right => TerminalMouseButton.Right,
+        _ => null,
+    };
+
+    private void SendMouse(TerminalMouseAction action, TerminalMouseButton? button, MouseEventArgs e)
+    {
+        var position = e.GetPosition(this);
+        var mods = Keyboard.Modifiers;
+        var input = new MouseInput(
+            action,
+            button,
+            position.X / _fonts.CellWidth,
+            position.Y / _fonts.CellHeight,
+            (mods.HasFlag(ModifierKeys.Shift) ? KeyModifiers.Shift : 0)
+                | (mods.HasFlag(ModifierKeys.Control) ? KeyModifiers.Control : 0)
+                | (mods.HasFlag(ModifierKeys.Alt) ? KeyModifiers.Alt : 0),
+            AnyButtonPressed: _heldButton is not null,
+            // Cells are whole device pixels (ApplyDpi).
+            CellWidthPixels: (uint)Math.Round(_fonts.CellWidth * _fonts.PixelsPerDip),
+            CellHeightPixels: (uint)Math.Round(_fonts.CellHeight * _fonts.PixelsPerDip));
+        var report = _controller.Engine.EncodeMouse(input);
+        TraceEvent($"mouse {action} {button} ({input.Column:0.0}, {input.Row:0.0}) -> {Show(System.Text.Encoding.UTF8.GetString(report))}");
+        if (report.Length > 0) _controller.SendRaw(report);
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
@@ -490,6 +564,17 @@ internal sealed class TerminalView : FrameworkElement, IDisposable
         base.OnMouseWheel(e);
         e.Handled = true;
         if (_disposed) return;
+        if (IsMouseTracking())
+        {
+            // One report per notch (120); a precision touchpad's smaller steps add up to notches.
+            _wheelDelta += e.Delta;
+            var notches = _wheelDelta / 120;
+            _wheelDelta -= notches * 120;
+            for (var i = 0; i < Math.Abs(notches); i++)
+                SendMouse(TerminalMouseAction.Press, notches > 0 ? TerminalMouseButton.WheelUp : TerminalMouseButton.WheelDown, e);
+            return;
+        }
+        _wheelDelta = 0;
         var lines = -e.Delta / 40; // three lines per notch
         if (lines == 0) return;
         var engine = _controller.Engine;
