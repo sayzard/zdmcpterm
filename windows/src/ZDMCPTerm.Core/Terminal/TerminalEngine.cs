@@ -25,6 +25,8 @@ public sealed unsafe class TerminalEngine : IDisposable
     private nint _formatter;
     private nint _keyEncoder;
     private nint _keyEvent;
+    private nint _mouseEncoder;
+    private nint _mouseEvent;
     private GCHandle _self;
     private bool _disposed;
 
@@ -60,6 +62,11 @@ public sealed unsafe class TerminalEngine : IDisposable
         Check(GhosttyVt.FormatterTerminalNew(null, out _formatter, _terminal), "ghostty_formatter_terminal_new");
         Check(GhosttyVt.KeyEncoderNew(null, out _keyEncoder), "ghostty_key_encoder_new");
         Check(GhosttyVt.KeyEventNew(null, out _keyEvent), "ghostty_key_event_new");
+        Check(GhosttyVt.MouseEncoderNew(null, out _mouseEncoder), "ghostty_mouse_encoder_new");
+        Check(GhosttyVt.MouseEventNew(null, out _mouseEvent), "ghostty_mouse_event_new");
+        // Motion inside the cell of the last report sends nothing, as in xterm and Ghostty.
+        byte trackLastCell = 1;
+        Check(GhosttyVt.MouseEncoderSet(_mouseEncoder, GhosttyVt.MouseEncoderOptTrackLastCell, &trackLastCell), "mouse encoder track last cell");
     }
 
     /// <summary>
@@ -322,6 +329,76 @@ public sealed unsafe class TerminalEngine : IDisposable
         return new ReadOnlySpan<byte>(buffer, (int)written).ToArray();
     }
 
+    /// <summary>
+    /// Whether the program asked for mouse reports: X10 (mode 9), normal (1000), button-event (1002) or
+    /// any-event (1003) tracking. Claude Code's fullscreen renderer turns on 1000, 1002 and 1003.
+    /// </summary>
+    public bool IsMouseTracking
+    {
+        get
+        {
+            lock (_gate)
+            {
+                ThrowIfDisposed();
+                return ModeLocked(9) || ModeLocked(1000) || ModeLocked(1002) || ModeLocked(1003);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The report a mouse event sends to the program under the tracking mode and format it set (X10, UTF-8,
+    /// SGR, URxvt, SGR-Pixels), or an empty array when the event sends nothing: no tracking, a motion the mode
+    /// leaves out, or a motion inside the cell of the last report. A position outside the grid, from a drag held
+    /// past the view's edge, reports the nearest cell.
+    /// </summary>
+    public byte[] EncodeMouse(in MouseInput input)
+    {
+        lock (_gate)
+        {
+            ThrowIfDisposed();
+            var cols = GetUInt16(GhosttyVt.DataCols);
+            var rows = GetUInt16(GhosttyVt.DataRows);
+            var cellWidth = Math.Max(1u, input.CellWidthPixels);
+            var cellHeight = Math.Max(1u, input.CellHeightPixels);
+            Check(GhosttyVt.MouseEncoderSetFromTerminal(_mouseEncoder, _terminal), "ghostty_mouse_encoder_set_from_terminal");
+            var size = new GhosttyVt.MouseEncoderSize
+            {
+                Size = (nuint)sizeof(GhosttyVt.MouseEncoderSize),
+                ScreenWidth = cols * cellWidth,
+                ScreenHeight = rows * cellHeight,
+                CellWidth = cellWidth,
+                CellHeight = cellHeight,
+            };
+            Check(GhosttyVt.MouseEncoderSet(_mouseEncoder, GhosttyVt.MouseEncoderOptSize, &size), "mouse encoder size");
+            byte anyPressed = input.AnyButtonPressed ? (byte)1 : (byte)0;
+            Check(GhosttyVt.MouseEncoderSet(_mouseEncoder, GhosttyVt.MouseEncoderOptAnyButtonPressed, &anyPressed), "mouse encoder any button pressed");
+
+            Check(GhosttyVt.MouseEventSetAction(_mouseEvent, (int)input.Action), "mouse action");
+            Check(input.Button is { } button
+                ? GhosttyVt.MouseEventSetButton(_mouseEvent, (int)button)
+                : GhosttyVt.MouseEventClearButton(_mouseEvent), "mouse button");
+            Check(GhosttyVt.MouseEventSetMods(_mouseEvent, (ushort)input.Modifiers), "mouse mods");
+            var column = Math.Clamp(input.Column, 0, cols - 0.001);
+            var row = Math.Clamp(input.Row, 0, rows - 0.001);
+            Check(GhosttyVt.MouseEventSetPosition(_mouseEvent, new GhosttyVt.MousePosition
+            {
+                X = (float)(column * cellWidth),
+                Y = (float)(row * cellHeight),
+            }), "mouse position");
+
+            var buffer = stackalloc byte[128];
+            Check(GhosttyVt.MouseEncoderEncode(_mouseEncoder, _mouseEvent, buffer, 128, out var written), "ghostty_mouse_encoder_encode");
+            return new ReadOnlySpan<byte>(buffer, (int)written).ToArray();
+        }
+    }
+
+    private bool ModeLocked(ushort mode)
+    {
+        var config = new GhosttyVt.ModeConfig { Mode = mode };
+        Check(GhosttyVt.TerminalGet(_terminal, GhosttyVt.DataMode, &config), "get mode");
+        return config.Value != 0;
+    }
+
     public void ScrollViewportToBottom() => Scroll(new GhosttyVt.GhosttyScrollViewport { Tag = GhosttyVt.ScrollBottom });
 
     public void ScrollViewportBy(int rows) =>
@@ -430,11 +507,13 @@ public sealed unsafe class TerminalEngine : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            if (_mouseEvent != 0) GhosttyVt.MouseEventFree(_mouseEvent);
+            if (_mouseEncoder != 0) GhosttyVt.MouseEncoderFree(_mouseEncoder);
             if (_keyEvent != 0) GhosttyVt.KeyEventFree(_keyEvent);
             if (_keyEncoder != 0) GhosttyVt.KeyEncoderFree(_keyEncoder);
             if (_formatter != 0) GhosttyVt.FormatterFree(_formatter);
             if (_terminal != 0) GhosttyVt.TerminalFree(_terminal);
-            _keyEvent = _keyEncoder = _formatter = _terminal = 0;
+            _mouseEvent = _mouseEncoder = _keyEvent = _keyEncoder = _formatter = _terminal = 0;
             if (_self.IsAllocated) _self.Free();
         }
     }

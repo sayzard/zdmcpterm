@@ -73,6 +73,68 @@ public class TerminalInputTests
         Assert.Equal("\u001b[O", Encoding.ASCII.GetString(engine.EncodeFocus(false)));
     }
 
+    private static string Mouse(TerminalEngine engine, MouseInput input) => Encoding.UTF8.GetString(engine.EncodeMouse(input));
+
+    [Fact]
+    public void ReportsMouseOnlyWhenTracking()
+    {
+        using var engine = new TerminalEngine(80, 24);
+        Assert.False(engine.IsMouseTracking);
+        Assert.Equal("", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.Left, 4.5, 2.5)));
+
+        Write(engine, "\u001b[?1000h");
+        Assert.True(engine.IsMouseTracking);
+        Write(engine, "\u001b[?1000l");
+        Assert.False(engine.IsMouseTracking);
+    }
+
+    [Fact]
+    public void EncodesSgrMouseReports()
+    {
+        // Claude Code's fullscreen renderer asks for these modes; it selects the option a click lands on.
+        using var engine = new TerminalEngine(80, 24);
+        Write(engine, "\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h");
+
+        Assert.Equal("\u001b[<0;5;3M", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.Left, 4.5, 2.5, AnyButtonPressed: true)));
+        Assert.Equal("\u001b[<0;5;3m", Mouse(engine, new MouseInput(TerminalMouseAction.Release, TerminalMouseButton.Left, 4.5, 2.5)));
+        Assert.Equal("\u001b[<2;1;1M", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.Right, 0, 0, AnyButtonPressed: true)));
+        Assert.Equal("\u001b[<16;5;3M", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.Left, 4.5, 2.5, KeyModifiers.Control, AnyButtonPressed: true)));
+        Assert.Equal("\u001b[<64;10;10M", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.WheelUp, 9.2, 9.7)));
+        Assert.Equal("\u001b[<65;10;10M", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.WheelDown, 9.2, 9.7)));
+
+        // Any-event tracking reports motion with no button held, once per cell.
+        Assert.Equal("\u001b[<35;21;6M", Mouse(engine, new MouseInput(TerminalMouseAction.Motion, null, 20.1, 5.1)));
+        Assert.Equal("", Mouse(engine, new MouseInput(TerminalMouseAction.Motion, null, 20.8, 5.9)));
+        Assert.Equal("\u001b[<35;22;6M", Mouse(engine, new MouseInput(TerminalMouseAction.Motion, null, 21.0, 5.9)));
+    }
+
+    [Fact]
+    public void ReportsMotionOnlyAsTheModeAsks()
+    {
+        using var engine = new TerminalEngine(80, 24);
+        Write(engine, "\u001b[?1000h\u001b[?1006h");
+        Assert.Equal("", Mouse(engine, new MouseInput(TerminalMouseAction.Motion, null, 3, 3)));
+        Assert.Equal("", Mouse(engine, new MouseInput(TerminalMouseAction.Motion, TerminalMouseButton.Left, 4, 3, AnyButtonPressed: true)));
+
+        // Button-event tracking reports a drag, not a bare move.
+        Write(engine, "\u001b[?1002h");
+        Assert.Equal("", Mouse(engine, new MouseInput(TerminalMouseAction.Motion, null, 5, 3)));
+        Assert.Equal("\u001b[<32;7;4M", Mouse(engine, new MouseInput(TerminalMouseAction.Motion, TerminalMouseButton.Left, 6, 3, AnyButtonPressed: true)));
+    }
+
+    [Fact]
+    public void EncodesX10ReportsAndClampsToTheGrid()
+    {
+        using var engine = new TerminalEngine(80, 24);
+        Write(engine, "\u001b[?1000h");
+        // No format mode: X10, each value offset by 32.
+        Assert.Equal("\u001b[M !!", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.Left, 0, 0)));
+
+        Write(engine, "\u001b[?1006h");
+        Assert.Equal("\u001b[<0;1;1M", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.Left, -3, -1)));
+        Assert.Equal("\u001b[<0;80;24M", Mouse(engine, new MouseInput(TerminalMouseAction.Press, TerminalMouseButton.Left, 500, 99)));
+    }
+
     [Fact]
     public void ReadsAnsiAndPrivateModes()
     {

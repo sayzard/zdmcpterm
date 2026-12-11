@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Windows: programs that track the mouse get clicks, drags, motion and the wheel as mouse reports, in whatever format they ask for (SGR, X10, URxvt and others). For example, you can click an option in Claude Code's prompts when its fullscreen renderer is on (`"tui": "fullscreen"`), and scroll in Vim or htop. The Mac app already did this through Ghostty.
+
+### Fixed
+
+- Mac: with live keystroke broadcast on, mouse and focus reports from one terminal are no longer sent as input to the other terminals. A click in Claude Code or Vim used to type the report's escape sequence into the other sessions.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
