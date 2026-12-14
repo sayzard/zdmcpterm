@@ -2,6 +2,7 @@ using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.MCP;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.SSH;
+using ZDMCPTerm.Core.Terminal;
 using ZDMCPTerm.Core.Text;
 
 namespace ZDMCPTerm.Core.Tests;
@@ -33,6 +34,16 @@ public sealed class SecurityHardeningTests : IDisposable
                && clock.Elapsed < TimeSpan.FromSeconds(20))
         {
             await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private async Task WaitForNextPromptAsync(Guid sessionId, ulong sinceSeq)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!_harness.Sessions.ReadOutput(sessionId, sinceSeq, stripANSI: false).Text.Contains(ShellIntegration.PromptEndAwaitingLine, StringComparison.Ordinal)
+               && clock.Elapsed < TimeSpan.FromSeconds(20))
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         }
     }
 
@@ -121,7 +132,10 @@ public sealed class SecurityHardeningTests : IDisposable
         Assert.True(chunk2.IsError);
         Assert.Contains("USER_REJECTED", chunk2.Text);
         Assert.Equal(3, prompts);
+        var cancelledAt = _harness.Sessions.ReadOutput(session, 0, stripANSI: false).NextSeq;
         await _harness.CallAsync("send_input", new JSONObject { ["session_id"] = sessionId, ["key"] = "ctrl+c" });
+        // Until cmd.exe shows its next prompt, run_command answers TERMINAL_BUSY.
+        if (OperatingSystem.IsWindows()) await WaitForNextPromptAsync(session, cancelledAt);
 
         // 6. Special key values are hidden in what run_command and read_terminal_output return.
         const string secret = "ULTRA_SECRET_TOKEN_889900";
