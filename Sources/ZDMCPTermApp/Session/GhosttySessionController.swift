@@ -104,6 +104,57 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
         }
     }
 
+    /// The Option key press being handled, as AppKit delivered it.
+    private var typingOptionEvent: NSEvent?
+
+    /// `SessionManager` sets `macos-option-as-alt = left`, without which Ghostty never encodes Alt. Only
+    /// `HangulOptionKey` chords use it; any other Option key is handed over as the right one, so it still
+    /// types its character (`µ`, `@`, `` ` ``).
+    override func keyDown(with event: NSEvent) {
+        guard event.modifierFlags.contains(.option) else {
+            super.keyDown(with: event)
+            return
+        }
+        if event.modifierFlags.isDisjoint(with: [.command, .control]),
+           let letter = HangulOptionKey.altLetter(
+               plain: event.characters(byApplyingModifiers: []),
+               withOption: event.characters(byApplyingModifiers: .option)
+           ),
+           let press = TerminalKeyPress(
+               typing: letter,
+               modifiers: event.modifierFlags.contains(.shift) ? [.alt, .shift] : .alt
+           )
+        {
+            // Skips the input method, which would type the letter; an open composition is committed first.
+            _ = sendKey(press)
+            return
+        }
+        typingOptionEvent = event
+        defer { typingOptionEvent = nil }
+        super.keyDown(with: Self.asRightOption(event))
+    }
+
+    /// The input method gets the event AppKit delivered, not the `asRightOption` copy.
+    override func interpretKeyEvents(_ events: [NSEvent]) {
+        super.interpretKeyEvents(typingOptionEvent.map { [$0] } ?? events)
+    }
+
+    private static func asRightOption(_ event: NSEvent) -> NSEvent {
+        let flags = NSEvent.ModifierFlags(rawValue: event.modifierFlags.rawValue | UInt(NX_DEVICERALTKEYMASK))
+        return NSEvent.keyEvent(
+            with: event.type,
+            location: event.locationInWindow,
+            modifierFlags: flags,
+            timestamp: event.timestamp,
+            windowNumber: event.windowNumber,
+            context: nil,
+            characters: event.characters ?? "",
+            charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
+            isARepeat: event.isARepeat,
+            keyCode: event.keyCode
+        ) ?? event
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, window?.firstResponder === self else {
             return super.performKeyEquivalent(with: event)
