@@ -94,5 +94,5 @@ public static class MCPConstants
 {
     public const string ProtocolVersion = "2025-03-26";
     public const string ServerName = "zdmcpterm";
-    public const string ServerVersion = "1.4.0";
+    public const string ServerVersion = "1.5.0";
 }
