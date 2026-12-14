@@ -126,6 +126,15 @@ public sealed class TerminalSessionController : IDisposable
     /// <summary>Everything the programs wrote and the notices between them: what MCP reads, as on macOS.</summary>
     public OutputRingBuffer OutputBuffer { get; } = new();
 
+    /// <summary>What the program's shell reports about its commands.</summary>
+    internal ShellActivityTracker ShellActivity { get; } = new();
+
+    /// <summary>The session's program is <c>ssh</c>.</summary>
+    internal bool IsSSH { get; private set; }
+
+    /// <summary>The program a local session's shell runs, if it can be found.</summary>
+    internal string? ProgramName => !IsSSH && ProcessId is { } processId ? ConsoleProgram.NameIn(processId) : null;
+
     public string ShortSessionId => TerminalSessionText.ShortId(SessionId);
 
     public string DefaultTitle => LiveSessionSummary.DefaultTitle(ProfileName, SessionIndex);
@@ -204,6 +213,7 @@ public sealed class TerminalSessionController : IDisposable
 
         var isSSH = profile.Kind == TerminalKind.Ssh;
         Status = isSSH ? new TerminalSessionStatus.Connecting() : new TerminalSessionStatus.Running();
+        IsSSH = isSSH;
         LastExitCode = null;
         ProfileName = profile.UniqueName;
         PastesClipboardImagesAsFiles = profile.Kind == TerminalKind.Local;
@@ -215,7 +225,9 @@ public sealed class TerminalSessionController : IDisposable
         try
         {
             var spec = SSHCommandBuilder.BuildLaunchSpec(profile);
-            var info = ConPtyStartInfo.ForLaunch(spec) with
+            var integratedSpec = isSSH ? null : ShellIntegration.Applied(spec);
+            ShellActivity.Begin(expectsMarks: integratedSpec is not null);
+            var info = ConPtyStartInfo.ForLaunch(integratedSpec ?? spec) with
             {
                 Cols = (ushort)Math.Max(20, Cols),
                 Rows = (ushort)Math.Max(6, Rows),
@@ -395,6 +407,7 @@ public sealed class TerminalSessionController : IDisposable
         process.Output += data =>
         {
             if (token.IsCancelled) return;
+            ShellActivity.Consume(data);
             OutputBuffer.Append(data);
             Engine.Feed(data);
             if (!isSSH || SSHConnectionStateDetector.HasEstablishedSession(data)) _establishedSeen = true;

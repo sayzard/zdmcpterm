@@ -45,6 +45,26 @@ public final class POSIXPTYProcess: @unchecked Sendable {
         return childPID
     }
 
+    /// Who the terminal is listening to: the program this started (a shell), or one that the shell runs.
+    public var foreground: ShellForeground? {
+        // The descriptor is closed only after masterFD was cleared under this lock.
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        guard isRunningFlag, masterFD >= 0 else { return nil }
+        let group = tcgetpgrp(masterFD)
+        guard group > 0 else { return nil }
+        var settings = termios()
+        let readsKeys = tcgetattr(masterFD, &settings) == 0 && settings.c_lflag & tcflag_t(ICANON) == 0
+        let isShell = group == childPID
+        return ShellForeground(isShell: isShell, processName: isShell ? nil : Self.processName(of: group), readsKeys: readsKeys)
+    }
+
+    private static func processName(of pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 256)
+        guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+    }
+
     public init(
         label: String = UUID().uuidString,
         onData: @escaping @Sendable (Data) -> Void,

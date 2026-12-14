@@ -98,7 +98,14 @@ To support unattended `sudo` provisioning and secret injection without leaking c
   - **Interactive Prompt Early Exit**: Immediately returns `awaiting_interactive_input` (`host_key_verification`, `password`, `passphrase`, `otp`) instead of timing out blindly.
   - **Fatal Error Early Exit**: Immediately aborts retries on `host_key_changed`, `permission_denied`, or `could_not_resolve_hostname`.
 
-### 4.6 Live Localization (`L10n`)
+### 4.6 Command Completion & Shell Integration
+- `run_command` learns that a command ended, and with which exit code, from OSC 133 marks (`C` at its start, `D;<code>` at its end). `ShellIntegration` makes local shells send them without changing the user's startup files: zsh through a `ZDOTDIR` whose `.zshenv` restores the user's own, bash and sh through `PROMPT_COMMAND` and `PS0`. Windows uses PowerShell's line reader, cmd's `PROMPT` and Git Bash's `PROMPT_COMMAND`/`PS0`.
+- `ShellActivityTracker` follows the marks in the raw output, and `CommandRunner` (shared by the app's sessions and the headless ones) decides when to return. Without marks, a local Mac session falls back to the terminal's foreground process group (`tcgetpgrp`).
+- **What is not known is reported as such**: over SSH nothing is injected into the remote shell, so a host whose shell sends no marks gives `completed: null` and the call returns when the output pauses. `wait_for` is the way to wait there.
+- **Busy sessions are refused by default** (`TERMINAL_BUSY`), because a command typed into a running program is input to that program. `allow_busy` is the explicit way in.
+- **`screen_tail` is opt-in**, because the screen shows earlier work that the caller did not ask for and that may hold secrets.
+
+### 4.7 Live Localization (`L10n`)
 - `ZDMCPTermCore` bundles standard `en.lproj/Localizable.strings` (base fallback) and `ko.lproj/Localizable.strings` inside `zdmcpterm_ZDMCPTermCore.bundle`.
 - `L10n` resolves `Bundle.main.resourceURL` (`.app/Contents/Resources/`) first, then `Bundle.module` for `swift test`, and increments `@Observable LocalizationObserver.shared.revision` so SwiftUI views switch between System Default, English, and Korean live without tearing down active Metal terminal views.
 - `LocalizationTests` enforces 100% key and printf positional format-specifier parity (`%1$@`, `%2$d`) across `en` and `ko` on every test run.

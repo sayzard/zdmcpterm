@@ -8,7 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `run_command` knows when a command ends and how it ended. Local zsh, bash and sh on the Mac, and PowerShell, cmd and Git Bash on Windows, now mark their prompts and commands with OSC 133 (no startup file of yours is changed; fish 4 does this on its own). The result has `completed` (`true`, `false`, or `null` when that cannot be known, as for an SSH host whose shell sends no marks) and `command_exit_code`. cmd does not report an exit code, so it stays `null` there. `exit_code` is still the session's own, after a disconnect.
+- `run_command`: `wait_for`, a regular expression, returns as soon as the command's output matches it, for a server that keeps running or a slow command over SSH. `wait_for_matched` says whether it did.
+- `run_command`: `truncated` is `true` when the start of a very long output was lost, as in `read_terminal_output`.
+- `list_terminals` shows `busy` and `foreground_process` for each live session.
+- `open_terminal`: `wait_until_connected` and `timeout_seconds`, as in `reconnect_terminal`. The result has `requires_interaction` and `interaction_prompt` when the host asks for a password, a host key confirmation or an OTP.
 - Windows: programs that track the mouse get clicks, drags, motion and the wheel as mouse reports, in whatever format they ask for (SGR, X10, URxvt and others). For example, you can click an option in Claude Code's prompts when its fullscreen renderer is on (`"tui": "fullscreen"`), and scroll in Vim or htop. The Mac app already did this through Ghostty.
+
+### Changed
+
+- `run_command` waits until the command ends or `timeout_seconds` (default 5, at most 60) passes, instead of returning at the first pause in its output. Over SSH without OSC 133 marks it still returns at a pause, with `completed: null`.
+- `run_command` fails with `TERMINAL_BUSY` and types nothing when another program is running in the terminal. Pass `allow_busy: true` to type into it, for example into a Python prompt. `send_input` and `broadcast_to_group` are unchanged.
+- `run_command` and `reconnect_terminal` leave out `screen_tail`, which could show earlier work such as the contents of an `.env` file. Pass `include_screen_tail: true` to get it.
+- `open_terminal` waits until an SSH session is connected, asks for input or fails (30 seconds by default). Pass `wait_until_connected: false` to return at once as before.
 
 ### Fixed
 

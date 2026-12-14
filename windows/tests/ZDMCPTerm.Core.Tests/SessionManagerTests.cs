@@ -110,12 +110,12 @@ public sealed class SessionManagerTests : IDisposable
             var controller = manager.Controller(sessionId)!;
             await WaitForPrompt(controller);
 
-            var run = await manager.RunCommandAsync(sessionId, "for /l %i in (1,1,60) do @echo row-%i", 15, 400);
+            var run = await manager.RunCommandAsync(sessionId, new CommandRunRequest("for /l %i in (1,1,60) do @echo row-%i") { TimeoutSeconds = 15, IncludeScreenTail = true });
             Assert.Contains("row-60", Lines(run.Output));
             // The screen tail asks for 40 lines, more than the rows, so it is the output's last 40 lines.
             Assert.Equal(controller.OutputBuffer.TailLines(40), run.ScreenTail);
-            Assert.DoesNotContain("row-1", Lines(run.ScreenTail));
-            Assert.Contains("row-60", Lines(run.ScreenTail));
+            Assert.DoesNotContain("row-1", Lines(run.ScreenTail!));
+            Assert.Contains("row-60", Lines(run.ScreenTail!));
 
             // Up to as many lines as rows: the visible rows.
             var visible = manager.ReadScreen(sessionId, 20, includeANSI: false);
@@ -181,7 +181,7 @@ public sealed class SessionManagerTests : IDisposable
             var sessionId = manager.OpenSession(profile, focusTab: false, forceNew: false);
             var controller = manager.Controller(sessionId)!;
             await WaitForPrompt(controller);
-            await manager.RunCommandAsync(sessionId, "for /l %i in (1,1,10) do @echo line-%i", 15, 400);
+            await manager.RunCommandAsync(sessionId, new CommandRunRequest("for /l %i in (1,1,10) do @echo line-%i") { TimeoutSeconds = 15, IncludeScreenTail = true });
             manager.SendInput(sessionId, "exit\r"u8.ToArray());
             await Until(() => controller.Status.IsDisconnected, "the exit");
 
@@ -489,7 +489,7 @@ public sealed class SessionManagerTests : IDisposable
 
             Assert.Equal(Environment.SystemDirectory, manager.WorkingDirectory(sessionId), ignoreCase: true);
             var windows = Path.GetDirectoryName(Environment.SystemDirectory)!;
-            await manager.RunCommandAsync(sessionId, $"cd /d {windows}", 15, 400);
+            await manager.RunCommandAsync(sessionId, new CommandRunRequest($"cd /d {windows}") { TimeoutSeconds = 15, IncludeScreenTail = true });
             Assert.Equal(windows, manager.WorkingDirectory(sessionId), ignoreCase: true);
         });
     }
@@ -521,8 +521,8 @@ public sealed class SessionManagerTests : IDisposable
 
             var controller = WithoutContext(() => manager.CreateAndStartSession(Local(startupCommand: "echo STARTUP_WITHOUT_CONTEXT")));
             await Until(() => Lines(controller.Engine.ReadViewportText()).Contains("STARTUP_WITHOUT_CONTEXT"), "the startup command");
-            var run = WithoutContext(() => manager.RunCommandAsync(controller.SessionId, "echo RUN_WITHOUT_CONTEXT", 15, 400));
-            Assert.Contains("RUN_WITHOUT_CONTEXT", Lines((await run).ScreenTail));
+            var run = WithoutContext(() => manager.RunCommandAsync(controller.SessionId, new CommandRunRequest("echo RUN_WITHOUT_CONTEXT") { TimeoutSeconds = 15, IncludeScreenTail = true }));
+            Assert.Contains("RUN_WITHOUT_CONTEXT", Lines((await run).ScreenTail!));
         });
     }
 

@@ -535,12 +535,7 @@ final class SessionManager: TerminalSessionManaging {
         ctrl.sendRawToPTY(data)
     }
 
-    func runCommand(
-        onSessionId sessionId: UUID,
-        command: String,
-        timeoutSeconds: Double,
-        idleWaitMilliseconds: UInt64
-    ) async throws -> CommandRunResult {
+    func runCommand(onSessionId sessionId: UUID, request: CommandRunRequest) async throws -> CommandRunResult {
         guard let ctrl = controllers[sessionId] else {
             throw TerminalSessionError.sessionNotRunning(sessionId.uuidString)
         }
@@ -550,44 +545,21 @@ final class SessionManager: TerminalSessionManaging {
         guard ctrl.status.isActive else {
             throw TerminalSessionError.sessionNotRunning(ctrl.profileName)
         }
+        return try await CommandRunner(
+            sessionName: ctrl.profileName,
+            buffer: ctrl.outputBuffer,
+            tracker: ctrl.shellActivity,
+            isSSH: ctrl.launchedSSHProfile != nil,
+            status: { ctrl.status },
+            foreground: { ctrl.shellForeground },
+            write: { ctrl.sendRawToPTY($0) },
+            screenTail: { ctrl.readScreenSnapshot(maxLines: 40, includeANSI: false).text }
+        ).run(request)
+    }
 
-        let startSeq = ctrl.outputBuffer.latestSeq
-        ctrl.sendRawToPTY(Data((command + "\r").utf8))
-
-        let clampedTimeout = min(max(timeoutSeconds, 0.5), 60.0)
-        let deadline = Date().addingTimeInterval(clampedTimeout)
-        let idleSeconds = Double(max(idleWaitMilliseconds, 150)) / 1000.0
-        var sawNewOutput = false
-        var timedOut = false
-
-        while Date() < deadline {
-            try await Task.sleep(nanoseconds: 50_000_000)
-            if ctrl.outputBuffer.latestSeq > startSeq {
-                sawNewOutput = true
-            }
-            if sawNewOutput && Date().timeIntervalSince(ctrl.outputBuffer.lastActivityDate) >= idleSeconds {
-                break
-            }
-            if !ctrl.status.isActive {
-                break
-            }
-        }
-
-        if ctrl.status.isActive && Date() >= deadline && (!sawNewOutput || Date().timeIntervalSince(ctrl.outputBuffer.lastActivityDate) < idleSeconds) {
-            timedOut = true
-        }
-
-        let delta = ctrl.outputBuffer.read(sinceSeq: startSeq, stripANSI: true)
-        let screen = ctrl.readScreenSnapshot(maxLines: 40, includeANSI: false)
-        return CommandRunResult(
-            output: delta.text,
-            screenTail: screen.text,
-            nextSeq: delta.nextSeq,
-            timedOut: timedOut,
-            status: ctrl.status,
-            disconnected: ctrl.status.isDisconnected,
-            exitCode: ctrl.status.exitCode
-        )
+    func activity(forSessionId sessionId: UUID) -> TerminalActivity {
+        guard let ctrl = controllers[sessionId], ctrl.status.isActive else { return .unknown }
+        return TerminalActivity(tracker: ctrl.shellActivity, foreground: ctrl.shellForeground)
     }
 
     func readScreen(forSessionId sessionId: UUID, maxLines: Int, includeANSI: Bool) throws -> TerminalScreenSnapshot {

@@ -224,4 +224,38 @@ internal static unsafe partial class Win32
 
     [LibraryImport("ntdll.dll")]
     public static partial int NtQueryInformationProcess(nint process, int informationClass, void* information, uint length, out uint returnLength);
+
+    // Finding the program a shell runs (ConsoleProgram).
+    public const uint TH32CS_SNAPPROCESS = 0x00000002;
+    public const nint INVALID_HANDLE_VALUE = -1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessEntry32W
+    {
+        public uint Size;
+        public uint Usage;
+        public uint ProcessId;
+        public nuint DefaultHeapId;
+        public uint ModuleId;
+        public uint Threads;
+        public uint ParentProcessId;
+        public int PriorityClassBase;
+        public uint Flags;
+        public fixed char ExeFile[260];
+    }
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial nint CreateToolhelp32Snapshot(uint flags, uint processId);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "Process32FirstW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool Process32First(nint snapshot, ProcessEntry32W* entry);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "Process32NextW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool Process32Next(nint snapshot, ProcessEntry32W* entry);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetProcessTimes(nint process, out long created, out long exited, out long kernel, out long user);
 }

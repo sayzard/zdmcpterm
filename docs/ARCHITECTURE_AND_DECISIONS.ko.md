@@ -71,6 +71,13 @@
 - 원격 재부팅(`exit 255`) 등으로 끊어진 세션을 동일한 `session_id`와 패인 위치에서 재연결하고 `wait_until_connected` 폴링을 수행합니다.
 - `SSHConnectionStateDetector`가 접속 배너와 실제 원격 셸 진입을 구분해 LED 상태(점멸 vs 고정)를 갱신하며, 대화형 프롬프트(`password`, `passphrase`, `host_key_verification`, `otp`) 또는 치명적 오류(`host_key_changed`, `permission_denied`, `could_not_resolve_hostname`) 감지 시 불필요한 재시도를 즉시 중단합니다.
 
-### 4.6 실시간 다국어(`L10n`) 및 포맷 무결성 검증
+### 4.6 명령 완료 판정 & 셸 통합
+- `run_command`는 OSC 133 표식(`C` 명령 시작, `D;<코드>` 명령 끝)으로 명령이 끝났는지와 종료 코드를 압니다. `ShellIntegration`은 사용자의 시작 파일을 바꾸지 않고 로컬 셸이 표식을 보내게 합니다. zsh는 사용자의 값을 되돌려 놓는 `.zshenv`가 든 `ZDOTDIR`로, bash와 sh는 `PROMPT_COMMAND`와 `PS0`로 합니다. Windows는 PowerShell의 줄 읽기 함수, cmd의 `PROMPT`, Git Bash의 `PROMPT_COMMAND`/`PS0`를 씁니다.
+- `ShellActivityTracker`가 원시 출력에서 표식을 따라가고, `CommandRunner`(앱 세션과 창 없는 세션이 함께 씀)가 언제 돌아갈지 정합니다. 표식이 없는 Mac 로컬 세션은 터미널의 포그라운드 프로세스 그룹(`tcgetpgrp`)으로 판정합니다.
+- **모르는 것은 모른다고 알립니다**: SSH에서는 원격 셸에 아무것도 넣지 않으므로, 표식을 보내지 않는 호스트는 출력이 멈추면 `completed: null`로 돌아옵니다. 이때 기다리는 방법은 `wait_for`입니다.
+- **실행 중인 세션은 기본으로 거절합니다**(`TERMINAL_BUSY`). 실행 중인 프로그램에 친 명령은 그 프로그램의 입력이 되기 때문입니다. 필요하면 `allow_busy`로 명시합니다.
+- **`screen_tail`은 요청할 때만 돌려줍니다.** 화면에는 호출자가 요청하지 않은 이전 작업이 있고 비밀값이 섞일 수 있습니다.
+
+### 4.7 실시간 다국어(`L10n`) 및 포맷 무결성 검증
 - `en.lproj` 기본 폴백과 `ko.lproj` 번들을 내장하고 `@Observable LocalizationObserver`를 통해 재시작 없이 즉시 언어를 전환합니다.
 - `LocalizationTests`가 매 테스트 실행 시 영/한 전체 문자열 키 집합과 위치 지정 포맷(`%1$@`, `%2$d`)의 100% 일치를 자동 검증합니다.

@@ -268,6 +268,8 @@ final class GhosttySessionController {
     }
 
     let outputBuffer = OutputRingBuffer()
+    /// The prompts and commands the session's shell marks in its output.
+    @ObservationIgnored let shellActivity = ShellActivityTracker()
     let terminalView: ZDMCPTermTerminalView
     private(set) var inMemorySession: InMemoryTerminalSession!
 
@@ -277,6 +279,11 @@ final class GhosttySessionController {
     var processIdentifier: pid_t? {
         guard let pid = ptyProcess?.processIdentifier, pid > 0 else { return nil }
         return pid
+    }
+
+    /// The program in the foreground of a local session; nil for SSH, where it is always the local `ssh`.
+    var shellForeground: ShellForeground? {
+        launchedSSHProfile == nil ? ptyProcess?.foreground : nil
     }
     private var lifecycleToken: ProcessLifecycleToken?
     private var delegateProxy: DelegateProxy?
@@ -412,6 +419,7 @@ final class GhosttySessionController {
         }
 
         let buffer = self.outputBuffer
+        let shellActivity = self.shellActivity
         let ghosttySession = self.inMemorySession!
         let isSSH = profile.kind == .ssh
         let ptyLabel = sessionIndex > 1 ? "\(profile.uniqueName)-\(sessionIndex)" : profile.uniqueName
@@ -419,6 +427,7 @@ final class GhosttySessionController {
             label: ptyLabel,
             onData: { [weak self] data in
                 guard !token.isCancelled else { return }
+                shellActivity.consume(data)
                 buffer.append(data)
                 ghosttySession.receive(data)
                 let established = !isSSH || SSHConnectionStateDetector.hasEstablishedSession(in: data)
@@ -457,8 +466,10 @@ final class GhosttySessionController {
         )
 
         let spec = SSHCommandBuilder.buildLaunchSpec(for: profile, controlPath: controlPath)
+        let integratedSpec = isSSH ? nil : ShellIntegration.applied(to: spec)
+        shellActivity.begin(expectsMarks: integratedSpec != nil)
         try pty.start(
-            spec: spec,
+            spec: integratedSpec ?? spec,
             cols: UInt16(max(20, cols)),
             rows: UInt16(max(6, rows))
         )

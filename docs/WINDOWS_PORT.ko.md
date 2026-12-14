@@ -374,7 +374,11 @@ VM 창에서 확인한 것(6f-2 뒤 좁은 창, 같은 스크립트): main 섹�
 | FocusContextTests | 9 | 8 + 7 | 사실 8건과 이론 행 7개. 작업 폴더를 따라가는 2건은 Windows에서 실제 cmd.exe(`cd nested && …`)로 돌림. 추가: 제목에 붙는 폴더를 `\`로도 나눔(`C:\…`, `C:/…`), `gitdir:` 파일의 Git for Windows 형태(`C:/…`)·상대 경로·CR LF(36), 프로세스의 현재 폴더 읽기(37, Windows 전용) |
 | FocusContextFixtureTests | 1 | 5 | Swift 제공자가 만든 결과를 `Tests/Fixtures/mcp/focus-context-macos.json`에 고정하고 C#이 재현: 요청의 `maxCharacters` 27개(UTF-16 하나 포함), 도구 응답 18개, 응답 26개(바이트까지 같음), 최근 줄 20개, 오류 응답. `JSONSerialization`과 Swift `as?` 변환을 따름: `true`는 1(→ 500), `isError: 1`은 오류, `focused`는 `1`·`1.0`도 참, `content`에 객체가 아닌 항목이 있으면 전체 거부, 반복된 키는 처음 값. 끝 공백은 ICU `\s`(Unicode `White_Space`), CR LF는 문자 하나, 제목이 폴더를 이미 담았는지는 문자(그래핌) 단위 정준 등가로 판단 |
 | (Windows 포트) StdioBridgeTests | 1 | 4 | macOS `stdioBridgeForwardsJSONRPCOverStdinStdout`(통합 테스트 스위트)의 포트. MCP 클라이언트처럼 파이프와 창 없는 콘솔로 `zdmcpterm-mcp` 실행: 한글이 콘솔 코드 페이지와 상관없이 UTF-8로 오감, 알림은 출력 없음, 빈 줄 건너뜀, 마지막 줄 끝 없음, CR LF. 환경 변수와 그보다 앞서는 인자, 잘못된 토큰은 -32001, 앱이 없으면 -32000, 잘못된 주소는 종료 코드 1, `focus-context` 전체 흐름(한글 제목, Git 브랜치). 세션은 메모리 속 세션이라 모든 OS에서 돌림 |
+| (Windows 포트) CommandRunnerTests | 21 | 13 | Swift는 (라우터를 거치는 `CommandToolTests` 포함) 실제 zsh·bash·sh로, C#은 표식을 흉내 내는 메모리 속 셸로: 출력이 멈춰도 끝까지 기다림과 종료 코드, 시간 초과 뒤 실행 중 거절, `wait_for`(입력한 명령의 에코는 제외, 끝나지 않는 정규식은 시간 초과로 끊음), 표식이 없으면 `null`, 잘린 출력, 나뉘어 온 표식 |
+| (Windows 전용) ShellIntegrationTests | – | 1 + 8 | 모든 OS 1건: 아는 셸에만 표식을 넣음. 이론 행 8개: 실제 cmd·PowerShell 7·PowerShell 5.1·Git Bash(번들/기본 ConPTY)로 완료, 종료 코드, 여러 줄, 실행 중 판정 |
 | POSIXPTYProcessTests | 1 | – | macOS 전용. Windows는 `LocalTerminalSessionTests`(ConPTY) |
+
+결과(2026-12-12, 명령 완료 판정): C# 638개 — Mac 535 통과 / 103 건너뜀(Windows 전용), VM 관리자 권한 630 통과 / 8 건너뜀(Git Bash 2개, 실제 업로드 서버나 POSIX 셸이 필요한 업로드 6개). VM 일반 권한(2026-12-14) 628 통과 / 10 건너뜀(Git Bash 2개, 업로드 6개, 심볼릭 링크 2개). Swift 111개 전체 통과.
 
 결과(2026-12-08, UI 6f-2 단계): C# 585개 — Mac 494 통과 / 91 건너뜀(Windows 전용), VM 관리자 권한 585 통과, VM 일반 권한 583 통과 / 2 건너뜀(심볼릭 링크 2개). 창은 VM 창 점검으로 판정했습니다(위 6f-2).
 
@@ -626,6 +630,14 @@ Windows가 이름 풀이 오류 뒤에 붙이는 설명은 시스템 언어로 �
     - 겪은 함정: VM의 sshd 세션에서 띄운 프로세스는 stdin을 파이프로 줘도 `ssh`가 읽지 못해 준비 명령이 멈춥니다(PowerShell과 cmd 파이프 모두). 데스크톱 세션에서는 됩니다. 앱은 데스크톱 세션에서 돌므로, 실제 서버를 쓰는 테스트는 `vm-desktop` 경로(예약 작업)로 돌립니다.
     - KeyDriver의 `dropfiles:id=경로|경로` 단계: KeyDriver의 STA 스레드에서 OLE 드래그(`DragDrop.DoDragDrop`, FileDrop)를 시작하고, 버튼은 누르지 않습니다(앱 창 위에서 누르면 앱이 마우스를 잡아 드래그가 끝나지 않음). 버튼이 없으면 드래그 루프에 마우스 메시지가 오지 않으므로, 포인터를 옮길 때마다 드래그 스레드의 메시지 전용 창(OLE의 드래그 창, `EnumThreadWindows`에는 안 나옴)과 스레드 큐에 `WM_MOUSEMOVE`를 넣어 깨웁니다. 이 메시지의 좌표를 루프가 쓰므로 현재 포인터 위치를 넣어야 합니다. 처음에 0,0을 넣었을 때 파일이 화면 왼쪽 위의 바탕화면에 복사됐습니다(지웠음). 그래서 놓기 직전에 포인터 아래 창이 대상 프로세스의 것인지 확인하고, 아니면 취소합니다.
     - 시험: Core(`RemoteFileUploadTests`: 준비 스크립트를 임시 HOME의 `/bin/sh`로 실행, 출력 해석, 인자, 인용, OSC 7 주소 해석, 실제 서버로 업로드와 키 거부, ConPTY의 OSC 7). 실제 서버 테스트는 `ZD_E2E_SSH_HOST`(·`ZD_E2E_SSH_PORT`)가 있을 때만 돕니다. VM 점검의 `upload` 섹션은 `ZD_UPLOAD_HOST`(·`ZD_UPLOAD_PORT`)가 있을 때만 돕니다: 로컬 드롭(cmd 인용) → SSH 프로필 → OSC 7 → 드롭 → 메뉴 → 창이 셸 폴더로 시작 → 업로드(입력) → 붙은 줄을 `printf '[%s]\n'`로 실행해 셸이 경로 둘로 나누는지 → 서버의 파일 내용 → 다시 업로드하면 `-1` 이름 → 취소 → 로컬 경로 붙여넣기. 확인(2026-12-10)에는 사용자 서버 대신 Mac에 띄운 임시 sshd(키 로그인만)를 썼습니다. Explorer에서 손으로 끄는 드롭은 확인하지 않았습니다. Mac의 exe → VM의 임시 표준 계정(비밀번호, `SSH_ASKPASS`): 추가 → 다시 실행하면 이미 됨 → `-f`면 이미 있음, 그 키만으로 로그인, 한글 주석 보존. Mac → VM의 관리자 계정(키 로그인): `administrators_authorized_keys`와 권한, 기존 키 접속 유지. VM의 zdmcpterm 터미널(cmd)에서 Windows exe → 표준 계정: 출력을 파일로 돌려도 비밀번호를 콘솔에서 묻고 받음. MSI 설치 → `bin\zd-copy-id.exe`, 새 세션의 `where`로 찾음 → 제거 뒤 PATH에서 빠짐. Linux 서버는 셸 단위 테스트로만 확인했습니다(실제 sshd는 아님). 같은 버전 대체는 VM에 사용자가 설치한 앱이 있어 설치로는 확인하지 않았습니다.
+56. 명령 완료 판정과 셸 통합(`ShellIntegration`, `ShellActivity`, `CommandRunner`, `ConsoleProgram`):
+    - Windows에는 macOS의 `tcgetpgrp`처럼 터미널의 포그라운드 프로세스를 알려 주는 것이 없습니다. 그래서 명령이 끝났는지(`completed`)와 실행 중인지(`busy`)는 OSC 133 표식으로만 판정하고, 표식이 없는 세션은 둘 다 `null`입니다.
+    - PowerShell(5.1, 7): `-NoExit -Command`로 프로필이 끝난 뒤 `PSConsoleHostReadLine`을 감쌉니다. 들어갈 때 `D;<코드>`, 줄을 읽은 뒤 `C`를 보냅니다. PSReadLine이 없거나 제한된 언어 모드면 `prompt`를 감싸고 `C`는 보내지 않습니다.
+    - cmd: 환경 변수 `PROMPT`에 표식을 넣습니다(사용자의 값이 있으면 그 앞뒤로). cmd는 명령 시작을 알릴 방법이 없어, 프롬프트 끝 표식에 붙인 전용 옵션 `zdmcpterm=line`을 보고 그다음 줄바꿈을 명령 시작으로 셉니다. cmd 프롬프트에는 `ERRORLEVEL`을 넣을 수 없어 `command_exit_code`는 항상 `null`입니다.
+    - Git Bash: macOS의 bash와 같은 `PROMPT_COMMAND`와 `PS0`. `wsl.exe`와 System32의 `bash.exe`에는 넣지 않습니다(`completed: null`).
+    - `A`(프롬프트 시작) 표식은 보내지 않습니다. 엔진이 이 표식에서 새 줄을 시작하는데 ConPTY는 그것을 몰라 둘의 커서 위치가 어긋납니다.
+    - `foreground_process`는 실행 중일 때만 Toolhelp로 셸의 가장 새로운 자식 프로세스를 찾습니다. 이름은 `.exe` 없이, 프로세스 목록에 적힌 대소문자 그대로입니다(예: `PING`).
+    - 확인(2026-12-12, VM): cmd, PowerShell 7, PowerShell 5.1(PSReadLine 있음/없음)을 번들·기본 ConPTY로. VM에 Git Bash가 없어 Git Bash는 시험하지 못했습니다(테스트 2개 건너뜀).
 
 ### 알려진 차이 (고치지 않음)
 

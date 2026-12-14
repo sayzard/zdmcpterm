@@ -474,6 +474,8 @@ public sealed partial class MCPToolRouter
 
     private static JSONValue Opt(long? value) => value is { } number ? number : JSONValue.Null.Instance;
 
+    private static JSONValue Opt(bool? value) => value is { } flag ? flag : JSONValue.Null.Instance;
+
     private static string? Str(JSONObject args, string key) => args.GetValueOrDefault(key)?.StringValue;
 
     private static bool? Bool(JSONObject args, string key) => args.GetValueOrDefault(key)?.BoolValue;

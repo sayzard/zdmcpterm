@@ -4,6 +4,7 @@ using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.MCP;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.Security;
+using ZDMCPTerm.Core.Terminal;
 using ZDMCPTerm.Core.Text;
 
 namespace ZDMCPTerm.Core.Tests;
@@ -650,5 +651,107 @@ public sealed class MCPToolRouterTests : IDisposable
         Assert.Equal("INVALID_SSH_CONFIG: 'ssh_port' must be between 1 and 65535.", result.Text);
         Assert.Equal(0, approvals);
         Assert.Null(_harness.Store.ProfileNamed("edge"));
+    }
+
+    // run_command and open_terminal
+
+    [Fact]
+    public async Task RunCommandReportsHowTheCommandEndedAndHidesTheScreenByDefault()
+    {
+        _harness.Mode = MCPSecurityMode.AutoApprove;
+        var session = Sessions.OpenSession(LocalMain, focusTab: false, forceNew: true);
+        var id = SwiftText.UuidString(session);
+        Sessions.Emit(session, "EARLIER_SECRET\r\n");
+
+        var run = await _harness.CallAsync("run_command", new JSONObject { ["session_id"] = id, ["command"] = "echo hi" });
+        Assert.Equal(true, (bool?)run.Json!["completed"]);
+        Assert.Equal(0, (int?)run.Json["command_exit_code"]);
+        Assert.Null(run.Json["exit_code"]);
+        Assert.Equal(false, (bool?)run.Json["truncated"]);
+        Assert.False(run.Json.AsObject().ContainsKey("wait_for_matched"));
+        Assert.False(run.Json.AsObject().ContainsKey("screen_tail"));
+        Assert.DoesNotContain("EARLIER_SECRET", run.Text);
+
+        var withScreen = await _harness.CallAsync("run_command",
+            new JSONObject { ["session_id"] = id, ["command"] = "echo hi", ["include_screen_tail"] = true });
+        Assert.Contains("EARLIER_SECRET", (string?)withScreen.Json!["screen_tail"]);
+
+        var reconnected = await _harness.CallAsync("reconnect_terminal", new JSONObject { ["session_id"] = id, ["force"] = true });
+        Assert.DoesNotContain("EARLIER_SECRET", reconnected.Text);
+        var reconnectedWithScreen = await _harness.CallAsync("reconnect_terminal",
+            new JSONObject { ["session_id"] = id, ["force"] = true, ["include_screen_tail"] = true });
+        Assert.Contains("EARLIER_SECRET", (string?)reconnectedWithScreen.Json!["screen_tail"]);
+
+        var sent = Sessions.Sent.Count;
+        var invalid = await _harness.CallAsync("run_command", new JSONObject { ["session_id"] = id, ["command"] = "echo hi", ["wait_for"] = "(" });
+        Assert.True(invalid.IsError);
+        Assert.Contains("wait_for", invalid.Text);
+        Assert.Equal(sent, Sessions.Sent.Count);
+    }
+
+    [Fact]
+    public async Task ABusyTerminalIsRefusedBeforeTheUserIsAsked()
+    {
+        var session = Sessions.OpenSession(LocalMain, focusTab: false, forceNew: true);
+        var id = SwiftText.UuidString(session);
+        Sessions.Activities[session] = new TerminalActivity(true, "ping");
+
+        var entry = (await _harness.CallAsync("list_terminals")).Json!["terminals"]!.AsArray()
+            .Single(terminal => (string?)terminal!["session_id"] == id)!;
+        Assert.Equal(true, (bool?)entry["busy"]);
+        Assert.Equal("ping", (string?)entry["foreground_process"]);
+        var screen = await _harness.CallAsync("read_terminal_screen", new JSONObject { ["session_id"] = id });
+        Assert.Equal(true, (bool?)screen.Json!["busy"]);
+
+        _harness.Mode = MCPSecurityMode.Strict;
+        var asked = 0;
+        _harness.Approvals.ApprovalRequested += request =>
+        {
+            asked++;
+            _harness.Approvals.Reject(request.Id, "test");
+        };
+        var refused = await _harness.CallAsync("run_command", new JSONObject { ["session_id"] = id, ["command"] = "echo NO" });
+        Assert.True(refused.IsError);
+        Assert.Contains("TERMINAL_BUSY", refused.Text);
+        Assert.Contains("'ping'", refused.Text);
+        Assert.Equal(0, asked);
+
+        // Typing into the running program still needs the approval any command needs.
+        var typed = await _harness.CallAsync("run_command", new JSONObject { ["session_id"] = id, ["command"] = "NO", ["allow_busy"] = true });
+        Assert.Contains("USER_REJECTED", typed.Text);
+        Assert.Equal(1, asked);
+        Assert.Empty(Sessions.Sent);
+    }
+
+    [Fact]
+    public async Task OpenTerminalWaitsForTheOutcomeOfAnSSHConnection()
+    {
+        _harness.Mode = MCPSecurityMode.AutoApprove;
+        var group = _harness.Store.FindOrCreateGroup("Open");
+        _harness.Store.CreateProfile("remote", group.Id, TerminalKind.Ssh, ssh: new SSHConfig { Host = "remote.example" });
+        async Task<ToolCallResult> Open(string output, TerminalSessionStatus status, double timeout = 5, bool wait = true)
+        {
+            Sessions.OpensWith = (output, status);
+            return await _harness.CallAsync("open_terminal", new JSONObject
+            {
+                ["unique_name"] = "remote", ["new_session"] = true, ["timeout_seconds"] = timeout, ["wait_until_connected"] = wait,
+            });
+        }
+
+        var password = await Open("me@remote.example's password: ", new TerminalSessionStatus.Connecting());
+        Assert.Equal("connecting", (string?)password.Json!["status"]);
+        Assert.Equal(true, (bool?)password.Json["requires_interaction"]);
+        Assert.Equal("password", (string?)password.Json["interaction_prompt"]);
+
+        var failed = await Open("ssh: Could not resolve hostname remote.example\r\n", new TerminalSessionStatus.Disconnected(255));
+        Assert.Equal(true, (bool?)failed.Json!["disconnected"]);
+        Assert.Equal(255, (int?)failed.Json["exit_code"]);
+        Assert.Equal("could_not_resolve_hostname", (string?)failed.Json["fatal_error"]);
+
+        var silent = await Open("", new TerminalSessionStatus.Connecting(), timeout: 1);
+        Assert.Equal(true, (bool?)silent.Json!["timed_out"]);
+        var unwaited = await Open("", new TerminalSessionStatus.Connecting(), wait: false);
+        Assert.Equal(false, (bool?)unwaited.Json!["timed_out"]);
+        Assert.Equal("connecting", (string?)unwaited.Json["status"]);
     }
 }

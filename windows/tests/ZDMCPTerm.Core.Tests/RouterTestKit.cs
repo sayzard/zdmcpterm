@@ -40,6 +40,9 @@ internal sealed class EchoSessionManager : ITerminalSessionManager
     /// <summary>Why <see cref="OpenSession"/> fails, as a program that cannot start; <c>null</c> to open.</summary>
     public string? StartFailure { get; set; }
 
+    /// <summary>What a new session has printed and its status right after it opened; by default it just runs.</summary>
+    public (string Output, TerminalSessionStatus Status)? OpensWith { get; set; }
+
     public string? WorkingDirectory(Guid sessionId) => WorkingDirectories.GetValueOrDefault(sessionId);
 
     public void SetStatus(Guid sessionId, TerminalSessionStatus status)
@@ -96,6 +99,11 @@ internal sealed class EchoSessionManager : ITerminalSessionManager
             while (mine.Any(s => s.Index == index)) index++;
             var session = new Session(Guid.NewGuid(), profile.Id, index);
             _sessions[session.Id] = session;
+            if (OpensWith is { } opening)
+            {
+                session.Buffer.Append(Encoding.UTF8.GetBytes(opening.Output));
+                session.Status = opening.Status;
+            }
             if (profile.StartupCommand is { Length: > 0 } startup) Echo(session, Encoding.UTF8.GetBytes(startup + "\r"));
             return session.Id;
         }
@@ -146,17 +154,26 @@ internal sealed class EchoSessionManager : ITerminalSessionManager
         lock (_gate) Echo(Writable(sessionId), data);
     }
 
-    public Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds)
+    public Task<CommandRunResult> RunCommandAsync(Guid sessionId, CommandRunRequest request)
     {
         lock (_gate)
         {
             var session = Writable(sessionId);
             var start = session.Buffer.LatestSeq;
-            Echo(session, Encoding.UTF8.GetBytes(command + "\r"));
+            Echo(session, Encoding.UTF8.GetBytes(request.Command + "\r"));
             var delta = session.Buffer.Read(start);
-            return Task.FromResult(new CommandRunResult(delta.Text, session.Buffer.TailLines(40), delta.NextSeq, TimedOut: false, session.Status));
+            var tail = request.IncludeScreenTail ? session.Buffer.TailLines(40) : null;
+            return Task.FromResult(new CommandRunResult(delta.Text, tail, delta.NextSeq, TimedOut: false, session.Status)
+            {
+                Completed = true,
+                CommandExitCode = 0,
+            });
         }
     }
+
+    public Dictionary<Guid, TerminalActivity> Activities { get; } = [];
+
+    public TerminalActivity Activity(Guid sessionId) => Activities.GetValueOrDefault(sessionId, TerminalActivity.Unknown);
 
     public TerminalScreenSnapshot ReadScreen(Guid sessionId, int maxLines, bool includeANSI)
     {

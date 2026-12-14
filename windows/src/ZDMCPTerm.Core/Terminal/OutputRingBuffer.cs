@@ -101,6 +101,15 @@ public sealed class OutputRingBuffer
         return new OutputReadResult(stripANSI ? ANSIStripper.Strip(raw) : raw, nextSeq, truncated);
     }
 
+    /// <summary>
+    /// Whether output after <paramref name="seq"/> was dropped to keep the buffer within its size, so <see cref="Read"/>
+    /// lacks its start. Unlike <see cref="OutputReadResult.Truncated"/>, this also answers for 0, a session's first output.
+    /// </summary>
+    public bool HasDroppedOutput(ulong seq)
+    {
+        lock (_gate) return _currentSeq > seq && seq < _earliestSeq - 1;
+    }
+
     /// <summary>The last <paramref name="maxLines"/> lines of all stored output.</summary>
     public string TailLines(int maxLines, bool stripANSI = true)
     {

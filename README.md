@@ -111,9 +111,10 @@ Here is how an MCP agent upgrades packages with `sudo`, reboots a remote host, a
 2. request_special_key_approval(slot: 1, duration_minutes: 30, reason: "sudo authentication")
    └─ Operator approves both prompts once in zdmcpterm.
 
-3. run_command(session_id: "#a1b2c3d4", command: "sudo -S apt-get update && sudo -S apt-get full-upgrade -y")
-   └─ Agent sees "[sudo] password for deploy:" via read_terminal_screen
+3. run_command(session_id: "#a1b2c3d4", command: "sudo apt-get update && sudo apt-get full-upgrade -y", wait_for: "password for")
+   └─ Returns at "[sudo] password for deploy:" with wait_for_matched: true
    └─ send_special_key(session_id: "#a1b2c3d4", slot: 1)   // Injects RAM-only password + Enter
+   └─ read_terminal_output(session_id: "#a1b2c3d4", since_seq: next_seq)   // Follows the upgrade until it ends
 
 4. run_command(session_id: "#a1b2c3d4", command: "sudo reboot")
    └─ Returns status: "disconnected", exit_code: 255
@@ -218,9 +219,9 @@ See [docs/FOCUS_CONTEXT.md](docs/FOCUS_CONTEXT.md).
 | Category | Tool / Resource | Description |
 | :--- | :--- | :--- |
 | **Inventory & Lifecycle** | `list_groups` | List all sidebar groups, terminal counts, and member unique names. |
-| | `list_terminals` | List saved profiles and live sessions (`session_id`, `#short_id`, tab `title`, status, exit code). Filter by `group`, `status`, or `kind`. |
+| | `list_terminals` | List saved profiles and live sessions (`session_id`, `#short_id`, tab `title`, status, exit code, `busy` and the running program). Filter by `group`, `status`, or `kind`. |
 | | `create_terminal` | Create a local or SSH profile with a globally unique name and optionally open it immediately. |
-| | `open_terminal` | Open a saved profile, or pass `new_session: true` to spawn an additional independent session/split for the same host. |
+| | `open_terminal` | Open a saved profile, or pass `new_session: true` to spawn an additional independent session/split for the same host. Waits until SSH is connected or asks for input. |
 | | `reconnect_terminal` | Reconnect a disconnected session **in-place** (preserving `session_id` and pane) with automatic retry polling across reboots. |
 | | `close_terminal` | Close a specific live session (`session_id`) or all sessions of a profile, optionally deleting the profile. |
 | | `rename_terminal` | Rename a terminal's `unique_name` and/or move it to another group. |
@@ -232,7 +233,7 @@ See [docs/FOCUS_CONTEXT.md](docs/FOCUS_CONTEXT.md).
 | | `read_terminal_screen` | Read the rendered 2D Ghostty viewport and scrollback of a session (ANSI stripped by default). |
 | | `read_terminal_output` | Read incremental PTY output since a monotonic sequence cursor (`since_seq`). |
 | **Execution & Broadcast** | `send_input` | Write raw UTF-8 text and/or control keys (`enter`, `ctrl+c`, `ctrl+d`, arrows, `esc`, `tab`) to a specific session. |
-| | `run_command` | Execute a command, wait for output to settle (or timeout), and return output + live connection/exit metadata. |
+| | `run_command` | Execute a command, wait until it ends, times out or its output matches `wait_for`, and return its output, `completed`, and `command_exit_code`. Refuses with `TERMINAL_BUSY` while another program is running. |
 | | `broadcast_to_group` | Broadcast a command simultaneously across all active writable sessions in a group (with optional `exclude` list). |
 | **Ephemeral Special Keys** | `list_special_keys` | List metadata (`slot` 1–3, `label`, `configured`, `mcp_grant`) without ever exposing secret values. |
 | | `send_special_key` | Inject in-memory Special Key `1`, `2`, or `3` directly into a target PTY (governed by `SpecialKeyApprovalManager`). |

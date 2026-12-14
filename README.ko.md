@@ -183,6 +183,14 @@ PedalVoice 같은 음성 · AI 도구는 지금 보고 있는 터미널을 zdmcp
 - **사전 승인**: `request_terminal_approval`, `request_special_key_approval`
 - **리소스**: `zdmcpterm://groups`, `zdmcpterm://terminals/{unique_name}/screen`, `zdmcpterm://terminals/{unique_name}/log`
 
+`run_command`는 명령이 끝날 때까지(또는 `timeout_seconds`, 기본 5초·최대 60초) 기다린 뒤 출력과 함께 다음을 돌려줍니다.
+
+- `completed`: 끝났으면 `true`, 아직 실행 중이면 `false`, 알 수 없으면 `null`입니다. 원격 셸이 OSC 133 표식을 보내지 않는 SSH 세션은 출력이 잠시 멈추면 `null`로 돌아옵니다. 이런 세션에서 오래 걸리는 명령에는 `wait_for`(정규식)를 함께 주세요. 출력이 일치하는 순간 돌아옵니다.
+- `command_exit_code`: 명령 자체의 종료 코드입니다. `exit_code`는 세션이 끊긴 뒤의 종료 코드입니다.
+- `truncated`: 출력이 너무 길어 앞부분이 사라졌으면 `true`입니다.
+
+다른 프로그램이 실행 중인 터미널이면 아무것도 입력하지 않고 `TERMINAL_BUSY` 오류를 냅니다(`allow_busy: true`면 그대로 입력). 화면 끝부분(`screen_tail`)에는 이전 작업의 비밀값이 보일 수 있어 `include_screen_tail: true`일 때만 돌려줍니다.
+
 상세 아키텍처와 설계 근거는 [docs/ARCHITECTURE_AND_DECISIONS.ko.md](docs/ARCHITECTURE_AND_DECISIONS.ko.md) (영문 원본: [docs/ARCHITECTURE_AND_DECISIONS.md](docs/ARCHITECTURE_AND_DECISIONS.md))에서 확인하실 수 있습니다.
 
 ---
