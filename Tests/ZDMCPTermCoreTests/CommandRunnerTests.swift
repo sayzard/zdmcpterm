@@ -61,12 +61,13 @@ struct CommandRunnerTests {
             ).run(CommandRunRequest(command: command, timeoutSeconds: timeout, waitForPattern: waitFor, allowBusy: allowBusy))
         }
 
+        /// Presses Ctrl+C until the shell is idle: macOS's bash 3.2 loses one that arrives between two commands.
         func interrupt() async throws {
-            process.write(Data([0x03]))
             let deadline = Date().addingTimeInterval(5)
-            while activity.busy != false, Date() < deadline {
-                try await Task.sleep(nanoseconds: 50_000_000)
-            }
+            repeat {
+                process.write(Data([0x03]))
+                try await Task.sleep(nanoseconds: 300_000_000)
+            } while activity.busy != false && Date() < deadline
         }
 
         func close() {

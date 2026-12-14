@@ -566,6 +566,11 @@
 "router.reset.detail" = "Reset to defaults (Local · SSH)";
 "router.reset.detail_with_backup" = "Reset to defaults (backup: %@)";
 
+/* Menu of a file path clicked in the terminal */
+"path.menu.open_in_finder" = "Open in Finder";
+"path.menu.show_in_finder" = "Show in Finder";
+"path.menu.copy" = "Copy Path";
+
 /* Remote file upload (files dropped on an SSH terminal) */
 "upload.menu.upload" = "Upload to Remote Host (%d)…";
 "upload.menu.paste_local" = "Paste Local Path";

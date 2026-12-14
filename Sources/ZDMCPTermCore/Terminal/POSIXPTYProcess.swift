@@ -50,13 +50,24 @@ public final class POSIXPTYProcess: @unchecked Sendable {
         // The descriptor is closed only after masterFD was cleared under this lock.
         stateLock.lock()
         defer { stateLock.unlock() }
-        guard isRunningFlag, masterFD >= 0 else { return nil }
-        let group = tcgetpgrp(masterFD)
-        guard group > 0 else { return nil }
+        guard let group = foregroundGroupLocked() else { return nil }
         var settings = termios()
         let readsKeys = tcgetattr(masterFD, &settings) == 0 && settings.c_lflag & tcflag_t(ICANON) == 0
         let isShell = group == childPID
         return ShellForeground(isShell: isShell, processName: isShell ? nil : Self.processName(of: group), readsKeys: readsKeys)
+    }
+
+    /// The process group in the foreground, whose number is its leader's process ID.
+    public var foregroundProcessGroup: pid_t? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return foregroundGroupLocked()
+    }
+
+    private func foregroundGroupLocked() -> pid_t? {
+        guard isRunningFlag, masterFD >= 0 else { return nil }
+        let group = tcgetpgrp(masterFD)
+        return group > 0 ? group : nil
     }
 
     private static func processName(of pid: pid_t) -> String? {

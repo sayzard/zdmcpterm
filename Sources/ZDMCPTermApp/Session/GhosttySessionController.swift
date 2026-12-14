@@ -104,6 +104,60 @@ final class ZDMCPTermTerminalView: GhosttyTerminal.TerminalView, NSUserInterface
         }
     }
 
+    // MARK: - File paths
+
+    private(set) lazy var pathLinks = TerminalPathLinks(view: self)
+    /// A click that began on a path. Ghostty hears of it only if it turns into a drag, which selects text.
+    private var pathPress: NSEvent?
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        pathLinks.pointerMoved(to: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        pathLinks.clear()
+    }
+
+    /// A click without modifiers on a path opens its menu, also in a program that tracks the mouse. With text
+    /// selected it clears the selection as anywhere else.
+    override func mouseDown(with event: NSEvent) {
+        pathPress = nil
+        if event.clickCount == 1,
+           event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+           pathLinks.surface?.hasSelection() == false,
+           pathLinks.containsLink(at: convert(event.locationInWindow, from: nil))
+        {
+            window?.makeFirstResponder(self)
+            pathPress = event
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        if let press = pathPress {
+            let start = press.locationInWindow
+            guard hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 4 else { return }
+            pathPress = nil
+            pathLinks.clear()
+            super.mouseDown(with: press)
+        }
+        super.mouseDragged(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard pathPress != nil else {
+            super.mouseUp(with: event)
+            return
+        }
+        pathPress = nil
+        pathLinks.showMenu(at: convert(event.locationInWindow, from: nil))
+    }
+
+    // MARK: - Keys
+
     /// The Option key press being handled, as AppKit delivered it.
     private var typingOptionEvent: NSEvent?
 
@@ -285,6 +339,21 @@ final class GhosttySessionController {
     var shellForeground: ShellForeground? {
         launchedSSHProfile == nil ? ptyProcess?.foreground : nil
     }
+
+    /// Where relative paths on a local session's screen start: the folder of the program in the foreground, then
+    /// the shell's. nil when the screen shows another machine's paths.
+    private var pathSearchDirectories: [String]? {
+        guard launchedSSHProfile == nil else { return nil }
+        if let program = ptyProcess?.foreground?.processName, ["ssh", "mosh-client"].contains(program) { return nil }
+        var directories: [String] = []
+        for pid in [ptyProcess?.foregroundProcessGroup, processIdentifier] {
+            if let pid, let path = ProcessWorkingDirectory.path(of: pid), !directories.contains(path) {
+                directories.append(path)
+            }
+        }
+        return directories
+    }
+
     private var lifecycleToken: ProcessLifecycleToken?
     private var delegateProxy: DelegateProxy?
     private var onUserKeystroke: ((Data) -> Void)?
@@ -338,6 +407,9 @@ final class GhosttySessionController {
             self?.clearScreen()
         }
         terminalView.pastesClipboardImagesAsFiles = profile.kind == .local
+        terminalView.pathLinks.workingDirectories = { [weak self] in
+            self?.pathSearchDirectories
+        }
     }
 
     /// The connection an upload uses to reach this session's host; nil for a local session.
@@ -692,7 +764,8 @@ final class GhosttySessionController {
         TerminalSurfaceGridResizeDelegate,
         TerminalSurfaceOpenURLDelegate,
         TerminalSurfaceClipboardConfirmationDelegate,
-        TerminalSurfaceSearchDelegate
+        TerminalSurfaceSearchDelegate,
+        TerminalSurfaceLifecycleDelegate
     {
         weak var owner: GhosttySessionController?
 
@@ -715,6 +788,7 @@ final class GhosttySessionController {
         func terminalDidResize(_ size: TerminalGridMetrics) {
             owner?.cols = Int(max(1, size.columns))
             owner?.rows = Int(max(1, size.rows))
+            owner?.terminalView.pathLinks.grid = size
         }
 
         func terminalDidRequestOpenURL(_ url: String, kind: TerminalOpenURLKind) {
@@ -726,6 +800,14 @@ final class GhosttySessionController {
         func terminalDidRequestClipboardConfirmation(_ request: TerminalClipboardConfirmationRequest) {
             // Allow standard user paste seamlessly
             request.respond(allow: true)
+        }
+
+        func terminalDidAttachSurface(_ surface: TerminalSurface) {
+            owner?.terminalView.pathLinks.surface = surface
+        }
+
+        func terminalDidDetachSurface() {
+            owner?.terminalView.pathLinks.surface = nil
         }
 
         func terminalDidStartSearch(needle: String?) {

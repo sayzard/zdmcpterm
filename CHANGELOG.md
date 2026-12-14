@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `run_command`: `truncated` is `true` when the start of a very long output was lost, as in `read_terminal_output`.
 - `list_terminals` shows `busy` and `foreground_process` for each live session.
 - `open_terminal`: `wait_until_connected` and `timeout_seconds`, as in `reconnect_terminal`. The result has `requires_interaction` and `interaction_prompt` when the host asks for a password, a host key confirmation or an OTP.
+- Mac: file paths in a local terminal are links. Point at a full path, a `~/` path or a path relative to the program's or the shell's current folder and it is underlined if the file or folder exists; click it for a menu that shows it in Finder or copies its path. Names with spaces, Korean names, paths that wrap onto the next line and paths followed by `:12:5` work. Dragging still selects text, and SSH sessions are left out because their paths are on another machine.
 - Windows: programs that track the mouse get clicks, drags, motion and the wheel as mouse reports, in whatever format they ask for (SGR, X10, URxvt and others). For example, you can click an option in Claude Code's prompts when its fullscreen renderer is on (`"tui": "fullscreen"`), and scroll in Vim or htop. The Mac app already did this through Ghostty.
 
 ### Changed
