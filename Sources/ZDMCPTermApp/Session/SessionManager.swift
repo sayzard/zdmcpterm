@@ -70,6 +70,8 @@ final class SessionManager: TerminalSessionManaging {
             builder.withFontSize(Float(min(max(appearance.fontSize, 9.0), 32.0)))
             builder.withCursorStyle(.block)
             builder.withCursorStyleBlink(true)
+            // Lets `ZDMCPTermTerminalView.keyDown` send Alt; see there for which Option keys do.
+            builder.withCustom("macos-option-as-alt", "left")
             builder.withWindowPaddingX(10)
             builder.withWindowPaddingY(8)
             builder.withBackgroundOpacity(min(max(appearance.backgroundOpacity, 0.5), 1.0))

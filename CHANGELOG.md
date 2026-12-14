@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Mac: with live keystroke broadcast on, mouse and focus reports from one terminal are no longer sent as input to the other terminals. A click in Claude Code or Vim used to type the report's escape sequence into the other sessions.
+- Mac: with the Korean input source on, Option+letter reaches the program as Alt+letter. Option+M in the Antigravity CLI (`agy`), which sends a queued prompt right away, used to type `m`. A syllable still being composed is entered first. Option+₩ still types a backtick, and Option on other input sources is unchanged.
 
 ## [1.4.0] - 2026-12-10
 
