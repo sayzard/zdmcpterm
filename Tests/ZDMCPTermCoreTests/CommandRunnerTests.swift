@@ -197,6 +197,38 @@ struct CommandRunnerTests {
         #expect(rig.activity == TerminalActivity(busy: true, foregroundProcess: "sleep"))
     }
 
+    /// `sleep 1; echo second` on a slow machine: the shell is back in the foreground a moment before it prints again.
+    @Test func theShellGetsTimeToPrintAfterAQuietProgramEnds() async throws {
+        let buffer = OutputRingBuffer()
+        let tracker = ShellActivityTracker()
+        tracker.begin(expectsMarks: false)
+        var typedAt: Date?
+        var printed = false
+        let result = try await CommandRunner(
+            sessionName: "scripted",
+            buffer: buffer,
+            tracker: tracker,
+            isSSH: false,
+            status: { .running },
+            foreground: {
+                let elapsed = typedAt.map { Date().timeIntervalSince($0) } ?? 0
+                if elapsed >= 1.2, !printed {
+                    printed = true
+                    buffer.append(Data("second\r\n$ ".utf8))
+                }
+                let sleeps = elapsed > 0.05 && elapsed < 1
+                return ShellForeground(isShell: !sleeps, processName: sleeps ? "sleep" : nil, readsKeys: !sleeps)
+            },
+            write: { data in
+                typedAt = Date()
+                buffer.append(data + Data("\nfirst\r\n".utf8))
+            },
+            screenTail: { "" }
+        ).run(CommandRunRequest(command: "run", timeoutSeconds: 10))
+        #expect(result.completed == true)
+        #expect(result.output.contains("second"))
+    }
+
     @Test func overSSHWithoutMarksTheEndIsUnknown() async throws {
         let rig = try Rig("/bin/dash", isSSHLike: true)
         defer { rig.close() }
