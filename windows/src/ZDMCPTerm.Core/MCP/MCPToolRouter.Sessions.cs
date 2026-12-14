@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.Terminal;
@@ -19,6 +20,7 @@ public sealed partial class MCPToolRouter
         try
         {
             var snapshot = _sessions.ReadScreen(target.Session.Id, maxLines, includeANSI);
+            var activity = _sessions.Activity(target.Session.Id);
             Record("read_terminal_screen", target.Label, MCPActivityOutcome.Succeeded,
                 L10n.Tr("router.read_screen.detail", snapshot.Cols, snapshot.Rows, snapshot.NextSeq));
             return ToolSuccess(id, EncodeJSON(new JSONObject
@@ -33,6 +35,8 @@ public sealed partial class MCPToolRouter
                 ["connected"] = IsRunning(snapshot.Status),
                 ["disconnected"] = snapshot.Status.IsDisconnected,
                 ["exit_code"] = Opt(snapshot.Status.ExitCode),
+                ["busy"] = Opt(activity.Busy),
+                ["foreground_process"] = activity.ForegroundProcess,
                 ["cols"] = snapshot.Cols,
                 ["rows"] = snapshot.Rows,
                 ["next_seq"] = (long)snapshot.NextSeq,
@@ -63,6 +67,7 @@ public sealed partial class MCPToolRouter
         try
         {
             var snapshot = _sessions.ReadScreen(sessionId, maxLines, includeANSI: false);
+            var activity = _sessions.Activity(sessionId);
             var directory = profile.Kind == TerminalKind.Local ? _sessions.WorkingDirectory(sessionId) : null;
             Record("read_focused_terminal", target.Label, MCPActivityOutcome.Succeeded,
                 L10n.Tr("router.read_screen.detail", snapshot.Cols, snapshot.Rows, snapshot.NextSeq));
@@ -80,6 +85,8 @@ public sealed partial class MCPToolRouter
                 ["group"] = _store.GroupById(profile.GroupId)?.Name ?? "Unknown",
                 ["kind"] = Raw(profile.Kind),
                 ["status"] = snapshot.Status.StatusString,
+                ["busy"] = Opt(activity.Busy),
+                ["foreground_process"] = activity.ForegroundProcess,
                 ["working_directory"] = directory,
                 ["cols"] = snapshot.Cols,
                 ["rows"] = snapshot.Rows,
@@ -203,7 +210,25 @@ public sealed partial class MCPToolRouter
             return ToolError(id, new TerminalSessionError.Disconnected(target.Label, disconnected.Code).Message);
         }
         if (Str(args, "command") is not { } command) return ToolError(id, "run_command requires 'command'.");
-        var timeout = Dbl(args, "timeout_seconds") ?? 5.0;
+        var waitFor = Str(args, "wait_for") is { Length: > 0 } pattern ? pattern : null;
+        if (waitFor is not null && !IsRegularExpression(waitFor))
+        {
+            return ToolError(id, "run_command: 'wait_for' is not a valid regular expression.");
+        }
+        var request = new CommandRunRequest(ForConsole(command))
+        {
+            TimeoutSeconds = Dbl(args, "timeout_seconds") ?? 5.0,
+            WaitForPattern = waitFor,
+            AllowBusy = Bool(args, "allow_busy") ?? false,
+            IncludeScreenTail = Bool(args, "include_screen_tail") ?? false,
+        };
+        // Checked again when the command is sent; this spares the user an approval for a command that cannot run.
+        if (!request.AllowBusy && _sessions.Activity(target.Session.Id) is { Busy: true } activity)
+        {
+            var busy = new TerminalSessionError.Busy(target.Label, activity.ForegroundProcess).Message;
+            Record("run_command", target.Label, MCPActivityOutcome.Failed, busy, command);
+            return ToolError(id, busy);
+        }
 
         // The shell runs the line typed so far with the command appended, so that whole line is checked and shown.
         if (await CheckSecurityGateAsync(
@@ -215,14 +240,10 @@ public sealed partial class MCPToolRouter
 
         try
         {
-            var result = await _sessions.RunCommandAsync(target.Session.Id, ForConsole(command), timeout, idleWaitMilliseconds: 350);
+            var result = await _sessions.RunCommandAsync(target.Session.Id, request);
             SetTypedLine(target.Session.Id, "");
             var exitText = result.ExitCode is { } code ? Invariant($"{code}") : null;
-            Record("run_command", target.Label, MCPActivityOutcome.Succeeded,
-                result.Disconnected
-                    ? L10n.Tr("router.run.disconnected", exitText ?? "?")
-                    : result.TimedOut ? L10n.Tr("router.run.timed_out") : L10n.Tr("router.run.completed"),
-                command);
+            Record("run_command", target.Label, MCPActivityOutcome.Succeeded, RunDetail(result), command);
             var response = new JSONObject
             {
                 ["terminal_id"] = U(target.Session.Id),
@@ -236,11 +257,15 @@ public sealed partial class MCPToolRouter
                 ["connected"] = IsRunning(result.Status),
                 ["disconnected"] = result.Disconnected,
                 ["exit_code"] = Opt(result.ExitCode),
+                ["completed"] = Opt(result.Completed),
+                ["command_exit_code"] = Opt(result.CommandExitCode),
                 ["output"] = _specialKeys.RedactSecrets(result.Output),
-                ["screen_tail"] = _specialKeys.RedactSecrets(result.ScreenTail),
+                ["truncated"] = result.Truncated,
                 ["next_seq"] = (long)result.NextSeq,
                 ["timed_out"] = result.TimedOut,
             };
+            if (result.WaitForMatched is { } matched) response["wait_for_matched"] = matched;
+            if (result.ScreenTail is { } screenTail) response["screen_tail"] = _specialKeys.RedactSecrets(screenTail);
             if (result.Disconnected)
             {
                 response["hint"] =
@@ -253,6 +278,30 @@ public sealed partial class MCPToolRouter
             Record("run_command", target.Label, MCPActivityOutcome.Failed, e.Message, command);
             return ToolError(id, e.Message);
         }
+    }
+
+    private static bool IsRegularExpression(string pattern)
+    {
+        try
+        {
+            _ = new Regex(pattern);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static string RunDetail(CommandRunResult result)
+    {
+        if (result.Disconnected) return L10n.Tr("router.run.disconnected", result.ExitCode is { } code ? Invariant($"{code}") : "?");
+        if (result.WaitForMatched == true) return L10n.Tr("router.run.matched");
+        if (result.TimedOut) return L10n.Tr("router.run.timed_out");
+        if (result.Completed != true) return L10n.Tr("router.run.settled");
+        return result.CommandExitCode is { } commandCode
+            ? L10n.Tr("router.run.completed_code", Invariant($"{commandCode}"))
+            : L10n.Tr("router.run.completed");
     }
 
     private async Task<JSONRPCResponse> HandleBroadcastAsync(JSONRPCId? id, JSONObject args)

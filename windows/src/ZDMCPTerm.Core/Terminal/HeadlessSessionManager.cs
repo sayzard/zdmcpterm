@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.Models;
 using ZDMCPTerm.Core.SSH;
@@ -29,6 +28,10 @@ public sealed class HeadlessSessionManager : ITerminalSessionManager, IDisposabl
 
         /// <summary>Kept across restarts, so sequence numbers carry on.</summary>
         public OutputRingBuffer Buffer { get; } = new();
+
+        public ShellActivityTracker ShellActivity { get; } = new();
+
+        public bool IsSSH { get; set; }
 
         public LocalTerminalSession? Terminal { get; set; }
         public ProcessLifecycleToken? Token { get; set; }
@@ -312,37 +315,31 @@ public sealed class HeadlessSessionManager : ITerminalSessionManager, IDisposabl
 
     public void SendInput(Guid sessionId, byte[] data) => RunningTerminal(sessionId).Send(data);
 
-    public async Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds)
+    public Task<CommandRunResult> RunCommandAsync(Guid sessionId, CommandRunRequest request)
     {
         var terminal = RunningTerminal(sessionId, out var session);
-        var startSeq = session.Buffer.LatestSeq;
-        terminal.Send(Encoding.UTF8.GetBytes(command + "\r"));
-
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var deadline = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 0.5, 60.0));
-        var idle = TimeSpan.FromSeconds(Math.Max(idleWaitMilliseconds, 150) / 1000.0);
-        var sawNewOutput = false;
-
-        while (clock.Elapsed < deadline)
+        return new CommandRunner
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(50));
-            if (session.Buffer.LatestSeq > startSeq) sawNewOutput = true;
-            if (sawNewOutput && DateTimeOffset.UtcNow - session.Buffer.LastActivityDate >= idle) break;
-            if (!StatusOf(session).IsActive) break;
-        }
+            SessionName = session.ProfileName,
+            Buffer = session.Buffer,
+            Tracker = session.ShellActivity,
+            IsSSH = session.IsSSH,
+            Status = () => StatusOf(session),
+            ProgramName = () => ProgramName(session),
+            Write = data => terminal.Send(data),
+            ScreenTail = () => session.Buffer.TailLines(40, stripANSI: true),
+        }.RunAsync(request);
+    }
 
-        var status = StatusOf(session);
-        var timedOut = status.IsActive && clock.Elapsed >= deadline
-            && (!sawNewOutput || DateTimeOffset.UtcNow - session.Buffer.LastActivityDate < idle);
-        var delta = session.Buffer.Read(startSeq, stripANSI: true);
-        return new CommandRunResult(
-            delta.Text,
-            session.Buffer.TailLines(40, stripANSI: true),
-            delta.NextSeq,
-            timedOut,
-            status,
-            status.IsDisconnected,
-            status.ExitCode);
+    public TerminalActivity Activity(Guid sessionId)
+    {
+        Session? session;
+        lock (_gate)
+        {
+            session = _sessions.GetValueOrDefault(sessionId);
+            if (session is null || !session.Status.IsActive) return TerminalActivity.Unknown;
+        }
+        return TerminalActivity.Of(session.ShellActivity, () => ProgramName(session));
     }
 
     public TerminalScreenSnapshot ReadScreen(Guid sessionId, int maxLines, bool includeANSI)
@@ -372,6 +369,17 @@ public sealed class HeadlessSessionManager : ITerminalSessionManager, IDisposabl
     private TerminalSessionStatus StatusOf(Session session)
     {
         lock (_gate) return session.Status;
+    }
+
+    private string? ProgramName(Session session)
+    {
+        int processId;
+        lock (_gate)
+        {
+            if (session.IsSSH || session.Terminal?.Process is not { HasExited: false } process) return null;
+            processId = process.ProcessId;
+        }
+        return ConsoleProgram.NameIn(processId);
     }
 
     private Session Existing(Guid sessionId)
@@ -442,15 +450,20 @@ public sealed class HeadlessSessionManager : ITerminalSessionManager, IDisposabl
         session.Token = token;
         var isSSH = profile.Kind == TerminalKind.Ssh;
         session.Status = isSSH ? new TerminalSessionStatus.Connecting() : new TerminalSessionStatus.Running();
+        session.IsSSH = isSSH;
 
         LocalTerminalSession terminal;
         try
         {
             var spec = SSHCommandBuilder.BuildLaunchSpec(profile);
-            var info = ConPtyStartInfo.ForLaunch(spec) with { Cols = (ushort)session.Cols, Rows = (ushort)session.Rows, Flavor = Flavor };
+            var integratedSpec = isSSH ? null : ShellIntegration.Applied(spec);
+            session.ShellActivity.Begin(expectsMarks: integratedSpec is not null);
+            var info = ConPtyStartInfo.ForLaunch(integratedSpec ?? spec) with { Cols = (ushort)session.Cols, Rows = (ushort)session.Rows, Flavor = Flavor };
             terminal = new LocalTerminalSession(info, outputBuffer: session.Buffer, onOutput: data =>
             {
-                if (token.IsCancelled || !isSSH || !SSHConnectionStateDetector.HasEstablishedSession(data)) return;
+                if (token.IsCancelled) return;
+                session.ShellActivity.Consume(data);
+                if (!isSSH || !SSHConnectionStateDetector.HasEstablishedSession(data)) return;
                 lock (_gate)
                 {
                     if (!token.IsCancelled && session.Status is TerminalSessionStatus.Connecting) session.Status = new TerminalSessionStatus.Running();

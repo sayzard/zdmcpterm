@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ZDMCPTerm.Core.Json;
 using ZDMCPTerm.Core.Localization;
 using ZDMCPTerm.Core.Models;
@@ -92,6 +93,7 @@ public sealed partial class MCPToolRouter
             {
                 var liveStatus = live.Status.StatusString;
                 if (statusFilter is not null && liveStatus != statusFilter) continue;
+                var activity = _sessions.Activity(live.Id);
                 var entry = new JSONObject
                 {
                     ["terminal_id"] = U(live.Id),
@@ -109,6 +111,8 @@ public sealed partial class MCPToolRouter
                     ["connected"] = IsRunning(live.Status),
                     ["disconnected"] = live.Status.IsDisconnected,
                     ["exit_code"] = Opt(live.Status.ExitCode),
+                    ["busy"] = Opt(activity.Busy),
+                    ["foreground_process"] = activity.ForegroundProcess,
                     ["is_open_in_tab"] = live.IsOpenInTab,
                     ["cols"] = live.Cols,
                     ["rows"] = live.Rows,
@@ -259,6 +263,8 @@ public sealed partial class MCPToolRouter
         if (!TryResolveProfile(args, out var profile, out var error)) return ToolError(id, error);
         var focusTab = Bool(args, "focus") ?? false;
         var forceNew = Bool(args, "new_session") ?? false;
+        var waitUntilConnected = Bool(args, "wait_until_connected") ?? true;
+        var waitSeconds = Math.Clamp(Dbl(args, "timeout_seconds") ?? 30, 1, 600);
 
         if (profile.Kind == TerminalKind.Ssh && profile.Ssh is { } ssh && SSHCommandBuilder.ValidateSSHConfig(ssh) is { } validationError)
         {
@@ -304,7 +310,14 @@ public sealed partial class MCPToolRouter
 
         try
         {
+            // The output of an earlier connection in the same session says nothing about this one.
+            var previousSeqs = _sessions.LiveSessions(profile.Id)
+                .Where(session => !session.Status.IsActive)
+                .ToDictionary(session => session.Id, session => _sessions.ReadOutput(session.Id, ulong.MaxValue, stripANSI: false).NextSeq);
             var sessionId = _sessions.OpenSession(profile, focusTab, forceNew);
+            var connection = waitUntilConnected
+                ? await WaitForConnectionAsync(sessionId, previousSeqs.GetValueOrDefault(sessionId), TimeSpan.FromSeconds(waitSeconds))
+                : new ConnectionWait();
             var live = _sessions.LiveSession(sessionId);
             var shortId = live?.ShortId ?? TerminalSessionText.ShortId(sessionId);
 
@@ -319,15 +332,53 @@ public sealed partial class MCPToolRouter
                 ["session_index"] = live?.SessionIndex ?? 1,
                 ["short_id"] = shortId,
                 ["unique_name"] = profile.UniqueName,
-                ["status"] = live?.Status.StatusString ?? "running",
+                ["status"] = live?.Status.StatusString ?? "idle",
                 ["connected"] = live is not null && IsRunning(live.Status),
                 ["disconnected"] = live?.Status.IsDisconnected ?? false,
+                ["exit_code"] = Opt(live?.Status.ExitCode),
+                ["timed_out"] = connection.TimedOut,
+                ["requires_interaction"] = connection.Prompt is not null,
+                ["interaction_prompt"] = connection.Prompt?.RawValue,
+                ["fatal_error"] = connection.FatalError?.RawValue,
             }));
         }
         catch (Exception e)
         {
             return ToolError(id, e.Message);
         }
+    }
+
+    private readonly record struct ConnectionWait(
+        bool TimedOut = false, SSHInteractivePromptKind? Prompt = null, SSHFatalErrorKind? FatalError = null);
+
+    /// <summary>
+    /// Waits while an SSH session connects: until its remote shell answers, <c>ssh</c> asks for something such as a
+    /// password, the connection fails, or the time is up. Unlike <c>reconnect_terminal</c> it does not try again.
+    /// </summary>
+    private async Task<ConnectionWait> WaitForConnectionAsync(Guid sessionId, ulong sinceSeq, TimeSpan timeout)
+    {
+        var clock = Stopwatch.StartNew();
+        var lastSeq = sinceSeq;
+        var lastOutputAt = clock.Elapsed;
+        while (_sessions.LiveSession(sessionId)?.Status is { } status
+               && (status is TerminalSessionStatus.Connecting || status.IsDisconnected))
+        {
+            var output = _sessions.ReadOutput(sessionId, sinceSeq, stripANSI: true);
+            if (status.IsDisconnected) return new ConnectionWait(FatalError: SSHConnectionStateDetector.DetectFatalError(output.Text));
+            if (output.NextSeq != lastSeq)
+            {
+                lastSeq = output.NextSeq;
+                lastOutputAt = clock.Elapsed;
+            }
+            else if (clock.Elapsed - lastOutputAt >= TimeSpan.FromSeconds(0.45)
+                     && SSHConnectionStateDetector.DetectInteractivePrompt(output.Text) is { } prompt)
+            {
+                return new ConnectionWait(Prompt: prompt);
+            }
+            if (clock.Elapsed >= timeout) return new ConnectionWait(TimedOut: true);
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+        }
+        return new ConnectionWait();
     }
 
     private async Task<JSONRPCResponse> HandleReconnectTerminalAsync(JSONRPCId? id, JSONObject args)
@@ -452,9 +503,9 @@ public sealed partial class MCPToolRouter
                 ["interaction_prompt"] = result.InteractionPrompt?.RawValue,
                 ["fatal_error"] = result.FatalError?.RawValue,
                 ["output"] = _specialKeys.RedactSecrets(result.Output),
-                ["screen_tail"] = _specialKeys.RedactSecrets(result.ScreenTail),
                 ["next_seq"] = (long)result.NextSeq,
             };
+            if (Bool(args, "include_screen_tail") ?? false) payload["screen_tail"] = _specialKeys.RedactSecrets(result.ScreenTail);
             if (result.Message is { } message) payload["message"] = message;
             return ToolSuccess(id, EncodeJSON(payload));
         }

@@ -79,6 +79,14 @@ public final class OutputRingBuffer: @unchecked Sendable {
         return OutputReadResult(text: text, nextSeq: nextSeq, truncated: truncated)
     }
 
+    /// Whether output after `seq` was dropped to keep the buffer within its size, so `read(sinceSeq:)` lacks its start.
+    /// Unlike `OutputReadResult.truncated`, this also answers for `seq` 0, the first output of a session.
+    public func hasDroppedOutput(after seq: UInt64) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return currentSeq > seq && seq + 1 < earliestSeq
+    }
+
     public func tailLines(_ maxLines: Int, stripANSI: Bool = true) -> String {
         let result = read(sinceSeq: 0, stripANSI: stripANSI)
         guard maxLines > 0 else { return "" }

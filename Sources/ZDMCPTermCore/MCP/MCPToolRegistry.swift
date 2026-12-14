@@ -11,7 +11,7 @@ public enum MCPToolRegistry {
             ),
             tool(
                 name: "list_terminals",
-                description: "List terminals managed by zdmcpterm. Each live session includes 'title' (the name shown on its tab in the app) and 'custom_title' (the name the user gave the tab, or null). Filter optionally by group name, running status, or kind (local/ssh).",
+                description: "List terminals managed by zdmcpterm. Each live session includes 'title' (the name shown on its tab in the app) and 'custom_title' (the name the user gave the tab, or null), 'busy' (whether a program is running in it; null when that cannot be known, as for most SSH sessions) and 'foreground_process' (that program's name, for local sessions). Filter optionally by group name, running status, or kind (local/ssh).",
                 properties: [
                     "group": strProp("Optional group name to filter by (case-insensitive)."),
                     "status": enumProp("Optional status filter.", ["idle", "connecting", "running", "awaiting_approval", "disconnected"]),
@@ -42,11 +42,13 @@ public enum MCPToolRegistry {
             ),
             tool(
                 name: "open_terminal",
-                description: "Open and connect an existing saved terminal profile by terminal_id or unique_name. Set new_session=true to open an additional independent session/split for the same host. Returns session_id/terminal_id.",
+                description: "Open and connect an existing saved terminal profile by terminal_id or unique_name. Set new_session=true to open an additional independent session/split for the same host. Waits until an SSH session is connected, asks for input (requires_interaction, interaction_prompt) or fails. Returns session_id/terminal_id.",
                 properties: [
                     "terminal_id": strProp("Saved profile UUID or 8-char short_id."),
                     "unique_name": strProp("Unique name of the terminal profile to open."),
                     "new_session": boolProp("If true, always spawn a brand-new independent SSH/local session even if one is already running (default: false)."),
+                    "wait_until_connected": boolProp("If true (default), wait until the remote shell is connected or an interactive prompt/error occurs. If false, return at once, possibly with status 'connecting'."),
+                    "timeout_seconds": numProp("Maximum wait time in seconds when wait_until_connected is true (default: 30, min: 1, max: 600)."),
                     "focus": boolProp("If true, switch UI focus to this tab (default: false)."),
                 ],
                 required: []
@@ -62,6 +64,7 @@ public enum MCPToolRegistry {
                     "timeout_seconds": numProp("Total retry/wait timeout in seconds when wait_until_connected is true (default: 120, min: 2, max: 600)."),
                     "retry_interval_seconds": numProp("Seconds to wait between reconnect attempts after a failed attempt (default: 3, min: 0.5, max: 30)."),
                     "initial_delay_seconds": numProp("Optional seconds to wait before the first reconnect attempt, e.g. 5s right after issuing 'reboot' (default: 0, max: 60)."),
+                    "include_screen_tail": boolProp("If true, also return 'screen_tail', the last 40 lines of the screen. They can show earlier work, including secrets (default: false)."),
                     "force": boolProp("If true, force-restart even if the session is currently running (default: false)."),
                     "focus": boolProp("If true, switch UI focus to this tab (default: false)."),
                 ],
@@ -135,13 +138,16 @@ public enum MCPToolRegistry {
             ),
             tool(
                 name: "run_command",
-                description: "Run a shell command in a specific live session identified by session_id/terminal_id (preferred) or unique_name, wait for output to settle, and return captured output along with connection status (status, disconnected, exit_code). If the command causes a disconnect (e.g., reboot), call reconnect_terminal to wait for the host to come back online.",
+                description: "Run a shell command in a specific live session identified by session_id/terminal_id (preferred) or unique_name, wait until it ends (or timeout_seconds passes), and return its output. 'completed' is true when the command ended, false when it is still running, and null when that cannot be known: an SSH session whose remote shell does not send OSC 133 marks returns once its output pauses for a moment, so use wait_for there for slow commands. 'command_exit_code' is the command's own exit code (null when the shell did not report it); 'exit_code' is the session's, after a disconnect. 'truncated' is true when the start of a very long output was lost. Fails with TERMINAL_BUSY, sending nothing, when another program is running in the terminal. If the command causes a disconnect (e.g., reboot), call reconnect_terminal to wait for the host to come back online.",
                 properties: [
                     "session_id": strProp("Exact live session UUID or 8-char short_id (preferred so split panes never mix)."),
                     "terminal_id": strProp("Alias for session_id (or profile UUID)."),
                     "unique_name": strProp("Unique name of the terminal (fails if multiple sessions are open for that profile)."),
                     "command": strProp("Command string to execute."),
-                    "timeout_seconds": numProp("Maximum wait time in seconds (default: 5, max: 60)."),
+                    "timeout_seconds": numProp("Maximum wait time in seconds (default: 5, max: 60). A command that is still running then keeps running; read the rest with read_terminal_output since next_seq."),
+                    "wait_for": strProp("Optional regular expression. Return as soon as the command's output matches it, e.g. 'listening on port \\d+' for a server that keeps running. 'wait_for_matched' says whether it did."),
+                    "allow_busy": boolProp("If true, type the command even while another program is running, e.g. into a Python prompt or an ssh session started inside this terminal (default: false)."),
+                    "include_screen_tail": boolProp("If true, also return 'screen_tail', the last 40 lines of the screen. They can show earlier work, including secrets (default: false)."),
                 ],
                 required: ["command"]
             ),

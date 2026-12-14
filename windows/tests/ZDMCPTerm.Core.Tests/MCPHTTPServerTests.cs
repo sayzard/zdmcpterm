@@ -450,8 +450,8 @@ public sealed class MCPHTTPServerTests : IDisposable
         public void CloseSessions(Guid profileId) => throw Failure();
         public void SendInput(Guid sessionId, byte[] data) => throw Failure();
 
-        public Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds) =>
-            throw Failure();
+        public Task<CommandRunResult> RunCommandAsync(Guid sessionId, CommandRunRequest request) => throw Failure();
+        public TerminalActivity Activity(Guid sessionId) => throw Failure();
 
         public TerminalScreenSnapshot ReadScreen(Guid sessionId, int maxLines, bool includeANSI) => throw Failure();
         public OutputReadResult ReadOutput(Guid sessionId, ulong sinceSeq, bool stripANSI) => throw Failure();

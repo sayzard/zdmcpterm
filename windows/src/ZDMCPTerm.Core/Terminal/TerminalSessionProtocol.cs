@@ -10,9 +10,11 @@ namespace ZDMCPTerm.Core.Terminal;
 public sealed record TerminalScreenSnapshot(string Text, int Cols, int Rows, TerminalSessionStatus Status, ulong NextSeq);
 
 /// <summary>What <c>run_command</c> saw after sending a command.</summary>
+/// <param name="ScreenTail">The last lines of the screen, when the request asked for them.</param>
+/// <param name="ExitCode">Exit code of the session's program after a disconnect, not of the command.</param>
 public sealed record CommandRunResult(
     string Output,
-    string ScreenTail,
+    string? ScreenTail,
     ulong NextSeq,
     bool TimedOut,
     TerminalSessionStatus? Status = null,
@@ -20,6 +22,18 @@ public sealed record CommandRunResult(
     int? ExitCode = null)
 {
     public TerminalSessionStatus Status { get; init; } = Status ?? new TerminalSessionStatus.Running();
+
+    /// <summary>Whether the command ended; null when nothing tells, as over SSH to a shell without OSC 133 marks.</summary>
+    public bool? Completed { get; init; }
+
+    /// <summary>The command's own exit code, when the shell reported it (cmd.exe does not).</summary>
+    public int? CommandExitCode { get; init; }
+
+    /// <summary>Whether the output matched the request's pattern; null without one.</summary>
+    public bool? WaitForMatched { get; init; }
+
+    /// <summary>The command printed more than the output buffer holds, so <see cref="Output"/> lacks its start.</summary>
+    public bool Truncated { get; init; }
 }
 
 /// <summary>The outcome of <c>reconnect_terminal</c>.</summary>
@@ -111,6 +125,9 @@ public abstract record TerminalSessionError
 
     public sealed record Disconnected(string Name, int? ExitCode) : TerminalSessionError;
 
+    /// <param name="Process">The program running there, when its name is known.</param>
+    public sealed record Busy(string Name, string? Process) : TerminalSessionError;
+
     public sealed record InvalidControlKey(string Key) : TerminalSessionError;
 
     public sealed record FailedToStart(string Reason) : TerminalSessionError;
@@ -120,6 +137,7 @@ public abstract record TerminalSessionError
         NotRunning e => L10n.Tr("err.session.not_running", e.Name),
         Disconnected e => L10n.Tr("err.session.disconnected", e.Name,
             e.ExitCode is { } code ? $" (exit code {code.ToString(CultureInfo.InvariantCulture)})" : ""),
+        Busy e => L10n.Tr("err.session.busy", e.Name, e.Process is { } process ? $" ('{process}')" : ""),
         InvalidControlKey e => L10n.Tr("err.session.invalid_key", e.Key),
         FailedToStart e => L10n.Tr("err.session.failed_to_start", e.Reason),
         _ => throw new InvalidOperationException(),
@@ -175,8 +193,11 @@ public interface ITerminalSessionManager
     /// <exception cref="TerminalSessionException">No such session, or it is not running.</exception>
     void SendInput(Guid sessionId, byte[] data);
 
-    /// <exception cref="TerminalSessionException">No such session, or it is not running.</exception>
-    Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds);
+    /// <exception cref="TerminalSessionException">No such session, it is not running, or another program runs in it.</exception>
+    Task<CommandRunResult> RunCommandAsync(Guid sessionId, CommandRunRequest request);
+
+    /// <summary>Whether a session can take a new command, and what it runs if not.</summary>
+    TerminalActivity Activity(Guid sessionId);
 
     /// <exception cref="TerminalSessionException">No such session.</exception>
     TerminalScreenSnapshot ReadScreen(Guid sessionId, int maxLines, bool includeANSI);

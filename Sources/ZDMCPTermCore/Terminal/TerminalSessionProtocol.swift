@@ -24,21 +24,35 @@ public struct TerminalScreenSnapshot: Sendable, Equatable {
 
 public struct CommandRunResult: Sendable, Equatable {
     public let output: String
-    public let screenTail: String
+    /// The last lines of the screen, when the request asked for them.
+    public let screenTail: String?
     public let nextSeq: UInt64
     public let timedOut: Bool
     public let status: TerminalSessionStatus
     public let disconnected: Bool
+    /// Exit code of the session's program after a disconnect, not of the command.
     public let exitCode: Int32?
+    /// Whether the command ended; nil when nothing tells, as over SSH to a shell without OSC 133 marks.
+    public let completed: Bool?
+    /// The command's own exit code, when the shell reported it.
+    public let commandExitCode: Int32?
+    /// Whether the output matched the request's pattern; nil without one.
+    public let waitForMatched: Bool?
+    /// The command printed more than the output buffer holds, so `output` lacks its start.
+    public let truncated: Bool
 
     public init(
         output: String,
-        screenTail: String,
+        screenTail: String?,
         nextSeq: UInt64,
         timedOut: Bool,
         status: TerminalSessionStatus = .running,
         disconnected: Bool = false,
-        exitCode: Int32? = nil
+        exitCode: Int32? = nil,
+        completed: Bool? = nil,
+        commandExitCode: Int32? = nil,
+        waitForMatched: Bool? = nil,
+        truncated: Bool = false
     ) {
         self.output = output
         self.screenTail = screenTail
@@ -47,6 +61,10 @@ public struct CommandRunResult: Sendable, Equatable {
         self.status = status
         self.disconnected = disconnected
         self.exitCode = exitCode
+        self.completed = completed
+        self.commandExitCode = commandExitCode
+        self.waitForMatched = waitForMatched
+        self.truncated = truncated
     }
 }
 
@@ -251,12 +269,9 @@ public protocol TerminalSessionManaging: AnyObject {
     func closeSessions(for profileId: UUID)
 
     func sendInput(toSessionId sessionId: UUID, data: Data) throws
-    func runCommand(
-        onSessionId sessionId: UUID,
-        command: String,
-        timeoutSeconds: Double,
-        idleWaitMilliseconds: UInt64
-    ) async throws -> CommandRunResult
+    func runCommand(onSessionId sessionId: UUID, request: CommandRunRequest) async throws -> CommandRunResult
+    /// Whether a session can take a new command, and what it runs if not.
+    func activity(forSessionId sessionId: UUID) -> TerminalActivity
     func readScreen(forSessionId sessionId: UUID, maxLines: Int, includeANSI: Bool) throws -> TerminalScreenSnapshot
     func readOutput(forSessionId sessionId: UUID, sinceSeq: UInt64, stripANSI: Bool) throws -> OutputReadResult
 
@@ -275,6 +290,7 @@ extension TerminalSessionManaging {
 public enum TerminalSessionError: LocalizedError, Sendable {
     case sessionNotRunning(String)
     case sessionDisconnected(name: String, exitCode: Int32?)
+    case sessionBusy(name: String, process: String?)
     case invalidControlKey(String)
     case failedToStart(String)
 
@@ -285,6 +301,8 @@ public enum TerminalSessionError: LocalizedError, Sendable {
         case .sessionDisconnected(let name, let exitCode):
             let codeText = exitCode.map { " (exit code \($0))" } ?? ""
             return L10n.tr("err.session.disconnected", name, codeText)
+        case .sessionBusy(let name, let process):
+            return L10n.tr("err.session.busy", name, process.map { " ('\($0)')" } ?? "")
         case .invalidControlKey(let key):
             return L10n.tr("err.session.invalid_key", key)
         case .failedToStart(let reason):
@@ -323,7 +341,11 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
         var profileName: String
         var customTitle: String?
         let buffer = OutputRingBuffer()
+        let shellActivity = ShellActivityTracker()
+        var isSSH = false
         var process: POSIXPTYProcess?
+        /// Nil for an SSH session, whose foreground process is always the local `ssh`.
+        var foreground: ShellForeground? { isSSH ? nil : process?.foreground }
         var lifecycleToken: ProcessLifecycleToken?
         var status: TerminalSessionStatus = .idle
         var cols: Int = 120
@@ -411,14 +433,17 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
         let token = ProcessLifecycleToken()
         session.lifecycleToken = token
         let buffer = session.buffer
+        let shellActivity = session.shellActivity
         let sessionId = session.sessionId
         let isSSH = profile.kind == .ssh
         session.status = isSSH ? .connecting : .running
+        session.isSSH = isSSH
 
         let pty = POSIXPTYProcess(
             label: "\(profile.uniqueName)-\(session.sessionIndex)",
             onData: { [weak self] data in
                 guard !token.isCancelled else { return }
+                shellActivity.consume(data)
                 buffer.append(data)
                 let established = !isSSH || SSHConnectionStateDetector.hasEstablishedSession(in: data)
                 Task { @MainActor [weak self] in
@@ -437,7 +462,9 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
             }
         )
         let spec = SSHCommandBuilder.buildLaunchSpec(for: profile)
-        try pty.start(spec: spec, cols: UInt16(session.cols), rows: UInt16(session.rows))
+        let integratedSpec = isSSH ? nil : ShellIntegration.applied(to: spec)
+        shellActivity.begin(expectsMarks: integratedSpec != nil)
+        try pty.start(spec: integratedSpec ?? spec, cols: UInt16(session.cols), rows: UInt16(session.rows))
         session.process = pty
 
         if let startup = profile.startupCommand, !startup.isEmpty {
@@ -700,59 +727,31 @@ public final class HeadlessPTYSessionManager: TerminalSessionManaging {
         pty.write(data)
     }
 
-    public func runCommand(
-        onSessionId sessionId: UUID,
-        command: String,
-        timeoutSeconds: Double,
-        idleWaitMilliseconds: UInt64
-    ) async throws -> CommandRunResult {
+    public func runCommand(onSessionId sessionId: UUID, request: CommandRunRequest) async throws -> CommandRunResult {
         guard let session = sessionsById[sessionId] else {
             throw TerminalSessionError.sessionNotRunning(sessionId.uuidString)
         }
         if case .disconnected(let code) = session.status {
             throw TerminalSessionError.sessionDisconnected(name: sessionId.uuidString, exitCode: code)
         }
-        guard let pty = session.process, session.status.isActive else {
+        guard session.process != nil, session.status.isActive else {
             throw TerminalSessionError.sessionNotRunning(sessionId.uuidString)
         }
+        return try await CommandRunner(
+            sessionName: session.profileName,
+            buffer: session.buffer,
+            tracker: session.shellActivity,
+            isSSH: session.isSSH,
+            status: { session.status },
+            foreground: { session.foreground },
+            write: { session.process?.write($0) },
+            screenTail: { session.buffer.tailLines(40, stripANSI: true) }
+        ).run(request)
+    }
 
-        let startSeq = session.buffer.latestSeq
-        pty.write(Data((command + "\r").utf8))
-
-        let clampedTimeout = min(max(timeoutSeconds, 0.5), 60.0)
-        let deadline = Date().addingTimeInterval(clampedTimeout)
-        let idleSeconds = Double(max(idleWaitMilliseconds, 150)) / 1000.0
-        var sawNewOutput = false
-        var timedOut = false
-
-        while Date() < deadline {
-            try await Task.sleep(nanoseconds: 50_000_000)
-            if session.buffer.latestSeq > startSeq {
-                sawNewOutput = true
-            }
-            if sawNewOutput && Date().timeIntervalSince(session.buffer.lastActivityDate) >= idleSeconds {
-                break
-            }
-            if !session.status.isActive {
-                break
-            }
-        }
-
-        if session.status.isActive && Date() >= deadline && (!sawNewOutput || Date().timeIntervalSince(session.buffer.lastActivityDate) < idleSeconds) {
-            timedOut = true
-        }
-
-        let delta = session.buffer.read(sinceSeq: startSeq, stripANSI: true)
-        let tail = session.buffer.tailLines(40, stripANSI: true)
-        return CommandRunResult(
-            output: delta.text,
-            screenTail: tail,
-            nextSeq: delta.nextSeq,
-            timedOut: timedOut,
-            status: session.status,
-            disconnected: session.status.isDisconnected,
-            exitCode: session.status.exitCode
-        )
+    public func activity(forSessionId sessionId: UUID) -> TerminalActivity {
+        guard let session = sessionsById[sessionId], session.status.isActive else { return .unknown }
+        return TerminalActivity(tracker: session.shellActivity, foreground: session.foreground)
     }
 
     public func readScreen(forSessionId sessionId: UUID, maxLines: Int, includeANSI: Bool) throws -> TerminalScreenSnapshot {

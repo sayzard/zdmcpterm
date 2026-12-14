@@ -454,6 +454,7 @@ public final class MCPToolRouter {
                     let status = live.status.statusString
                     if let statusFilter, status != statusFilter { continue }
 
+                    let activity = sessionManager.activity(forSessionId: live.id)
                     var obj: [String: JSONValue] = [
                         "terminal_id": .string(live.id.uuidString),
                         "session_id": .string(live.id.uuidString),
@@ -470,6 +471,8 @@ public final class MCPToolRouter {
                         "connected": .bool(live.status == .running),
                         "disconnected": .bool(live.status.isDisconnected),
                         "exit_code": live.status.exitCode.map { .int(Int64($0)) } ?? .null,
+                        "busy": activity.busy.map { .bool($0) } ?? .null,
+                        "foreground_process": activity.foregroundProcess.map { .string($0) } ?? .null,
                         "is_open_in_tab": .bool(live.isOpenInTab),
                         "cols": .int(Int64(live.cols)),
                         "rows": .int(Int64(live.rows)),
@@ -642,6 +645,8 @@ public final class MCPToolRouter {
         }
         let focusTab = args["focus"]?.boolValue ?? false
         let forceNew = args["new_session"]?.boolValue ?? false
+        let waitUntilConnected = args["wait_until_connected"]?.boolValue ?? true
+        let waitSeconds = min(max(args["timeout_seconds"]?.doubleValue ?? 30, 1), 600)
 
         if profile.kind == .ssh, let ssh = profile.ssh, let validationError = SSHCommandBuilder.validateSSHConfig(ssh) {
             return toolError(id: id, message: validationError)
@@ -696,7 +701,14 @@ public final class MCPToolRouter {
         }
 
         do {
+            // The output of an earlier connection in the same session says nothing about this one.
+            let previousSeqs = Dictionary(uniqueKeysWithValues: sessionManager.liveSessions(for: profile.id)
+                .filter { !$0.status.isActive }
+                .map { ($0.id, (try? sessionManager.readOutput(forSessionId: $0.id, sinceSeq: 0, stripANSI: false).nextSeq) ?? 0) })
             let sessionId = try sessionManager.openSession(for: profile, focusTab: focusTab, forceNew: forceNew)
+            let connection = waitUntilConnected
+                ? try await waitForConnection(of: sessionId, sinceSeq: previousSeqs[sessionId] ?? 0, timeoutSeconds: waitSeconds)
+                : ConnectionWait()
             let live = sessionManager.liveSession(bySessionId: sessionId)
             let shortId = live?.shortId ?? String(sessionId.uuidString.prefix(8)).lowercased()
 
@@ -714,13 +726,52 @@ public final class MCPToolRouter {
                 "session_index": .int(Int64(live?.sessionIndex ?? 1)),
                 "short_id": .string(shortId),
                 "unique_name": .string(profile.uniqueName),
-                "status": .string(live?.status.statusString ?? "running"),
+                "status": .string(live?.status.statusString ?? "idle"),
                 "connected": .bool(live?.status == .running),
                 "disconnected": .bool(live?.status.isDisconnected ?? false),
+                "exit_code": live?.status.exitCode.map { .int(Int64($0)) } ?? .null,
+                "timed_out": .bool(connection.timedOut),
+                "requires_interaction": .bool(connection.prompt != nil),
+                "interaction_prompt": connection.prompt.map { .string($0.rawValue) } ?? .null,
+                "fatal_error": connection.fatalError.map { .string($0.rawValue) } ?? .null,
             ])))
         } catch {
             return toolError(id: id, message: error.localizedDescription)
         }
+    }
+
+    private struct ConnectionWait {
+        var timedOut = false
+        var prompt: SSHInteractivePromptKind?
+        var fatalError: SSHFatalErrorKind?
+    }
+
+    /// Waits while an SSH session connects: until its remote shell answers, `ssh` asks for something such as a
+    /// password, the connection fails, or the time is up. Unlike `reconnect_terminal` it does not try again.
+    private func waitForConnection(of sessionId: UUID, sinceSeq: UInt64, timeoutSeconds: Double) async throws -> ConnectionWait {
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        var lastSeq = sinceSeq
+        var lastOutputAt = Date()
+        while let status = sessionManager.liveSession(bySessionId: sessionId)?.status {
+            guard status == .connecting || status.isDisconnected else { break }
+            let output = try sessionManager.readOutput(forSessionId: sessionId, sinceSeq: sinceSeq, stripANSI: true)
+            if status.isDisconnected {
+                return ConnectionWait(fatalError: SSHConnectionStateDetector.detectFatalError(inStrippedText: output.text))
+            }
+            if output.nextSeq != lastSeq {
+                lastSeq = output.nextSeq
+                lastOutputAt = Date()
+            } else if Date().timeIntervalSince(lastOutputAt) >= 0.45,
+                      let prompt = SSHConnectionStateDetector.detectInteractivePrompt(inStrippedText: output.text)
+            {
+                return ConnectionWait(prompt: prompt)
+            }
+            if Date() >= deadline {
+                return ConnectionWait(timedOut: true)
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return ConnectionWait()
     }
 
     private func handleReconnectTerminal(id: JSONRPCId?, args: [String: JSONValue]) async -> JSONRPCResponse {
@@ -866,9 +917,11 @@ public final class MCPToolRouter {
                 "interaction_prompt": result.interactionPrompt.map { .string($0.rawValue) } ?? .null,
                 "fatal_error": result.fatalError.map { .string($0.rawValue) } ?? .null,
                 "output": .string(specialKeyStore.redactSecrets(in: result.output)),
-                "screen_tail": .string(specialKeyStore.redactSecrets(in: result.screenTail)),
                 "next_seq": .int(Int64(result.nextSeq)),
             ]
+            if args["include_screen_tail"]?.boolValue ?? false {
+                payload["screen_tail"] = .string(specialKeyStore.redactSecrets(in: result.screenTail))
+            }
             if let message = result.message {
                 payload["message"] = .string(message)
             }
@@ -1049,6 +1102,7 @@ public final class MCPToolRouter {
 
         do {
             let snapshot = try sessionManager.readScreen(forSessionId: target.session.id, maxLines: maxLines, includeANSI: includeANSI)
+            let activity = sessionManager.activity(forSessionId: target.session.id)
             approvalManager.recordActivity(MCPActivityEntry(
                 toolName: "read_terminal_screen",
                 targetDescription: target.label,
@@ -1066,6 +1120,8 @@ public final class MCPToolRouter {
                 "connected": .bool(snapshot.status == .running),
                 "disconnected": .bool(snapshot.status.isDisconnected),
                 "exit_code": snapshot.status.exitCode.map { .int(Int64($0)) } ?? .null,
+                "busy": activity.busy.map { .bool($0) } ?? .null,
+                "foreground_process": activity.foregroundProcess.map { .string($0) } ?? .null,
                 "cols": .int(Int64(snapshot.cols)),
                 "rows": .int(Int64(snapshot.rows)),
                 "next_seq": .int(Int64(snapshot.nextSeq)),
@@ -1090,6 +1146,7 @@ public final class MCPToolRouter {
 
         do {
             let snapshot = try sessionManager.readScreen(forSessionId: sessionId, maxLines: maxLines, includeANSI: false)
+            let activity = sessionManager.activity(forSessionId: sessionId)
             let directory = profile.kind == .local ? sessionManager.workingDirectory(forSessionId: sessionId) : nil
             approvalManager.recordActivity(MCPActivityEntry(
                 toolName: "read_focused_terminal",
@@ -1110,6 +1167,8 @@ public final class MCPToolRouter {
                 "group": .string(store.group(byId: profile.groupId)?.name ?? "Unknown"),
                 "kind": .string(profile.kind.rawValue),
                 "status": .string(snapshot.status.statusString),
+                "busy": activity.busy.map { .bool($0) } ?? .null,
+                "foreground_process": activity.foregroundProcess.map { .string($0) } ?? .null,
                 "working_directory": directory.map { .string($0) } ?? .null,
                 "cols": .int(Int64(snapshot.cols)),
                 "rows": .int(Int64(snapshot.rows)),
@@ -1267,7 +1326,30 @@ public final class MCPToolRouter {
         guard let command = args["command"]?.stringValue else {
             return toolError(id: id, message: "run_command requires 'command'.")
         }
-        let timeout = args["timeout_seconds"]?.doubleValue ?? 5.0
+        let waitFor = args["wait_for"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        if let waitFor, (try? NSRegularExpression(pattern: waitFor)) == nil {
+            return toolError(id: id, message: "run_command: 'wait_for' is not a valid regular expression.")
+        }
+        let request = CommandRunRequest(
+            command: command,
+            timeoutSeconds: args["timeout_seconds"]?.doubleValue ?? 5.0,
+            waitForPattern: waitFor,
+            allowBusy: args["allow_busy"]?.boolValue ?? false,
+            includeScreenTail: args["include_screen_tail"]?.boolValue ?? false
+        )
+        // Checked again when the command is sent; this spares the user an approval for a command that cannot run.
+        let activity = sessionManager.activity(forSessionId: target.session.id)
+        if activity.busy == true, !request.allowBusy {
+            let error = TerminalSessionError.sessionBusy(name: target.label, process: activity.foregroundProcess)
+            approvalManager.recordActivity(MCPActivityEntry(
+                toolName: "run_command",
+                targetDescription: target.label,
+                commandPreview: command,
+                outcome: .failed,
+                detail: error.localizedDescription
+            ))
+            return toolError(id: id, message: error.localizedDescription)
+        }
 
         let gate = await checkSecurityGate(
             toolName: "run_command",
@@ -1283,20 +1365,13 @@ public final class MCPToolRouter {
         }
 
         do {
-            let result = try await sessionManager.runCommand(
-                onSessionId: target.session.id,
-                command: command,
-                timeoutSeconds: timeout,
-                idleWaitMilliseconds: 350
-            )
+            let result = try await sessionManager.runCommand(onSessionId: target.session.id, request: request)
             approvalManager.recordActivity(MCPActivityEntry(
                 toolName: "run_command",
                 targetDescription: target.label,
                 commandPreview: command,
                 outcome: .succeeded,
-                detail: result.disconnected
-                    ? L10n.tr("router.run.disconnected", result.exitCode.map(String.init) ?? "?")
-                    : (result.timedOut ? L10n.tr("router.run.timed_out") : L10n.tr("router.run.completed"))
+                detail: runDetail(for: result)
             ))
             var responseObj: [String: JSONValue] = [
                 "terminal_id": .string(target.session.id.uuidString),
@@ -1310,11 +1385,19 @@ public final class MCPToolRouter {
                 "connected": .bool(result.status == .running),
                 "disconnected": .bool(result.disconnected),
                 "exit_code": result.exitCode.map { .int(Int64($0)) } ?? .null,
+                "completed": result.completed.map { .bool($0) } ?? .null,
+                "command_exit_code": result.commandExitCode.map { .int(Int64($0)) } ?? .null,
                 "output": .string(specialKeyStore.redactSecrets(in: result.output)),
-                "screen_tail": .string(specialKeyStore.redactSecrets(in: result.screenTail)),
+                "truncated": .bool(result.truncated),
                 "next_seq": .int(Int64(result.nextSeq)),
                 "timed_out": .bool(result.timedOut),
             ]
+            if let matched = result.waitForMatched {
+                responseObj["wait_for_matched"] = .bool(matched)
+            }
+            if let screenTail = result.screenTail {
+                responseObj["screen_tail"] = .string(specialKeyStore.redactSecrets(in: screenTail))
+            }
             if result.disconnected {
                 let codeDesc = result.exitCode.map(String.init) ?? "unknown"
                 responseObj["hint"] = .string(
@@ -1332,6 +1415,22 @@ public final class MCPToolRouter {
             ))
             return toolError(id: id, message: error.localizedDescription)
         }
+    }
+
+    private func runDetail(for result: CommandRunResult) -> String {
+        if result.disconnected {
+            return L10n.tr("router.run.disconnected", result.exitCode.map(String.init) ?? "?")
+        }
+        if result.waitForMatched == true {
+            return L10n.tr("router.run.matched")
+        }
+        if result.timedOut {
+            return L10n.tr("router.run.timed_out")
+        }
+        guard result.completed == true else {
+            return L10n.tr("router.run.settled")
+        }
+        return result.commandExitCode.map { L10n.tr("router.run.completed_code", String($0)) } ?? L10n.tr("router.run.completed")
     }
 
     private func handleBroadcast(id: JSONRPCId?, args: [String: JSONValue]) async -> JSONRPCResponse {

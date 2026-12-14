@@ -537,41 +537,27 @@ public sealed class SessionManager : ITerminalSessionManager, IDisposable
 
     public void SendInput(Guid sessionId, byte[] data) => RunningController(sessionId).SendRaw(data);
 
-    public Task<CommandRunResult> RunCommandAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds) =>
-        _thread.Run(() => RunCommandCoreAsync(sessionId, command, timeoutSeconds, idleWaitMilliseconds));
-
-    private async Task<CommandRunResult> RunCommandCoreAsync(Guid sessionId, string command, double timeoutSeconds, ulong idleWaitMilliseconds)
-    {
-        var controller = RunningController(sessionId);
-        var startSeq = controller.OutputBuffer.LatestSeq;
-        controller.SendRaw(System.Text.Encoding.UTF8.GetBytes(command + "\r"));
-
-        var clock = Stopwatch.StartNew();
-        var deadline = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 0.5, 60.0));
-        var idle = TimeSpan.FromSeconds(Math.Max(idleWaitMilliseconds, 150) / 1000.0);
-        var sawNewOutput = false;
-
-        while (clock.Elapsed < deadline)
+    public Task<CommandRunResult> RunCommandAsync(Guid sessionId, CommandRunRequest request) =>
+        _thread.Run(() =>
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(50));
-            if (controller.OutputBuffer.LatestSeq > startSeq) sawNewOutput = true;
-            if (sawNewOutput && DateTimeOffset.UtcNow - controller.OutputBuffer.LastActivityDate >= idle) break;
-            if (!controller.Status.IsActive) break;
-        }
+            var controller = RunningController(sessionId);
+            return new CommandRunner
+            {
+                SessionName = controller.ProfileName,
+                Buffer = controller.OutputBuffer,
+                Tracker = controller.ShellActivity,
+                IsSSH = controller.IsSSH,
+                Status = () => controller.Status,
+                ProgramName = () => controller.ProgramName,
+                Write = data => controller.SendRaw(data),
+                ScreenTail = () => controller.ReadScreenSnapshot(40, includeANSI: false).Text,
+            }.RunAsync(request);
+        });
 
-        var status = controller.Status;
-        var timedOut = status.IsActive && clock.Elapsed >= deadline
-            && (!sawNewOutput || DateTimeOffset.UtcNow - controller.OutputBuffer.LastActivityDate < idle);
-        var delta = controller.OutputBuffer.Read(startSeq, stripANSI: true);
-        return new CommandRunResult(
-            delta.Text,
-            controller.ReadScreenSnapshot(40, includeANSI: false).Text,
-            delta.NextSeq,
-            timedOut,
-            status,
-            status.IsDisconnected,
-            status.ExitCode);
-    }
+    public TerminalActivity Activity(Guid sessionId) =>
+        Controller(sessionId) is { Status.IsActive: true } controller
+            ? TerminalActivity.Of(controller.ShellActivity, () => controller.ProgramName)
+            : TerminalActivity.Unknown;
 
     public TerminalScreenSnapshot ReadScreen(Guid sessionId, int maxLines, bool includeANSI) =>
         Existing(sessionId).ReadScreenSnapshot(maxLines, includeANSI);

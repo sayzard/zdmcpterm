@@ -73,7 +73,7 @@ public sealed class HeadlessSessionManagerTests
         Assert.IsType<TerminalSessionStatus.Running>(manager.LiveSession(sessionId)!.Status);
         Log?.WriteLine($"prompt: {await WaitForPromptAsync(manager, sessionId)}");
 
-        var result = await manager.RunCommandAsync(sessionId, "echo HEADLESS_MARK_42", timeoutSeconds: 15, idleWaitMilliseconds: 350);
+        var result = await manager.RunCommandAsync(sessionId, new CommandRunRequest("echo HEADLESS_MARK_42") { TimeoutSeconds = 15, IncludeScreenTail = true });
         Log?.WriteLine($"output: {result.Output}");
         Assert.False(result.TimedOut);
         Assert.IsType<TerminalSessionStatus.Running>(result.Status);
@@ -224,7 +224,7 @@ public sealed class HeadlessSessionManagerTests
         Assert.Equal(new TerminalSessionStatus.Disconnected(3), status);
         var sendError = Assert.Throws<TerminalSessionException>(() => manager.SendInput(sessionId, [0x0D]));
         Assert.Equal(new TerminalSessionError.Disconnected(Text.SwiftText.UuidString(sessionId), 3), sendError.Error);
-        await Assert.ThrowsAsync<TerminalSessionException>(() => manager.RunCommandAsync(sessionId, "dir", 1, 150));
+        await Assert.ThrowsAsync<TerminalSessionException>(() => manager.RunCommandAsync(sessionId, new CommandRunRequest("dir")));
         // What it printed can still be read.
         Assert.Contains("BEFORE_EXIT", manager.ReadOutput(sessionId, 0, stripANSI: true).Text);
 
@@ -233,7 +233,7 @@ public sealed class HeadlessSessionManagerTests
         Assert.IsType<TerminalSessionStatus.Running>(manager.LiveSession(sessionId)!.Status);
         var reopened = await WaitForScreenAsync(manager, sessionId, text => text.TrimEnd().EndsWith('>') && text.Contains("BEFORE_EXIT", StringComparison.Ordinal));
         Assert.Contains("BEFORE_EXIT", reopened);
-        var result = await manager.RunCommandAsync(sessionId, "echo AFTER_REOPEN", 15, 350);
+        var result = await manager.RunCommandAsync(sessionId, new CommandRunRequest("echo AFTER_REOPEN") { TimeoutSeconds = 15 });
         Assert.True(HasLine(result.Output, "AFTER_REOPEN"), result.Output);
     }
 

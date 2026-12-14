@@ -445,6 +445,7 @@
 "err.pty.spawn_failed" = "Failed to spawn PTY process (errno %d: %@)";
 "err.session.not_running" = "Terminal '%@' has no active session. Call open_terminal first.";
 "err.session.disconnected" = "SESSION_DISCONNECTED: Terminal '%@' is disconnected%@. Call reconnect_terminal and try again.";
+"err.session.busy" = "TERMINAL_BUSY: Terminal '%@' is still running another program%@, so the command was not sent. Wait for it with read_terminal_output, stop it with send_input (key: ctrl+c), answer it with send_input, or set allow_busy to true to type the command into it.";
 "err.session.invalid_key" = "Unsupported control key: '%@'";
 "err.session.failed_to_start" = "Failed to start terminal session: %@";
 "reconnect.already_connected" = "Session is already connected.";
@@ -508,7 +509,10 @@
 "router.read_screen.detail" = "Read %dx%d screen (seq %llu)";
 "router.send_input.detail" = "Sent %d bytes";
 "router.run.disconnected" = "Disconnected during command (exit %@)";
-"router.run.timed_out" = "Completed (timeout reached)";
+"router.run.timed_out" = "Timed out before the command ended";
+"router.run.matched" = "Output matched wait_for";
+"router.run.settled" = "Output settled (end of the command not known)";
+"router.run.completed_code" = "Completed (exit code %@)";
 "router.run.completed" = "Completed";
 "router.broadcast.no_active" = "No running terminals in group '%@'.";
 "router.broadcast.all_readonly" = "All active terminals in group '%@' are set to MCP Read-Only.";
