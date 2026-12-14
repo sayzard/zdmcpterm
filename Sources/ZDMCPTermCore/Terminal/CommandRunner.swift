@@ -105,12 +105,16 @@ public struct CommandRunner {
         var matched = false
         var timedOut = false
         var progress = Progress.running
+        var programSeenAt = Date.distantPast
 
         while true {
             try await Task.sleep(nanoseconds: Self.pollInterval)
             guard status().isActive else {
                 progress = .unknown
                 break
+            }
+            if foreground()?.isShell == false {
+                programSeenAt = Date()
             }
             let latestSeq = buffer.latestSeq
             if let pattern, latestSeq != searchedSeq {
@@ -121,7 +125,8 @@ public struct CommandRunner {
                 )
             }
             progress = self.progress(
-                since: before, wasBusy: wasBusy, sawOutput: latestSeq > startSeq, idleWait: idleWait, settleWait: settleWait
+                since: before, wasBusy: wasBusy, sawOutput: latestSeq > startSeq, programSeenAt: programSeenAt,
+                idleWait: idleWait, settleWait: settleWait
             )
             if matched || progress == .finished {
                 break
@@ -171,6 +176,7 @@ public struct CommandRunner {
         since before: ShellActivityTracker.Snapshot,
         wasBusy: Bool,
         sawOutput: Bool,
+        programSeenAt: Date,
         idleWait: TimeInterval,
         settleWait: TimeInterval
     ) -> Progress {
@@ -198,7 +204,9 @@ public struct CommandRunner {
             return !sawMark && !mayBeRunning && idle >= Self.missingMarkWait ? .unknown : .running
         }
         if let foreground {
-            return foreground.isShell && idle >= idleWait ? .finished : .running
+            // After a program that printed nothing for a while, the shell still has to print or start what comes next.
+            let quiet = min(idle, Date().timeIntervalSince(programSeenAt))
+            return foreground.isShell && quiet >= idleWait ? .finished : .running
         }
         return idle >= idleWait ? .unknown : .settling
     }
