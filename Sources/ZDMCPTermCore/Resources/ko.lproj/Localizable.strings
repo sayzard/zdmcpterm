@@ -566,6 +566,11 @@
 "router.reset.detail" = "초기 상태(Local · SSH)로 리셋됨";
 "router.reset.detail_with_backup" = "초기 상태로 리셋됨 (백업: %@)";
 
+/* Menu of a file path clicked in the terminal */
+"path.menu.open_in_finder" = "Finder에서 열기";
+"path.menu.show_in_finder" = "Finder에서 보기";
+"path.menu.copy" = "경로 복사";
+
 /* Remote file upload (files dropped on an SSH terminal) */
 "upload.menu.upload" = "원격 서버에 업로드 (%d)…";
 "upload.menu.paste_local" = "로컬 경로 붙여넣기";
